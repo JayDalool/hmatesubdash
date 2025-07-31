@@ -1,5 +1,3 @@
-
-
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
@@ -23,7 +21,17 @@
             <form action="{{ route('clients.update', $client) }}" method="POST" class="space-y-6">
                 @csrf
                 @method('PUT')
-                @include('clients.form')
+
+                <div>
+                    <label for="name" class="block font-medium text-sm text-gray-700">Name</label>
+                    <input type="text" name="name" value="{{ old('name', $client->name) }}" class="mt-1 block w-full rounded border-gray-300 shadow-sm" required>
+                </div>
+
+                <div>
+                    <label for="location" class="block font-medium text-sm text-gray-700">Location</label>
+                    <input type="text" name="location" value="{{ old('location', $client->location) }}" class="mt-1 block w-full rounded border-gray-300 shadow-sm">
+                </div>
+
                 <button type="submit" class="bg-green-600 text-white py-2 px-6 rounded shadow hover:bg-green-700">Update</button>
             </form>
         </main>

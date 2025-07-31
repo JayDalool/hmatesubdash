@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->nullable();
             $table->string('phone')->nullable();
-            $table->string('location')->nullable(); // New field
+            $table->string('location')->nullable();
             $table->timestamps();
         });
 

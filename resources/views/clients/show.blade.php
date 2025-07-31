@@ -22,17 +22,24 @@
     </div>
 
       <!-- Subscription Status -->
-      @php
-        $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-        $now = now();
-        if(!$end || $now->gt($end)) {
-          $status = 'Expired'; $badge = 'bg-red-100 text-red-700';
-        } elseif($now->diffInMonths($end) <= 3) {
-          $status = 'Expiring Soon'; $badge = 'bg-yellow-100 text-yellow-700';
-        } else {
-          $status = 'Active'; $badge = 'bg-green-100 text-green-700';
-        }
-      @endphp
+        @php
+            function getStatusAndBadge($entity) {
+                $now = now();
+                $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
+
+                if (!empty($entity->is_suspended)) {
+                return ['Suspended', 'bg-blue-100 text-blue-700'];
+                } elseif (!$end || $now->gt($end)) {
+                return ['Expired', 'bg-red-100 text-red-700'];
+                } elseif ($now->diffInMonths($end) <= 3) {
+                return ['Expiring Soon', 'bg-yellow-100 text-yellow-700'];
+                } else {
+                return ['Active', 'bg-green-100 text-green-700'];
+                }
+            }
+        @endphp
+        @php [$status, $badge] = getStatusAndBadge($client); @endphp
+
       <div class="bg-white rounded-lg shadow p-6 flex items-center justify-between">
         <h3 class="text-lg font-semibold">Subscription:</h3>
         <span class="px-3 py-1 rounded-full text-sm font-medium {{ $badge }}">{{ $status }}</span>
@@ -42,7 +49,7 @@
       <div class="bg-white rounded-lg shadow overflow-hidden md:flex">
         <!-- Sidebar -->
         <nav class="w-full md:w-52 bg-gray-100 p-4 space-y-2">
-         @php $tabs = ['branches' => 'Branches', 'contacts' => 'Contacts', 'payments' => 'Payments', 'comments' => 'Comments']; @endphp
+         @php $tabs = ['info' => 'Overview','branches' => 'Branches', 'contacts' => 'Contacts', 'payments' => 'Payments', 'comments' => 'Comments','subscription' => 'Subscription','subscription-history'=>'Sub History','db' => 'DB Info']; @endphp
           @foreach($tabs as $key => $label)
             <button data-tab="{{ $key }}"
               class="tab-btn w-full text-left px-4 py-2 rounded-md hover:bg-[#E0E7FF] focus:bg-[#C7D2FE] transition">
@@ -56,73 +63,111 @@
     <div class="relative h-[500px] overflow-y-auto">
         <div class="absolute inset-0 overflow-y-auto px-1">
 
+                    {{-- Info Tab --}}
+                    <div id="info" class="tab-content hidden space-y-6 min-h-[300px]">
+                    <h4 class="text-xl font-semibold">📋 Client Information Summary</h4>
+
+                    {{-- DB Info Summary + Edit --}}
+                    <x-db-summary :entity="$client" type="client" />
+
+                    {{-- Optional: Additional read-only details --}}
+                    <div class="bg-white p-4 rounded shadow mt-6 text-sm text-gray-700">
+                        <h5 class="text-md font-semibold mb-2">💳 Subscription Overview</h5>
+                        <ul class="list-disc pl-5 space-y-1">
+                        <li><strong>Plan:</strong> {{ $plans->find($client->subscription_plan_id)?->name ?? 'N/A' }}</li>
+                        <li><strong>Monthly Price:</strong> ${{ $client->price_per_month }}</li>
+                        <li><strong>Discount:</strong> {{ $client->discount_percent }}%</li>
+                        <li><strong>Amount Paid:</strong> ${{ number_format($client->payments->sum('amount'), 2) }}</li>
+                        <li><strong>Status:</strong>
+                            @php
+                            $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
+                            $now = now();
+                            if ($client->is_suspended) $s = 'Suspended';
+                            elseif (!$end || $now->gt($end)) $s = 'Expired';
+                            elseif ($now->diffInMonths($end) <= 3) $s = 'Expiring Soon';
+                            else $s = 'Active';
+                            @endphp
+                            {{ $s }}
+                        </li>
+                        </ul>
+                    </div>
+                    </div>
 
                      {{-- Branches Tab --}}
-         {{-- Branches Tab --}}
-        <div id="branches" class="tab-content hidden space-y-6 min-h-[300px]">
-        <div class="flex justify-between items-center">
-            <h4 class="text-xl font-semibold">Branches</h4>
-            <a href="{{ route('branches.create', $client) }}"
-            class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition">
-            + Add Branch
-            </a>
-        </div>
+                    <!-- Branches Tab -->
+                    <div id="branches" class="tab-content hidden space-y-6 min-h-[300px]">
+                      <div class="flex justify-between items-center">
+                        <h4 class="text-xl font-semibold">Branches</h4>
+                        <button onclick="toggle('branch-form')" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition">
+                          + Add Branch
+                        </button>
+                      </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            @forelse($client->branches as $branch)
-            <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition">
-                <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-4 space-y-2">
-                <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-sm font-bold text-indigo-700">
-                    {{ strtoupper(substr($branch->name, 0, 1)) }}
+                      <!-- Add Branch Form -->
+                      <form id="branch-form" method="POST" action="{{ route('branches.store', $client) }}" class="hidden bg-gray-100 rounded p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                        @csrf
+                        <input name="name" type="text" placeholder="Branch Name" class="input" required>
+                        <input name="location" type="text" placeholder="Location" class="input" required>
+                        <div class="md:col-span-2 flex justify-end gap-4 mt-2">
+                          <button type="submit" class="btn-primary">💾 Save Branch</button>
+                        </div>
+                      </form>
+
+                      <!-- Branch Cards -->
+                      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        @forelse($client->branches as $branch)
+                          <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition">
+                            <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-4 space-y-2">
+                              <div class="flex items-center space-x-3">
+                                <div class="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-sm font-bold text-indigo-700">
+                                  {{ strtoupper(substr($branch->name, 0, 1)) }}
+                                </div>
+                                <div>
+                                  <h3 class="text-md font-semibold text-gray-900">{{ $branch->name }}</h3>
+                                  <p class="text-xs text-gray-500">{{ $branch->location ?? 'No location' }}</p>
+                                </div>
+                              </div>
+
+                              <div class="text-xs text-gray-600 space-y-[2px]">
+                                <p><strong>Start:</strong> {{ $branch->subscription_start_date }}</p>
+                                <p><strong>End:</strong> {{ $branch->subscription_end_date ?? 'N/A' }}</p>
+                                <p><strong>Price/mo:</strong> ${{ $branch->price_per_month }}</p>
+                              </div>
+
+                              @php
+                                $now = now();
+                                $end = $branch->subscription_end_date ? \Carbon\Carbon::parse($branch->subscription_end_date) : null;
+                                $status = !$end || $now->gt($end)
+                                  ? ['Expired','bg-red-100 text-red-700']
+                                  : ($now->diffInMonths($end) <= 3
+                                      ? ['Expiring','bg-yellow-100 text-yellow-700']
+                                      : ['Active','bg-green-100 text-green-700']);
+                              @endphp
+                              <span class="inline-block px-2 py-0.5 text-[10px] font-semibold rounded {{ $status[1] }}">
+                                {{ $status[0] }}
+                              </span>
+                            </a>
+
+                            <div class="flex justify-end gap-2 p-2 bg-gray-50">
+                              <a href="{{ route('branches.edit', [$client, $branch]) }}"
+                                 class="inline-flex items-center px-3 py-1.5 bg-indigo-500 text-white text-xs font-medium rounded hover:bg-indigo-600 transition">
+                                ✏️ Edit
+                              </a>
+                              <form action="{{ route('branches.destroy', [$client, $branch]) }}" method="POST" onsubmit="return confirm('Are you sure?')">
+                                @csrf @method('DELETE')
+                                <button type="submit"
+                                        class="inline-flex items-center px-3 py-1.5 bg-red-500 text-white text-xs font-medium rounded hover:bg-red-600 transition">
+                                  🗑️ Delete
+                                </button>
+                              </form>
+                            </div>
+                          </div>
+                        @empty
+                          <p class="text-gray-500 italic">No branches found.</p>
+                        @endforelse
+                      </div>
                     </div>
-                    <div>
-                    <h3 class="text-md font-semibold text-gray-900">{{ $branch->name }}</h3>
-                    <p class="text-xs text-gray-500">{{ $branch->location ?? 'No location' }}</p>
-                    </div>
-                </div>
 
-                <div class="text-xs text-gray-600 space-y-[2px]">
-                    <p><strong>Start:</strong> {{ $branch->subscription_start_date }}</p>
-                    <p><strong>End:</strong> {{ $branch->subscription_end_date ?? 'N/A' }}</p>
-                    <p><strong>Price/mo:</strong> ${{ $branch->price_per_month }}</p>
-                </div>
-
-                @php
-                    $now = now();
-                    $end = $branch->subscription_end_date ? \Carbon\Carbon::parse($branch->subscription_end_date) : null;
-                    $status = !$end || $now->gt($end)
-                    ? ['Expired','bg-red-100 text-red-700']
-                    : ($now->diffInMonths($end) <= 3
-                        ? ['Expiring','bg-yellow-100 text-yellow-700']
-                        : ['Active','bg-green-100 text-green-700']);
-                @endphp
-                <span class="inline-block px-2 py-0.5 text-[10px] font-semibold rounded {{ $status[1] }}">
-                    {{ $status[0] }}
-                </span>
-                </a>
-
-                <div class="flex justify-end gap-2 p-2 bg-gray-50">
-                <a href="{{ route('branches.edit', [$client, $branch]) }}"
-                    class="inline-flex items-center px-3 py-1.5 bg-indigo-500 text-white text-xs font-medium rounded hover:bg-indigo-600 transition">
-                    ✏️ Edit
-                </a>
-                <form action="{{ route('branches.destroy', [$client, $branch]) }}" method="POST" onsubmit="return confirm('Are you sure?')">
-                    @csrf @method('DELETE')
-                    <button type="submit"
-                            class="inline-flex items-center px-3 py-1.5 bg-red-500 text-white text-xs font-medium rounded hover:bg-red-600 transition">
-                    🗑️ Delete
-                    </button>
-                </form>
-                </div>
-            </div>
-            @empty
-            <p class="text-gray-500 italic">No branches found.</p>
-            @endforelse
-        </div>
-        </div>
-
-          {{-- Branch Details --}}
 
           {{-- Payments Tab --}}
           <div id="payments" class="tab-content hidden space-y-6 min-h-[300px]">
@@ -139,10 +184,7 @@
                 <option value="bank">Bank</option>
                 <option value="online">Online</option>
               </select>
-              <select name="frequency" class="input">
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
-              </select>
+
               <button type="submit" class="btn-primary">Save Payment</button>
             </form>
             <div class="bg-white rounded-lg shadow p-4">
@@ -217,9 +259,6 @@
             </div>
           </div>
 
-
-
-
           {{-- Notes --}}
           {{-- Comments Tab --}}
             <div id="comments" class="tab-content hidden space-y-6 min-h-[300px]">
@@ -265,10 +304,59 @@
             </div>
             </div>
 
-        </div>
-      </div>
-  </div> <!-- end .absolute inset-0 -->
-</div> <!-- end .relative -->
+            {{-- Subscription Tab --}}
+            <div id="subscription" class="tab-content space-y-6 min-h-[300px]">
+                <h4 class="text-xl font-semibold">Client Subscription</h4>
+
+                <x-subscription-form
+                    :entity="$client"
+                    :plans="$plans"
+                    :action="route('subscriptions.update', ['type' => 'client', 'id' => $client->id])"
+                />
+
+
+                @php
+                  $now = now();
+                  $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
+
+                  if ($client->is_suspended) {
+                      $status = 'Suspended';
+                      $badge = 'bg-blue-100 text-blue-700';
+                  } elseif (!$end || $now->gt($end)) {
+                      $status = 'Expired';
+                      $badge = 'bg-red-100 text-red-700';
+                  } elseif ($now->diffInMonths($end) <= 3) {
+                      $status = 'Expiring Soon';
+                      $badge = 'bg-yellow-100 text-yellow-700';
+                  } else {
+                      $status = 'Active';
+                      $badge = 'bg-green-100 text-green-700';
+                  }
+                @endphp
+
+
+
+            </div>
+
+            {{-- DB Info Tab --}}
+            <div id="db" class="tab-content hidden space-y-6 min-h-[300px]">
+              <h4 class="text-xl font-semibold">Database Credentials</h4>
+
+              @include('components.db-credentials-form', ['entity' => $client])
+
+
+            </div>
+                {{-- Subscription History Tab --}}
+            <div id="subscription-history" class="tab-content hidden min-h-[300px] space-y-6">
+              <h4 class="text-xl font-semibold">📈 Subscription Price History</h4>
+              @include('clients.subscription-history', ['client' => $client])
+            </div>
+
+
+            </div>
+          </div>
+      </div> <!-- end .absolute inset-0 -->
+    </div> <!-- end .relative -->
   </main>
 </div> <!-- end .flex bg-gray-50 min-h-screen -->
 
@@ -325,6 +413,29 @@
         }
 
         window.toggle = toggle; // make toggle globally available
+
+        // function subscriptionForm() {
+        //   return {
+        //     plans: @json($plans->map(fn($p) => ['id' => $p->id, 'label' => $p->name . " - \$$p->price/mo"])),
+        //     features: [],
+        //     selectedPlanId: null,
+        //     selectedSuspended: [],
+        //     suspended: {{ $client->is_suspended ? 'true' : 'false' }},
+
+        //     init(planId, suspendedFeatures) {
+        //       this.selectedPlanId = planId;
+        //       this.selectedSuspended = suspendedFeatures;
+        //       this.loadFeatures(planId);
+        //     },
+
+        //     async loadFeatures(planId) {
+        //       this.selectedPlanId = parseInt(planId);
+        //       const res = await fetch(`/api/plan-features/${planId}`);
+        //       const data = await res.json();
+        //       this.features = data.features;
+        //     }
+        //   }
+        // }
     </script>
 
 </x-app-layout>

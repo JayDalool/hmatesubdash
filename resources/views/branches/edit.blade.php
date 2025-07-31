@@ -25,7 +25,7 @@
         </div>
         <div>
           <label for="db_host" class="block text-sm font-medium text-gray-700">DB Host</label>
-          <input id="db_host" name="db_host" type="text" value="{{ old('db_host', $branch->db_host) }}" class="input" />
+          <input id="db_host" name="db_host" type="text" value="{{ $branch->db_host }}" class="input" />
         </div>
         <div>
           <label for="subscription_start_date" class="block text-sm font-medium text-gray-700">Subscription Start</label>

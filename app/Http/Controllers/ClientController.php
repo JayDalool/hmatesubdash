@@ -6,6 +6,9 @@ use App\Http\Requests\StoreClientRequest;
 use App\Models\Client;
 use Illuminate\Http\Request;
 use App\Http\Requests\UpdateClientRequest;
+use App\Models\SubscriptionPlan;
+use App\Models\Feature;
+
 
 
 class ClientController extends Controller
@@ -18,7 +21,8 @@ class ClientController extends Controller
 
     public function create()
     {
-        return view('clients.create');
+        $plans = SubscriptionPlan::all();
+        return view('clients.create', compact('plans'));
     }
 
     public function store(StoreClientRequest $request)
@@ -31,23 +35,36 @@ class ClientController extends Controller
 
     public function edit(Client $client)
     {
-        return view('clients.edit', compact('client'));
+        $plans = SubscriptionPlan::all();
+        return view('clients.edit', compact('client', 'plans'));
     }
 
     public function update(UpdateClientRequest $request, Client $client)
     {
-        $client->update($request->validated());
-
+        $data = $request->validated();
+        $data['suspended_features'] = $request->suspended_features ?? [];
+        $client->update($data);
+        $client->refresh();
         return redirect()->route('clients.index')->with('success', 'Client updated successfully.');
     }
+
+
 
     public function destroy(Client $client)
     {
         $client->delete();
         return redirect()->route('clients.index')->with('success', 'Client deleted.');
     }
-     public function show(Client $client)
+    public function show(Client $client)
     {
-        return view('clients.show', compact('client'));
+        $client->load('subscriptionPlan');
+        $plans = SubscriptionPlan::all();
+        $features = Feature::all();
+        $planFeatures = $client->subscriptionPlan?->features ?? collect();
+        return view('clients.show', compact('client', 'plans', 'features', 'planFeatures'));
+
     }
+
+
+
 }

@@ -11,22 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // database/migrations/xxxx_xx_xx_create_notes_table.php
         Schema::create('notes', function (Blueprint $table) {
             $table->id();
             $table->foreignId('client_id')->constrained()->onDelete('cascade');
-            $table->foreignId('user_id')->constrained()->onDelete('cascade'); // New: track which user made the note
+            $table->foreignId('user_id')->constrained()->onDelete('cascade');
             $table->text('note');
             $table->timestamps();
         });
-
-        // Ensure the 'notes' table has a foreign key to 'clients'
-        Schema::table('notes', function (Blueprint $table) {
-            $table->foreign('client_id')->references('id')->on('clients')->onDelete('cascade');
-        });
-
-
     }
+
 
     /**
      * Reverse the migrations.

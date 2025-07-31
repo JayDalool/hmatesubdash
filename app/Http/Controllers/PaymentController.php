@@ -14,7 +14,6 @@ class PaymentController extends Controller
             'amount' => 'required|numeric|min:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
-            'frequency' => 'required|string|in:monthly,yearly',
             'branch_id' => 'nullable|exists:branches,id',
         ]);
 
@@ -22,7 +21,6 @@ class PaymentController extends Controller
             'amount' => $data['amount'],
             'paid_at' => $data['paid_at'],
             'method' => $data['method'],
-            'frequency' => $data['frequency'],
             'branch_id' => $data['branch_id'] ?? null,
         ]);
 

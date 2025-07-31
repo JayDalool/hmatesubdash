@@ -11,6 +11,7 @@ class Client extends Model
 
     protected $fillable = [
         'name',
+        'location',
         'db_host',
         'db_port',
         'db_name',
@@ -22,7 +23,14 @@ class Client extends Model
         'price_per_month',
         'amount_paid',
         'status',
+        'suspended_features',
+        'is_suspended',
+        'discount_percent',
+        'term',
     ];
+
+
+
 
     public function contacts() {
         return $this->hasMany(Contact::class);
@@ -36,15 +44,23 @@ class Client extends Model
         return $this->hasMany(Note::class);
     }
 
+
+
     public function branches()
     {
         return $this->hasMany(Branch::class);
     }
-
     public function subscriptionHistories()
     {
-        return $this->hasMany(SubscriptionPriceHistory::class);
+        return $this->hasMany(SubscriptionHistory::class);
     }
+
+
+    public function subscriptionPlan()
+    {
+        return $this->belongsTo(SubscriptionPlan::class);
+    }
+
 
 
 

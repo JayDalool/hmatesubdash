@@ -9,18 +9,20 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-   public function up(): void
+    public function up(): void
     {
         Schema::table('branches', function (Blueprint $table) {
-            $table->decimal('price_per_month', 8, 2)->default(0);
+            //
         });
     }
 
+    /**
+     * Reverse the migrations.
+     */
     public function down(): void
     {
         Schema::table('branches', function (Blueprint $table) {
-            $table->dropColumn('price_per_month');
+            //
         });
     }
-
 };

@@ -15,7 +15,6 @@ class Payment extends Model
         'method',
         'client_id',
         'branch_id',
-        'frequency',
     ];
 
 

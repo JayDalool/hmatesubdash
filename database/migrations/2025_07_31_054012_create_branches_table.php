@@ -16,12 +16,13 @@ return new class extends Migration
             $table->foreignId('client_id')->constrained()->onDelete('cascade');
             $table->string('name');
             $table->string('location')->nullable();
-            $table->string('db_host')->nullable();
-            $table->string('contact_email')->nullable();
-            $table->string('contact_phone')->nullable();
-            $table->decimal('subscription_price', 10, 2)->default(0);
+            $table->decimal('price_per_month', 8, 2)->nullable();
+            $table->unsignedInteger('subscription_plan_id')->nullable();
+            $table->unsignedInteger('discount_percent')->default(0);
             $table->date('subscription_start_date')->nullable();
             $table->date('subscription_end_date')->nullable();
+            $table->boolean('is_suspended')->default(false);
+            $table->string('term')->nullable(); // monthly/annual
             $table->timestamps();
         });
 
@@ -32,16 +33,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::create('subscription_histories', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('client_id')->constrained()->onDelete('cascade');
-            $table->decimal('old_price', 10, 2);
-            $table->decimal('new_price', 10, 2);
-            $table->text('reason')->nullable();
-            $table->foreignId('user_id')->nullable()->constrained()->onDelete('set null');
-            $table->timestamp('changed_at');
-            $table->timestamps();
-        });
-
+        Schema::dropIfExists('branches');
     }
 };

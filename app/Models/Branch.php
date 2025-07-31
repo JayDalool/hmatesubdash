@@ -9,8 +9,27 @@ class Branch extends Model
     use HasFactory;
 
     protected $fillable = [
-        'client_id', 'name', 'location', 'subscription_start_date', 'subscription_end_date', 'price_per_month', 'db_host'
+        'name',
+        'location',
+        'db_host',
+        'db_name',
+        'db_port',
+        'db_username',
+        'db_password',
+        'subscription_plan_id',
+        'subscription_start_date',
+        'subscription_end_date',
+        'price_per_month',
+        'discount_percent',
+        'term',
+        'is_suspended',
+        'renewal_date',
+        'link',
     ];
+
+
+
+
 
     public function client()
     {
@@ -28,8 +47,18 @@ class Branch extends Model
     }
 
 
+    public function subscriptionPlan()
+    {
+        return $this->belongsTo(\App\Models\SubscriptionPlan::class);
+    }
     public function notes()
     {
         return $this->hasMany(Note::class);
     }
+    public function subscriptionHistories()
+    {
+        return $this->hasMany(\App\Models\SubscriptionHistory::class);
+    }
+
+
 }
