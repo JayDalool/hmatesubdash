@@ -11,6 +11,7 @@ class Client extends Model
 
     protected $fillable = [
         'name',
+        'subscription_plan_id',
         'location',
         'db_host',
         'db_port',
@@ -27,6 +28,7 @@ class Client extends Model
         'is_suspended',
         'discount_percent',
         'term',
+        'link',
     ];
 
 

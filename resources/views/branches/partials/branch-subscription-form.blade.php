@@ -8,13 +8,16 @@
   {{-- Plan Selection --}}
   <div>
     <label class="block text-sm font-medium text-gray-700">Plan</label>
-    <select name="subscription_plan_id" class="input" required>
-      @foreach ($plans as $plan)
-        <option value="{{ $plan->id }}" {{ $branch->subscription_plan_id == $plan->id ? 'selected' : '' }}>
-          {{ $plan->name }} — ${{ $plan->price }}
-        </option>
-      @endforeach
-    </select>
+        <select name="subscription_plan_id" required>
+          <option value="">Select a Plan</option>
+          @foreach ($plans as $plan)
+            <option value="{{ $plan->id }}"
+              {{ old('subscription_plan_id', $client->subscription_plan_id) == $plan->id ? 'selected' : '' }}>
+              {{ $plan->name }} — ${{ number_format($plan->price, 2) }}
+            </option>
+          @endforeach
+        </select>
+
   </div>
 
   {{-- Price per Month --}}
