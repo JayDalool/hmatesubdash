@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\ClientProductSubscription;
 
 class Client extends Model
 {
@@ -64,7 +65,17 @@ class Client extends Model
     }
 
 
+    public function productSubscriptions()
+    {
+        return $this->hasMany(ClientProductSubscription::class);
+    }
 
+    public function products()
+    {
+        return $this->belongsToMany(Product::class, 'client_product_subscriptions')
+            ->withPivot(['license_key', 'start_date', 'end_date', 'status', 'price', 'notes'])
+            ->withTimestamps();
+    }
 
 
 }

@@ -10,21 +10,24 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $search = $request->input('search');
+        $search = $request->input('q');
 
         $query = Client::query();
 
         if ($search) {
-            $query->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%");
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('db_host', 'like', "%{$search}%");
+            });
         }
 
-        $clients = $query->get();
+        $clients = $query->latest()->get();
 
-        // Add status to each client
         foreach ($clients as $client) {
             $now = Carbon::now();
-            $end = $client->subscription_end_date ? Carbon::parse($client->subscription_end_date) : null;
+            $end = $client->subscription_end_date
+                ? Carbon::parse($client->subscription_end_date)
+                : null;
 
             if (!$end || $now->gt($end)) {
                 $client->status = 'Expired';
@@ -35,19 +38,6 @@ class DashboardController extends Controller
             }
         }
 
-        // Stats
-        $totalClients   = $clients->count();
-        $activeClients  = $clients->where('status', 'Active')->count();
-        $expiringSoon   = $clients->where('status', 'Expiring Soon')->count();
-        $expiredClients = $clients->where('status', 'Expired')->count();
-
-        return view('dashboard', compact(
-            'search',
-            'clients',
-            'totalClients',
-            'activeClients',
-            'expiringSoon',
-            'expiredClients'
-        ));
+        return view('dashboard', compact('search', 'clients'));
     }
 }

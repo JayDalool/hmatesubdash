@@ -1,3 +1,54 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold tracking-tight transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+    }
+
+    .btn-primary {
+        @apply btn bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 hover:shadow-md;
+    }
+
+    .btn-secondary {
+        @apply btn border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 hover:border-slate-300;
+    }
+
+    .btn-danger {
+        @apply btn bg-red-600 text-white shadow-sm hover:bg-red-700 hover:shadow-md;
+    }
+
+    .btn-success {
+        @apply btn bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 hover:shadow-md;
+    }
+
+    .btn-ghost {
+        @apply btn bg-transparent text-slate-600 hover:bg-slate-100;
+    }
+
+    .btn-sm {
+        @apply px-3 py-2 text-xs rounded-lg;
+    }
+
+    .btn-lg {
+        @apply px-5 py-3 text-base rounded-xl;
+    }
+
+    .input {
+        @apply w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm transition-all duration-200 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100;
+    }
+
+    .textarea-modern {
+        @apply w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm transition-all duration-200 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 min-h-[160px];
+    }
+
+    .form-label {
+        @apply mb-2 block text-sm font-semibold text-slate-700;
+    }
+
+    .form-card {
+        @apply bg-white rounded-3xl shadow-sm border border-slate-200 p-6 lg:p-8;
+    }
+
+}

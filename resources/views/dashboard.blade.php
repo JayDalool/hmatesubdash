@@ -1,120 +1,289 @@
 {{-- resources/views/dashboard.blade.php --}}
 <x-app-layout>
-  <div class="flex bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen">
-    <!-- Sidebar -->
-    <aside class="w-56 bg-white shadow py-6 px-4 space-y-4">
-      <h2 class="text-lg font-bold">Admin Panel</h2>
-      <nav class="space-y-2">
-        <a href="{{ route('dashboard') }}" class="block text-gray-600 hover:text-indigo-600 text-sm">Dashboard</a>
-        <a href="{{ route('clients.index') }}" class="block text-gray-600 hover:text-indigo-600 text-sm">Clients</a>
-        <a href="#" class="block text-gray-600 hover:text-indigo-600 text-sm">Settings</a>
-      </nav>
-    </aside>
+    @php
+        $now = \Carbon\Carbon::now();
 
-    <!-- Main Content -->
-    <main class="flex-1 px-6 py-8 space-y-6">
-      <!-- Top Bar -->
-      <div class="flex flex-wrap md:flex-nowrap justify-between items-center gap-3">
-        <h1 class="text-2xl font-semibold text-blue-800">All Clients</h1>
-        <div class="flex items-center w-full md:w-auto gap-2">
-          <form method="GET" action="{{ route('dashboard') }}" class="flex items-center gap-2 w-full md:w-auto">
-            <input
-              type="text"
-              name="search"
-              value="{{ request('q') }}"
-              placeholder="Search clients..."
-              class="w-full md:w-64 px-3 py-2 rounded-md bg-white border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-sm"
-            />
-            <button type="submit" class="px-3 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 text-sm">
-              Search
-            </button>
-          </form>
-          <a href="{{ route('clients.create') }}"
-             class="inline-flex items-center px-4 py-2 h-10 bg-indigo-600 text-white text-sm font-medium rounded-md shadow hover:bg-indigo-700 transition">
-            + Add Client
-          </a>
-        </div>
-      </div>
+        $activeClients = $clients->filter(function ($client) use ($now) {
+            return $client->subscription_end_date
+                && \Carbon\Carbon::parse($client->subscription_end_date)->greaterThan($now->copy()->addMonths(3));
+        })->count();
 
-      <!-- Stats Cards -->
-      <div class="flex flex-wrap gap-3">
-        @php
-          $statuses = [
-            ['icon' => 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z', 'bg' => 'indigo', 'count' => $clients->count(), 'label' => 'Total'],
-            ['icon' => 'M9 12l2 2l4-4m6 2a9 9 0 11-18 0a9 9 0 0118 0z', 'bg' => 'green', 'count' => $clients->where('status', 'Active')->count(), 'label' => 'Active'],
-            ['icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0a9 9 0 0118 0z', 'bg' => 'yellow', 'count' => $clients->where('status', 'Expiring Soon')->count(), 'label' => 'Expiring'],
-            ['icon' => 'M6 18L18 6M6 6l12 12', 'bg' => 'red', 'count' => $clients->where('status', 'Expired')->count(), 'label' => 'Expired'],
-          ];
-        @endphp
+        $expiringClients = $clients->filter(function ($client) use ($now) {
+            return $client->subscription_end_date
+                && \Carbon\Carbon::parse($client->subscription_end_date)->greaterThanOrEqualTo($now)
+                && \Carbon\Carbon::parse($client->subscription_end_date)->lessThanOrEqualTo($now->copy()->addMonths(3));
+        })->count();
 
-        @foreach($statuses as $s)
-          <div class="bg-{{ $s['bg'] }}-50 text-{{ $s['bg'] }}-700 flex-1 min-w-[140px] rounded-lg shadow px-4 py-3 flex items-center space-x-2">
-            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="{{ $s['icon'] }}" />
-            </svg>
-            <div>
-              <h4 class="text-lg font-semibold leading-none">{{ $s['count'] }}</h4>
-              <p class="text-xs">{{ $s['label'] }}</p>
-            </div>
-          </div>
-        @endforeach
-      </div>
+        $expiredClients = $clients->filter(function ($client) use ($now) {
+            return !$client->subscription_end_date || \Carbon\Carbon::parse($client->subscription_end_date)->lt($now);
+        })->count();
 
-      <!-- Client Grid -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        @foreach($clients as $client)
-          <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition">
-            <a href="{{ route('clients.show', $client) }}" class="block p-4 space-y-2">
-              <div class="flex items-center space-x-3">
-                @if($client->logo_path)
-                  <img src="{{ asset('storage/'.$client->logo_path) }}" class="h-10 w-10 rounded-full object-cover" alt="Logo" />
-                @else
-                  <div class="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center text-sm font-bold">
-                    {{ strtoupper(substr($client->name, 0, 1)) }}
-                  </div>
-                @endif
-                <div>
-                  <h3 class="text-md font-semibold text-gray-900">{{ $client->name }}</h3>
-                  <p class="text-xs text-gray-500">{{ $client->db_host }}</p>
+        $recentClients = $clients->take(5);
+
+        $attentionClients = $clients->filter(function ($client) use ($now) {
+            if (!$client->subscription_end_date) {
+                return true;
+            }
+
+            return \Carbon\Carbon::parse($client->subscription_end_date)->lessThanOrEqualTo($now->copy()->addMonths(3));
+        })->take(6);
+    @endphp
+
+    <div class="flex min-h-screen bg-slate-50">
+        @include('layouts.sidebar')
+
+        <main class="flex-1 p-6 lg:p-8 space-y-8">
+            {{-- Header --}}
+            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                    <div>
+                        <p class="text-sm text-blue-100 mb-2">Overview</p>
+                        <h1 class="text-3xl font-bold tracking-tight">Subscription Dashboard</h1>
+                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                            Monitor clients, track subscription health, and prepare for upcoming product-based license management.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <a href="{{ route('clients.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                            + Add Client
+                        </a>
+                        <a href="{{ route('clients.index') }}" class="btn-ghost !bg-white/10 !text-white hover:!bg-white/20">
+                            View All Clients
+                        </a>
+                    </div>
                 </div>
-              </div>
+            </section>
 
-              <div class="text-xs text-gray-600 space-y-[2px]">
-                <p><strong>Start:</strong> {{ $client->subscription_start_date }}</p>
-                <p><strong>End:</strong> {{ $client->subscription_end_date ?? 'N/A' }}</p>
-                <p><strong>Price/mo:</strong> ${{ $client->price_per_month }}</p>
-              </div>
+            {{-- Summary Cards --}}
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Total Clients</p>
+                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ $clients->count() }}</h3>
+                    <p class="mt-2 text-xs text-slate-400">All registered client accounts</p>
+                </div>
 
-              @php
-                $now = \Carbon\Carbon::now();
-                $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-                $status = !$end || $now->gt($end)
-                  ? ['Expired','bg-red-100 text-red-700']
-                  : ($now->diffInMonths($end) <= 3
-                      ? ['Expiring','bg-yellow-100 text-yellow-700']
-                      : ['Active','bg-green-100 text-green-700']);
-              @endphp
-              <span class="inline-block px-2 py-0.5 text-[10px] font-semibold rounded {{ $status[1] }}">
-                {{ $status[0] }}
-              </span>
-            </a>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Active</p>
+                    <h3 class="mt-2 text-3xl font-bold text-emerald-600">{{ $activeClients }}</h3>
+                    <p class="mt-2 text-xs text-slate-400">Healthy subscriptions</p>
+                </div>
 
-            <div class="flex justify-end gap-2 p-2 bg-gray-50">
-              <a href="{{ route('clients.edit', $client) }}"
-                 class="inline-flex items-center px-3 py-1.5 bg-indigo-500 text-white text-xs font-medium rounded hover:bg-indigo-600 transition">
-                ✏️ Edit
-              </a>
-              <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Are you sure?')">
-                @csrf @method('DELETE')
-                <button type="submit"
-                        class="inline-flex items-center px-3 py-1.5 bg-red-500 text-white text-xs font-medium rounded hover:bg-red-600 transition">
-                  🗑️ Delete
-                </button>
-              </form>
-            </div>
-          </div>
-        @endforeach
-      </div>
-    </main>
-  </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Expiring Soon</p>
+                    <h3 class="mt-2 text-3xl font-bold text-amber-500">{{ $expiringClients }}</h3>
+                    <p class="mt-2 text-xs text-slate-400">Need follow-up soon</p>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Expired</p>
+                    <h3 class="mt-2 text-3xl font-bold text-rose-600">{{ $expiredClients }}</h3>
+                    <p class="mt-2 text-xs text-slate-400">Require immediate action</p>
+                </div>
+            </section>
+
+            {{-- Search and Actions --}}
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-900">Client Summary</h2>
+                        <p class="text-sm text-slate-500">Quick search and access to current client records.</p>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                        <form method="GET" action="{{ route('dashboard') }}" class="flex gap-2 w-full">
+                            <input
+                                type="text"
+                                name="q"
+                                value="{{ request('q') }}"
+                                placeholder="Search clients..."
+                                class="w-full sm:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            >
+                            <button type="submit" class="btn-primary btn-sm">
+                                Search
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Two-column widgets --}}
+            <section class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                {{-- Recent Clients --}}
+                <div class="xl:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-lg font-semibold text-slate-900">Recent / Current Clients</h3>
+                            <p class="text-sm text-slate-500">A quick snapshot of the latest client records.</p>
+                        </div>
+                        <a href="{{ route('clients.index') }}" class="btn-secondary btn-sm">
+                            View All
+                        </a>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead>
+                                <tr class="border-b border-slate-200 text-slate-500">
+                                    <th class="text-left py-3 pr-4 font-semibold">Client</th>
+                                    <th class="text-left py-3 pr-4 font-semibold">Start</th>
+                                    <th class="text-left py-3 pr-4 font-semibold">End</th>
+                                    <th class="text-left py-3 pr-4 font-semibold">Status</th>
+                                    <th class="text-right py-3 font-semibold">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($recentClients as $client)
+                                    @php
+                                        $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
+
+                                        if (!$end || $now->gt($end)) {
+                                            $statusText = 'Expired';
+                                            $statusClass = 'bg-rose-100 text-rose-700';
+                                        } elseif ($now->diffInMonths($end) <= 3) {
+                                            $statusText = 'Expiring';
+                                            $statusClass = 'bg-amber-100 text-amber-700';
+                                        } else {
+                                            $statusText = 'Active';
+                                            $statusClass = 'bg-emerald-100 text-emerald-700';
+                                        }
+                                    @endphp
+
+                                    <tr class="border-b border-slate-100">
+                                        <td class="py-3 pr-4">
+                                            <div>
+                                                <div class="font-semibold text-slate-900">{{ $client->name }}</div>
+                                                <div class="text-xs text-slate-500">{{ $client->db_host }}</div>
+                                            </div>
+                                        </td>
+                                        <td class="py-3 pr-4 text-slate-600">{{ $client->subscription_start_date ?? 'N/A' }}</td>
+                                        <td class="py-3 pr-4 text-slate-600">{{ $client->subscription_end_date ?? 'N/A' }}</td>
+                                        <td class="py-3 pr-4">
+                                            <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClass }}">
+                                                {{ $statusText }}
+                                            </span>
+                                        </td>
+                                        <td class="py-3 text-right">
+                                            <a href="{{ route('clients.show', $client) }}" class="btn-secondary btn-sm">
+                                                Open
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="5" class="py-6 text-center text-slate-500">No clients found.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- Needs Attention --}}
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="mb-4">
+                        <h3 class="text-lg font-semibold text-slate-900">Needs Attention</h3>
+                        <p class="text-sm text-slate-500">Clients with expired or near-expiry subscriptions.</p>
+                    </div>
+
+                    <div class="space-y-3">
+                        @forelse($attentionClients as $client)
+                            @php
+                                $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
+                                $isExpired = !$end || $now->gt($end);
+                            @endphp
+
+                            <a href="{{ route('clients.show', $client) }}" class="block rounded-xl border border-slate-200 p-4 hover:bg-slate-50 transition">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h4 class="font-semibold text-slate-900">{{ $client->name }}</h4>
+                                        <p class="text-xs text-slate-500 mt-1">
+                                            End Date: {{ $client->subscription_end_date ?? 'N/A' }}
+                                        </p>
+                                    </div>
+
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $isExpired ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700' }}">
+                                        {{ $isExpired ? 'Expired' : 'Expiring' }}
+                                    </span>
+                                </div>
+                            </a>
+                        @empty
+                            <div class="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">
+                                No urgent subscription issues right now.
+                            </div>
+                        @endforelse
+                    </div>
+                </div>
+            </section>
+
+            {{-- Existing Client Cards --}}
+            <section class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-900">Client Cards</h2>
+                        <p class="text-sm text-slate-500">Existing client data, preserved with current actions.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
+                    @foreach($clients as $client)
+                        @php
+                            $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
+
+                            if (!$end || $now->gt($end)) {
+                                $status = ['Expired', 'bg-rose-100 text-rose-700'];
+                            } elseif ($now->diffInMonths($end) <= 3) {
+                                $status = ['Expiring', 'bg-amber-100 text-amber-700'];
+                            } else {
+                                $status = ['Active', 'bg-emerald-100 text-emerald-700'];
+                            }
+                        @endphp
+
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
+                            <a href="{{ route('clients.show', $client) }}" class="block p-5 space-y-3">
+                                <div class="flex items-center gap-3">
+                                    @if($client->logo_path)
+                                        <img src="{{ asset('storage/'.$client->logo_path) }}" class="h-11 w-11 rounded-full object-cover" alt="Logo" />
+                                    @else
+                                        <div class="h-11 w-11 rounded-full bg-slate-200 flex items-center justify-center text-sm font-bold text-slate-700">
+                                            {{ strtoupper(substr($client->name, 0, 1)) }}
+                                        </div>
+                                    @endif
+
+                                    <div>
+                                        <h3 class="font-semibold text-slate-900">{{ $client->name }}</h3>
+                                        <p class="text-xs text-slate-500">{{ $client->db_host }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="text-xs text-slate-600 space-y-1">
+                                    <p><strong>Start:</strong> {{ $client->subscription_start_date ?? 'N/A' }}</p>
+                                    <p><strong>End:</strong> {{ $client->subscription_end_date ?? 'N/A' }}</p>
+                                    <p><strong>Price/mo:</strong> ${{ $client->price_per_month ?? '0.00' }}</p>
+                                </div>
+
+                                <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">
+                                    {{ $status[0] }}
+                                </span>
+                            </a>
+
+                            <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
+                                <a href="{{ route('clients.edit', $client) }}" class="btn-primary btn-sm">
+                                    Edit
+                                </a>
+
+                                <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Are you sure?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-danger btn-sm">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        </main>
+    </div>
 </x-app-layout>

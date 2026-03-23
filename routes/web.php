@@ -62,6 +62,16 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('branches/{branch}', [BranchController::class, 'destroy'])->name('branches.destroy');
     });
 
+    Route::resource('products', \App\Http\Controllers\ProductController::class)->except(['show']);
+    Route::resource('licenses', \App\Http\Controllers\ClientProductSubscriptionController::class)
+        ->parameters(['licenses' => 'license'])
+        ->except(['show']);
+
+        Route::get('/clients/{client}/licenses/create', function (\App\Models\Client $client) {
+            $products = \App\Models\Product::where('is_active', true)->orderBy('name')->get();
+
+            return view('licenses.create-for-client', compact('client', 'products'));
+        })->name('clients.licenses.create');
     // DB Credentials
     Route::put('clients/{client}/branches/{branch}/db', [DbCredentialController::class, 'updateBranch'])->name('branches.db.update');
     Route::put('clients/{client}/db', [DbCredentialController::class, 'updateClient'])->name('clients.db.update');
