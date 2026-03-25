@@ -73,6 +73,7 @@ class ClientController extends Controller
             'payments.branch',
             'notes.user',
             'productSubscriptions.product',
+            'productSubscriptions.logs.user',
         ]);
 
         $plans = SubscriptionPlan::all();

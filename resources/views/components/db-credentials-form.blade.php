@@ -1,4 +1,7 @@
-<form method="POST" action="{{ route('clients.db.store', ['client' => $entity->id]) }}">
+<form method="POST"
+    action="{{ $entity->db_host
+        ? route('clients.db.update', ['client' => $entity->id])
+        : route('clients.db.store', ['client' => $entity->id]) }}">
 
     @csrf
 
@@ -30,12 +33,22 @@
 
     <div>
         <label class="block text-sm font-medium text-gray-700">DB Password</label>
-        <input type="password" name="db_password" value="{{ old('db_password', $entity->db_password) }}" class="input w-full">
+        <input type="password" name="db_password" value="{{ old('db_password', $entity->db_password) }}" class="input w-full" autocomplete="off">
     </div>
 
     <div>
         <label class="block text-sm font-medium text-gray-700">Connection URL</label>
         <input type="url" name="link" value="{{ old('link', $entity->link) }}" class="input w-full" placeholder="https://example.com">
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700">Subscription Start Date</label>
+        <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d')) }}" class="input w-full">
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700">Subscription End Date</label>
+        <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', optional($entity->subscription_end_date)->format('Y-m-d')) }}" class="input w-full">
     </div>
 
     <div class="flex justify-end">

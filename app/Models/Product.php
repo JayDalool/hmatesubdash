@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
 
 class Product extends Model
 {
@@ -28,5 +29,10 @@ class Product extends Model
         return $this->belongsToMany(Client::class, 'client_product_subscriptions')
             ->withPivot(['license_key', 'start_date', 'end_date', 'status', 'price', 'notes'])
             ->withTimestamps();
+    }
+
+    public function subscriptionLogs()
+    {
+        return $this->hasMany(ClientProductSubscriptionLog::class)->latest();
     }
 }

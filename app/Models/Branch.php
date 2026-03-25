@@ -1,14 +1,16 @@
 <?php
+
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class Branch extends Model
 {
     use HasFactory;
 
     protected $fillable = [
+        'client_id',
         'name',
         'location',
         'db_host',
@@ -27,9 +29,14 @@ class Branch extends Model
         'link',
     ];
 
-
-
-
+    protected $casts = [
+        'subscription_start_date' => 'date',
+        'subscription_end_date' => 'date',
+        'renewal_date' => 'date',
+        'price_per_month' => 'decimal:2',
+        'discount_percent' => 'decimal:2',
+        'is_suspended' => 'boolean',
+    ];
 
     public function client()
     {
@@ -46,19 +53,20 @@ class Branch extends Model
         return $this->hasMany(Payment::class);
     }
 
-
     public function subscriptionPlan()
     {
-        return $this->belongsTo(\App\Models\SubscriptionPlan::class);
+        return $this->belongsTo(SubscriptionPlan::class);
     }
+
     public function notes()
     {
         return $this->hasMany(Note::class);
     }
+
     public function subscriptionHistories()
     {
-        return $this->hasMany(\App\Models\SubscriptionHistory::class);
+        return $this->hasMany(SubscriptionHistory::class)
+            ->orderByDesc('changed_at')
+            ->orderByDesc('id');
     }
-
-
 }

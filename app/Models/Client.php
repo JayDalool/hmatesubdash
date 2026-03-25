@@ -32,38 +32,48 @@ class Client extends Model
         'link',
     ];
 
+    protected $casts = [
+        'subscription_start_date' => 'date',
+        'subscription_end_date' => 'date',
+        'renewal_date' => 'date',
+        'price_per_month' => 'decimal:2',
+        'amount_paid' => 'decimal:2',
+        'discount_percent' => 'decimal:2',
+        'is_suspended' => 'boolean',
+        'suspended_features' => 'array',
+    ];
 
-
-
-    public function contacts() {
+    public function contacts()
+    {
         return $this->hasMany(Contact::class);
     }
 
-    public function payments() {
+    public function payments()
+    {
         return $this->hasMany(Payment::class);
     }
 
-    public function notes() {
+    public function notes()
+    {
         return $this->hasMany(Note::class);
     }
-
-
 
     public function branches()
     {
         return $this->hasMany(Branch::class);
     }
+
     public function subscriptionHistories()
     {
-        return $this->hasMany(SubscriptionHistory::class);
+        return $this->hasMany(SubscriptionHistory::class)
+            ->orderByDesc('changed_at')
+            ->orderByDesc('id');
     }
-
 
     public function subscriptionPlan()
     {
         return $this->belongsTo(SubscriptionPlan::class);
     }
-
 
     public function productSubscriptions()
     {
@@ -76,6 +86,8 @@ class Client extends Model
             ->withPivot(['license_key', 'start_date', 'end_date', 'status', 'price', 'notes'])
             ->withTimestamps();
     }
-
-
+    public function productSubscriptionLogs()
+    {
+        return $this->hasMany(ClientProductSubscriptionLog::class)->latest();
+    }
 }

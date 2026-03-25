@@ -139,21 +139,15 @@
                                 <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
                                     @forelse($client->productSubscriptions as $license)
                                         @php
-                                            $end = $license->end_date ? \Carbon\Carbon::parse($license->end_date) : null;
+                                            $licenseBadge = match($license->calculated_status) {
+                                                'active' => 'bg-emerald-100 text-emerald-700',
+                                                'expiring' => 'bg-amber-100 text-amber-700',
+                                                'expired' => 'bg-rose-100 text-rose-700',
+                                                'suspended' => 'bg-blue-100 text-blue-700',
+                                                default => 'bg-slate-100 text-slate-700',
+                                            };
 
-                                            if ($license->status === 'suspended') {
-                                                $licenseBadge = 'bg-blue-100 text-blue-700';
-                                                $statusLabel = 'Suspended';
-                                            } elseif (!$end || now()->gt($end)) {
-                                                $licenseBadge = 'bg-rose-100 text-rose-700';
-                                                $statusLabel = 'Expired';
-                                            } elseif (now()->diffInMonths($end) <= 3) {
-                                                $licenseBadge = 'bg-amber-100 text-amber-700';
-                                                $statusLabel = 'Expiring';
-                                            } else {
-                                                $licenseBadge = 'bg-emerald-100 text-emerald-700';
-                                                $statusLabel = 'Active';
-                                            }
+                                            $statusLabel = ucfirst($license->calculated_status);
                                         @endphp
 
                                         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
@@ -183,7 +177,7 @@
                                                 </div>
                                                 <div>
                                                     <p class="text-slate-500">Status</p>
-                                                    <p class="font-medium text-slate-900">{{ ucfirst($license->status) }}</p>
+                                                    <p class="font-medium text-slate-900">{{ $statusLabel }}</p>
                                                 </div>
                                             </div>
 
@@ -191,6 +185,77 @@
                                                 <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
                                                     <p class="text-xs font-medium text-slate-500 mb-1">Notes</p>
                                                     <p class="text-sm text-slate-700">{{ $license->notes }}</p>
+                                                </div>
+                                            @endif
+
+                                            @if($license->logs->count())
+                                                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                                                    <p class="text-xs font-medium text-slate-500">Activity Log</p>
+
+                                                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                                                        @foreach($license->logs->take(10) as $log)
+
+                                                            @php
+                                                                $badge = match($log->action) {
+                                                                    'created' => 'bg-emerald-100 text-emerald-700',
+                                                                    'edited' => 'bg-amber-100 text-amber-700',
+                                                                    'deleted' => 'bg-rose-100 text-rose-700',
+                                                                    'renewed' => 'bg-indigo-100 text-indigo-700',
+                                                                    'suspended' => 'bg-blue-100 text-blue-700',
+                                                                    default => 'bg-slate-100 text-slate-700',
+                                                                };
+
+                                                                $lines = array_filter(
+                                                                    array_map('trim', preg_split('/\.\s+/', (string) $log->note))
+                                                                );
+                                                            @endphp
+
+                                                            <div class="rounded-lg bg-white border border-slate-200 px-3 py-3 space-y-2">
+
+                                                                <div class="flex items-center justify-between gap-3">
+
+                                                                    <div class="flex items-center gap-2 flex-wrap">
+
+                                                                        <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $badge }}">
+                                                                            {{ ucfirst($log->action) }}
+                                                                        </span>
+
+                                                                        @if($log->user)
+                                                                            <span class="text-xs text-slate-500">
+                                                                                by {{ $log->user->name }}
+                                                                            </span>
+                                                                        @endif
+
+                                                                    </div>
+
+                                                                    <p class="text-[11px] text-slate-400 whitespace-nowrap">
+                                                                        {{ $log->created_at?->format('Y-m-d h:i A') }}
+                                                                    </p>
+
+                                                                </div>
+
+                                                                @if(count($lines))
+
+                                                                    <div class="text-sm text-slate-700 space-y-1">
+
+                                                                        @foreach($lines as $line)
+                                                                            <p>• {{ rtrim($line, '.') }}</p>
+                                                                        @endforeach
+
+                                                                    </div>
+
+                                                                @else
+
+                                                                    <p class="text-sm text-slate-500">
+                                                                        No change details recorded.
+                                                                    </p>
+
+                                                                @endif
+
+                                                            </div>
+
+                                                        @endforeach
+                                                    </div>
                                                 </div>
                                             @endif
 
@@ -483,6 +548,7 @@
 
         const buttons = document.querySelectorAll('.tab-btn');
         const contents = document.querySelectorAll('.tab-content');
+        const sessionTab = @json(session('tab'));
 
         function activateTab(tabKey) {
             buttons.forEach(b => {
@@ -495,13 +561,17 @@
             });
         }
 
-        const defaultTab = getQueryParam('tab') || buttons[0]?.dataset.tab;
-        if (defaultTab) activateTab(defaultTab);
+        const defaultTab = getQueryParam('tab') || sessionTab || buttons[0]?.dataset.tab;
+
+        if (defaultTab) {
+            activateTab(defaultTab);
+        }
 
         buttons.forEach(btn => {
             btn.addEventListener('click', () => {
                 const tab = btn.dataset.tab;
                 activateTab(tab);
+
                 const url = new URL(window.location);
                 url.searchParams.set('tab', tab);
                 history.replaceState(null, '', url);

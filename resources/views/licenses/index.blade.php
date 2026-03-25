@@ -27,6 +27,23 @@
                 </div>
             @endif
 
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <form method="GET" action="{{ route('licenses.index') }}" class="flex flex-col sm:flex-row gap-2">
+                    <input
+                        type="text"
+                        name="q"
+                        value="{{ $search ?? '' }}"
+                        placeholder="Search by client, product, or license key..."
+                        class="w-full sm:w-80 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                    >
+                    <button type="submit" class="btn-primary btn-sm">Search</button>
+
+                    @if(!empty($search))
+                        <a href="{{ route('licenses.index') }}" class="btn-ghost btn-sm">Reset</a>
+                    @endif
+                </form>
+            </section>
+
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-sm">
@@ -45,7 +62,7 @@
                         <tbody>
                             @forelse($subscriptions as $license)
                                 @php
-                                    $badge = match($license->status) {
+                                    $badge = match($license->calculated_status) {
                                         'active' => 'bg-emerald-100 text-emerald-700',
                                         'expiring' => 'bg-amber-100 text-amber-700',
                                         'expired' => 'bg-rose-100 text-rose-700',
@@ -53,6 +70,7 @@
                                         default => 'bg-slate-100 text-slate-700',
                                     };
                                 @endphp
+
                                 <tr class="border-b border-slate-100">
                                     <td class="px-6 py-4 font-medium text-slate-900">{{ $license->client->name }}</td>
                                     <td class="px-6 py-4 text-slate-700">{{ $license->product->name }}</td>
@@ -61,13 +79,14 @@
                                     <td class="px-6 py-4 text-slate-600">{{ $license->end_date?->format('Y-m-d') ?? '—' }}</td>
                                     <td class="px-6 py-4">
                                         <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $badge }}">
-                                            {{ ucfirst($license->status) }}
+                                            {{ ucfirst($license->calculated_status) }}
                                         </span>
                                     </td>
                                     <td class="px-6 py-4 text-slate-600">${{ number_format((float) $license->price, 2) }}</td>
                                     <td class="px-6 py-4">
                                         <div class="flex justify-end gap-2">
                                             <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
+
                                             <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                 @csrf
                                                 @method('DELETE')

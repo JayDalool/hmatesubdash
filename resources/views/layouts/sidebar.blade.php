@@ -1,7 +1,5 @@
-{{-- resources/views/layouts/sidebar.blade.php --}}
 @php
     $currentRoute = Route::currentRouteName();
-
 
     $navItems = [
         [
@@ -21,61 +19,42 @@
         ],
         [
             'label' => 'Licenses',
-            'route' => null,
-            'active' => false,
-            'disabled' => true,
+            'route' => 'licenses.index',
+            'active' => str_starts_with($currentRoute, 'licenses.'),
         ],
         [
             'label' => 'Expiry Alerts',
-            'route' => null,
-            'active' => false,
-            'disabled' => true,
+            'route' => 'expiry-alerts.index',
+            'active' => str_starts_with($currentRoute, 'expiry-alerts.'),
         ],
         [
             'label' => 'Profile',
             'route' => 'profile.edit',
             'active' => $currentRoute === 'profile.edit',
         ],
-        [
-            'label' => 'Licenses',
-            'route' => 'licenses.index',
-            'active' => str_starts_with($currentRoute, 'licenses.'),
-        ],
     ];
 @endphp
 
-<aside class="w-64 shrink-0 bg-slate-900 text-white min-h-screen px-5 py-6 shadow-xl">
-    <div class="mb-8">
-        <div class="flex items-center gap-3">
-            <div class="h-10 w-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-sm font-bold shadow-md">
-                HM
-            </div>
-            <div>
-                <h2 class="text-lg font-bold leading-tight">Subscription Portal</h2>
-                <p class="text-xs text-slate-400">Admin Control Center</p>
-            </div>
-        </div>
+<aside class="hidden lg:flex lg:w-72 lg:flex-col border-r border-slate-200 bg-white/80 backdrop-blur">
+    <div class="px-6 py-6 border-b border-slate-200">
+        <a href="{{ route('dashboard') }}" class="block">
+            <h2 class="text-2xl font-black tracking-tight text-slate-900">HMATE Portal</h2>
+            <p class="mt-1 text-sm text-slate-500">Subscriptions & client operations</p>
+        </a>
     </div>
 
-    <nav class="space-y-2">
+    <nav class="flex-1 px-4 py-6 space-y-2">
         @foreach($navItems as $item)
-            @if(!empty($item['disabled']))
-                <div class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm text-slate-400 bg-slate-800/60 cursor-not-allowed">
-                    <span>{{ $item['label'] }}</span>
-                    <span class="text-[10px] uppercase tracking-wide bg-slate-700 text-slate-300 px-2 py-0.5 rounded-full">Soon</span>
-                </div>
-            @else
-                <a
-                    href="{{ route($item['route']) }}"
-                    class="block rounded-xl px-3 py-2.5 text-sm font-medium transition
-                        {{ $item['active']
-                            ? 'bg-indigo-600 text-white shadow-md'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }}"
-                >
-                    {{ $item['label'] }}
-                </a>
-            @endif
+            <a
+                href="{{ route($item['route']) }}"
+                class="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold transition
+                    {{ $item['active']
+                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }}"
+            >
+                <span>{{ $item['label'] }}</span>
+            </a>
         @endforeach
     </nav>
 </aside>

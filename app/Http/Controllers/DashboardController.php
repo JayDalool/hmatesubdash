@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
-use Illuminate\Http\Request;
+use App\Models\ClientProductSubscription;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
@@ -17,7 +18,7 @@ class DashboardController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('db_host', 'like', "%{$search}%");
+                    ->orWhere('db_host', 'like', "%{$search}%");
             });
         }
 
@@ -38,6 +39,24 @@ class DashboardController extends Controller
             }
         }
 
-        return view('dashboard', compact('search', 'clients'));
+        $licenseAlerts = ClientProductSubscription::with(['client', 'product'])->get();
+
+        $expiredLicenseCount = $licenseAlerts
+            ->filter(fn ($license) => $license->calculated_status === 'expired')
+            ->count();
+
+        $expiringLicenseCount = $licenseAlerts
+            ->filter(fn ($license) => $license->calculated_status === 'expiring')
+            ->count();
+
+        $totalLicenseCount = $licenseAlerts->count();
+
+        return view('dashboard', compact(
+            'search',
+            'clients',
+            'expiredLicenseCount',
+            'expiringLicenseCount',
+            'totalLicenseCount'
+        ));
     }
 }

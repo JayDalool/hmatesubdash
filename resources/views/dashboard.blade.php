@@ -40,7 +40,7 @@
                         <p class="text-sm text-blue-100 mb-2">Overview</p>
                         <h1 class="text-3xl font-bold tracking-tight">Subscription Dashboard</h1>
                         <p class="mt-2 text-sm text-blue-100 max-w-2xl">
-                            Monitor clients, track subscription health, and prepare for upcoming product-based license management.
+                            Monitor clients, track subscription health, and manage real product license expiry alerts.
                         </p>
                     </div>
 
@@ -79,6 +79,31 @@
                     <p class="text-sm text-slate-500">Expired</p>
                     <h3 class="mt-2 text-3xl font-bold text-rose-600">{{ $expiredClients }}</h3>
                     <p class="mt-2 text-xs text-slate-400">Require immediate action</p>
+                </div>
+            </section>
+
+            {{-- Product License Alert Cards --}}
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Total Licenses</p>
+                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ $totalLicenseCount ?? 0 }}</h3>
+                    <p class="mt-2 text-xs text-slate-400">All client product licenses</p>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Expiring Product Licenses</p>
+                    <h3 class="mt-2 text-3xl font-bold text-amber-600">{{ $expiringLicenseCount ?? 0 }}</h3>
+                    <a href="{{ route('expiry-alerts.index', ['status' => 'expiring']) }}" class="mt-2 inline-block text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                        View expiring alerts →
+                    </a>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">Expired Product Licenses</p>
+                    <h3 class="mt-2 text-3xl font-bold text-rose-600">{{ $expiredLicenseCount ?? 0 }}</h3>
+                    <a href="{{ route('expiry-alerts.index', ['status' => 'expired']) }}" class="mt-2 inline-block text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                        View expired alerts →
+                    </a>
                 </div>
             </section>
 

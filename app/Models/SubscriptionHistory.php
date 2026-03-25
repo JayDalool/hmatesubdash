@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class SubscriptionHistory extends Model
 {
@@ -23,6 +23,14 @@ class SubscriptionHistory extends Model
         'changed_at',
     ];
 
+    protected $casts = [
+        'old_price' => 'decimal:2',
+        'new_price' => 'decimal:2',
+        'discount_percent' => 'decimal:2',
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'changed_at' => 'datetime',
+    ];
 
     public function client()
     {

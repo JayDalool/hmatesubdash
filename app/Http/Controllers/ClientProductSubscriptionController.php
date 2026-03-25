@@ -4,23 +4,34 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
 use App\Models\Product;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ClientProductSubscriptionController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $search = $request->input('q');
+
         $subscriptions = ClientProductSubscription::with(['client', 'product'])
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('license_key', 'like', "%{$search}%")
+                        ->orWhereHas('client', function ($clientQuery) use ($search) {
+                            $clientQuery->where('name', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('product', function ($productQuery) use ($search) {
+                            $productQuery->where('name', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->latest()
             ->get();
 
-        foreach ($subscriptions as $subscription) {
-            $subscription->status = $this->calculateStatus($subscription);
-        }
-
-        return view('licenses.index', compact('subscriptions'));
+        return view('licenses.index', compact('subscriptions', 'search'));
     }
 
     public function create()
@@ -54,11 +65,29 @@ class ClientProductSubscriptionController extends Controller
         }
 
         $validated['status'] = $this->determineStatus(
-            $validated['start_date'] ?? null,
             $validated['end_date'] ?? null
         );
 
-        ClientProductSubscription::create($validated);
+        $license = ClientProductSubscription::create($validated);
+
+        $summary = $this->buildCreateSummary($license);
+
+        $this->logLicenseEvent(
+            $license,
+            'created',
+            null,
+            $license->only([
+                'client_id',
+                'product_id',
+                'license_key',
+                'start_date',
+                'end_date',
+                'status',
+                'price',
+                'notes',
+            ]),
+            $summary
+        );
 
         return redirect()
             ->to(route('clients.show', $validated['client_id']) . '?tab=product-licenses')
@@ -97,12 +126,45 @@ class ClientProductSubscriptionController extends Controller
                 ->withInput();
         }
 
-        $validated['status'] = $validated['status'] ?? $this->determineStatus(
-            $validated['start_date'] ?? null,
-            $validated['end_date'] ?? null
+        $oldValues = $license->only([
+            'client_id',
+            'product_id',
+            'license_key',
+            'start_date',
+            'end_date',
+            'status',
+            'price',
+            'notes',
+        ]);
+
+        $validated['status'] = $this->determineStatus(
+            $validated['end_date'] ?? null,
+            $validated['status'] ?? null
         );
 
         $license->update($validated);
+        $license->refresh();
+
+        $newValues = $license->only([
+            'client_id',
+            'product_id',
+            'license_key',
+            'start_date',
+            'end_date',
+            'status',
+            'price',
+            'notes',
+        ]);
+
+        $summary = $this->buildEditSummary($oldValues, $newValues);
+
+        $this->logLicenseEvent(
+            $license,
+            'edited',
+            $oldValues,
+            $newValues,
+            $summary
+        );
 
         return redirect()
             ->to(route('clients.show', $license->client_id) . '?tab=product-licenses')
@@ -113,6 +175,27 @@ class ClientProductSubscriptionController extends Controller
     {
         $clientId = $license->client_id;
 
+        $oldValues = $license->only([
+            'client_id',
+            'product_id',
+            'license_key',
+            'start_date',
+            'end_date',
+            'status',
+            'price',
+            'notes',
+        ]);
+
+        $summary = 'License deleted';
+
+        $this->logLicenseEvent(
+            $license,
+            'deleted',
+            $oldValues,
+            null,
+            $summary
+        );
+
         $license->delete();
 
         return redirect()
@@ -120,33 +203,128 @@ class ClientProductSubscriptionController extends Controller
             ->with('success', 'License deleted successfully.');
     }
 
-    private function determineStatus($startDate, $endDate): string
+    private function determineStatus($endDate, ?string $currentStatus = null): string
     {
-        $now = Carbon::now();
+        if ($currentStatus === 'suspended') {
+            return 'suspended';
+        }
 
         if (!$endDate) {
             return 'expired';
         }
 
         $end = Carbon::parse($endDate);
+        $today = Carbon::today();
 
-        if ($end->lt($now)) {
+        if ($end->lt($today)) {
             return 'expired';
         }
 
-        if ($now->diffInMonths($end) <= 3) {
+        if ($today->diffInDays($end, false) <= 90) {
             return 'expiring';
         }
 
         return 'active';
     }
 
-    private function calculateStatus(ClientProductSubscription $subscription): string
+    private function logLicenseEvent(
+        ?ClientProductSubscription $license,
+        string $action,
+        ?array $oldValues = null,
+        ?array $newValues = null,
+        ?string $note = null
+    ): void {
+        ClientProductSubscriptionLog::create([
+            'client_product_subscription_id' => $license?->id,
+            'client_id' => $license?->client_id,
+            'product_id' => $license?->product_id,
+            'changed_by_user_id' => Auth::id(),
+            'action' => $action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'note' => $note,
+        ]);
+    }
+
+    private function buildCreateSummary(ClientProductSubscription $license): string
     {
-        if ($subscription->status === 'suspended') {
-            return 'suspended';
+        $parts = [];
+
+        if ($license->price !== null) {
+            $parts[] = 'Price set to $' . number_format((float) $license->price, 2);
         }
 
-        return $this->determineStatus($subscription->start_date, $subscription->end_date);
+        if ($license->start_date) {
+            $parts[] = 'Start date set to ' . $license->start_date->format('Y-m-d');
+        }
+
+        if ($license->end_date) {
+            $parts[] = 'End date set to ' . $license->end_date->format('Y-m-d');
+        }
+
+        if ($license->license_key) {
+            $parts[] = 'License key added';
+        }
+
+        return $parts
+            ? 'License created. ' . implode('. ', $parts) . '.'
+            : 'License created.';
+    }
+
+    private function buildEditSummary(array $oldValues, array $newValues): string
+    {
+        $changes = [];
+
+        if (($oldValues['price'] ?? null) != ($newValues['price'] ?? null)) {
+            $changes[] = 'Price changed from $' . number_format((float) ($oldValues['price'] ?? 0), 2)
+                . ' to $' . number_format((float) ($newValues['price'] ?? 0), 2);
+        }
+
+        if (($oldValues['start_date'] ?? null) != ($newValues['start_date'] ?? null)) {
+            $changes[] = 'Start date changed from '
+                . $this->formatDateValue($oldValues['start_date'] ?? null)
+                . ' to ' . $this->formatDateValue($newValues['start_date'] ?? null);
+        }
+
+        if (($oldValues['end_date'] ?? null) != ($newValues['end_date'] ?? null)) {
+            $changes[] = 'End date changed from '
+                . $this->formatDateValue($oldValues['end_date'] ?? null)
+                . ' to ' . $this->formatDateValue($newValues['end_date'] ?? null);
+        }
+
+        if (($oldValues['license_key'] ?? null) != ($newValues['license_key'] ?? null)) {
+            $changes[] = 'License key updated';
+        }
+
+        if (($oldValues['status'] ?? null) != ($newValues['status'] ?? null)) {
+            $changes[] = 'Status changed from '
+                . ($oldValues['status'] ?? 'none')
+                . ' to ' . ($newValues['status'] ?? 'none');
+        }
+
+        if (($oldValues['notes'] ?? null) != ($newValues['notes'] ?? null)) {
+            $changes[] = 'Notes updated';
+        }
+
+        if (($oldValues['product_id'] ?? null) != ($newValues['product_id'] ?? null)) {
+            $changes[] = 'Product assignment changed';
+        }
+
+        if (($oldValues['client_id'] ?? null) != ($newValues['client_id'] ?? null)) {
+            $changes[] = 'Client assignment changed';
+        }
+
+        return $changes
+            ? implode('. ', $changes) . '.'
+            : 'License edited with no visible field changes.';
+    }
+
+    private function formatDateValue($value): string
+    {
+        if (empty($value)) {
+            return 'none';
+        }
+
+        return Carbon::parse($value)->format('Y-m-d');
     }
 }
