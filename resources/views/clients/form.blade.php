@@ -22,19 +22,19 @@
     </div>
     <div>
         <label class="block text-sm font-medium">DB Password</label>
-        <input type="password" name="db_password" value="{{ old('db_password', $client->db_password ?? '') }}" class="w-full border rounded p-2">
+        <input type="password" name="db_password" class="w-full border rounded p-2" autocomplete="new-password">
     </div>
     <div>
         <label class="block text-sm font-medium">Subscription Start Date</label>
-        <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', $client->subscription_start_date ?? '') }}" class="w-full border rounded p-2">
+        <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($client->subscription_start_date ?? null)->format('Y-m-d')) }}" class="w-full border rounded p-2">
     </div>
     <div>
         <label class="block text-sm font-medium">Subscription End Date</label>
-        <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', $client->subscription_end_date ?? '') }}" class="w-full border rounded p-2">
+        <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', optional($client->subscription_end_date ?? null)->format('Y-m-d')) }}" class="w-full border rounded p-2">
     </div>
     <div>
         <label class="block text-sm font-medium">Renewal Date</label>
-        <input type="date" name="renewal_date" value="{{ old('renewal_date', $client->renewal_date ?? '') }}" class="w-full border rounded p-2">
+        <input type="date" name="renewal_date" value="{{ old('renewal_date', optional($client->renewal_date ?? null)->format('Y-m-d')) }}" class="w-full border rounded p-2">
     </div>
     <div>
         <label class="block text-sm font-medium">Price per Month</label>

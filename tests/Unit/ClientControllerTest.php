@@ -1,49 +1,71 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Unit;
 
+use App\Models\Client;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
-use App\Models\Client;
 
 class ClientControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_can_view_clients_list()
+    public function test_user_can_view_clients_list(): void
     {
-        $response = $this->get('/clients');
-        $response->assertStatus(200);
+        $user = User::factory()->create();
+        Client::factory()->count(2)->create();
+
+        $response = $this->actingAs($user)->get('/clients');
+
+        $response->assertOk();
     }
 
-    public function test_user_can_create_a_client()
+    public function test_user_can_create_a_client(): void
     {
-        $response = $this->post('/clients', [
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->post('/clients', [
             'name' => 'New Client',
-            'email' => 'client@example.com',
-            'password' => 'password',
+            'location' => 'Winnipeg',
         ]);
 
-        $response->assertRedirect();
-        $this->assertDatabaseHas('clients', ['email' => 'client@example.com']);
+        $response->assertRedirect('/clients');
+        $this->assertDatabaseHas('clients', [
+            'name' => 'New Client',
+            'location' => 'Winnipeg',
+        ]);
     }
 
-    public function test_user_can_update_a_client()
+    public function test_user_can_update_a_client(): void
     {
-        $client = Client::factory()->create(['name' => 'Old Name']);
-        $response = $this->put("/clients/{$client->id}", [
+        $user = User::factory()->create();
+        $client = Client::factory()->create([
+            'name' => 'Old Name',
+            'location' => 'Old City',
+        ]);
+
+        $response = $this->actingAs($user)->put("/clients/{$client->id}", [
             'name' => 'Updated Name',
-            'email' => $client->email,
+            'location' => 'New City',
         ]);
-        $response->assertRedirect();
-        $this->assertDatabaseHas('clients', ['name' => 'Updated Name']);
+
+        $response->assertRedirect('/clients');
+        $this->assertDatabaseHas('clients', [
+            'id' => $client->id,
+            'name' => 'Updated Name',
+            'location' => 'New City',
+        ]);
     }
 
-    public function test_user_can_delete_a_client()
+    public function test_user_can_delete_a_client(): void
     {
+        $user = User::factory()->create();
         $client = Client::factory()->create();
-        $response = $this->delete("/clients/{$client->id}");
-        $response->assertRedirect();
+
+        $response = $this->actingAs($user)->delete("/clients/{$client->id}");
+
+        $response->assertRedirect('/clients');
         $this->assertDatabaseMissing('clients', ['id' => $client->id]);
     }
 }

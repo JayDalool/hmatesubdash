@@ -114,7 +114,8 @@
               <input type="text" name="db_username" value="{{ old('db_username', $branch->db_username) }}" class="input w-full" required>
             </div>
             <div><label class="block text-sm font-medium text-gray-700">DB Password</label>
-              <input type="password" name="db_password" value="{{ old('db_password', $branch->db_password) }}" class="input w-full" required>
+              <input type="password" name="db_password" class="input w-full" autocomplete="new-password">
+              <p class="mt-1 text-xs text-gray-500">Leave blank to keep the current password.</p>
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>

@@ -1,6 +1,6 @@
 <x-app-layout>
     @php
-        function getStatusAndBadge($entity) {
+        $getStatusAndBadge = function ($entity) {
             $now = now();
             $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
 
@@ -13,9 +13,9 @@
             } else {
                 return ['Active', 'bg-emerald-100 text-emerald-700'];
             }
-        }
+        };
 
-        [$status, $badge] = getStatusAndBadge($client);
+        [$status, $badge] = $getStatusAndBadge($client);
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
@@ -380,7 +380,9 @@
                                                     <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif
                                             </span>
-                                            <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
+                                            @if(!empty($payment->frequency))
+                                                <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
+                                            @endif
                                         </div>
                                     @empty
                                         <p class="text-sm text-slate-400">No payments found for this client.</p>
@@ -388,7 +390,7 @@
                                 </div>
                             </div>
 
-                            <div id="contacts" class="tab-content space-y-6 min-h-[300px]">
+                            <div id="contacts" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Contacts Directory</h4>
                                     <button onclick="toggle('contact-form')" class="btn-primary">+ Add Contact</button>
@@ -490,7 +492,7 @@
                                 </div>
                             </div>
 
-                            <div id="subscription" class="tab-content space-y-6 min-h-[300px]">
+                            <div id="subscription" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Client Subscription</h4>
 
                                 <x-subscription-form

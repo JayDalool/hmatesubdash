@@ -1,7 +1,7 @@
 @props(['branch'])
 
 <form method="POST"
-      action="{{ route('branches.db.update', $branch) }}"
+      action="{{ route('branches.db.update', ['client' => $branch->client_id, 'branch' => $branch->id]) }}"
       class="space-y-6 bg-white p-8 rounded-lg shadow-lg max-w-xl mx-auto">
 
   @csrf
@@ -31,7 +31,8 @@
 
   <div>
     <label class="block text-sm font-medium text-gray-700">DB Password</label>
-    <input type="password" name="db_password" value="{{ $branch->db_password }}" class="input w-full" required>
+    <input type="password" name="db_password" class="input w-full" autocomplete="new-password">
+    <p class="mt-1 text-xs text-gray-500">Leave blank to keep the current password.</p>
   </div>
 
   <div class="flex justify-end">

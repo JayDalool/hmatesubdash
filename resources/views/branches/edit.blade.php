@@ -25,15 +25,15 @@
         </div>
         <div>
           <label for="db_host" class="block text-sm font-medium text-gray-700">DB Host</label>
-          <input id="db_host" name="db_host" type="text" value="{{ $branch->db_host }}" class="input" />
+          <input id="db_host" name="db_host" type="text" value="{{ old('db_host', $branch->db_host) }}" class="input" />
         </div>
         <div>
           <label for="subscription_start_date" class="block text-sm font-medium text-gray-700">Subscription Start</label>
-          <input id="subscription_start_date" name="subscription_start_date" type="date" value="{{ old('subscription_start_date', $branch->subscription_start_date) }}" required class="input" />
+          <input id="subscription_start_date" name="subscription_start_date" type="date" value="{{ old('subscription_start_date', optional($branch->subscription_start_date)->format('Y-m-d')) }}" required class="input" />
         </div>
         <div>
           <label for="subscription_end_date" class="block text-sm font-medium text-gray-700">Subscription End</label>
-          <input id="subscription_end_date" name="subscription_end_date" type="date" value="{{ old('subscription_end_date', $branch->subscription_end_date) }}" class="input" />
+          <input id="subscription_end_date" name="subscription_end_date" type="date" value="{{ old('subscription_end_date', optional($branch->subscription_end_date)->format('Y-m-d')) }}" class="input" />
         </div>
       </div>
 

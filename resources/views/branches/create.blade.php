@@ -20,25 +20,25 @@
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Price (QAR)</label>
-            <input name="price" type="number" step="0.01" required class="input w-full"/>
+            <input name="price_per_month" type="number" step="0.01" value="{{ old('price_per_month') }}" required class="input w-full"/>
           </div>
 
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Subscription Start</label>
-            <input name="subscription_start_date" type="date" required class="input w-full"/>
+            <input name="subscription_start_date" type="date" value="{{ old('subscription_start_date') }}" required class="input w-full"/>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Subscription End</label>
-            <input name="subscription_end_date" type="date" class="input w-full"/>
+            <input name="subscription_end_date" type="date" value="{{ old('subscription_end_date') }}" class="input w-full"/>
           </div>
 
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">DB Name</label>
-            <input name="db_name" type="text" required class="input w-full"/>
+            <input name="db_name" type="text" value="{{ old('db_name') }}" required class="input w-full"/>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">DB Host</label>
-            <input name="db_host" type="text" required class="input w-full"/>
+            <input name="db_host" type="text" value="{{ old('db_host') }}" required class="input w-full"/>
           </div>
         </div>
 

@@ -49,8 +49,8 @@ class ClientProductSubscriptionController extends Controller
             'product_id' => ['required', 'exists:products,id'],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date'],
-            'price' => ['nullable', 'numeric'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -109,8 +109,8 @@ class ClientProductSubscriptionController extends Controller
             'product_id' => ['required', 'exists:products,id'],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date'],
-            'price' => ['nullable', 'numeric'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended'],
         ]);

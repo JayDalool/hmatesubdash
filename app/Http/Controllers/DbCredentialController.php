@@ -15,11 +15,13 @@ class DbCredentialController extends Controller
             'db_port' => 'required|string',
             'db_name' => 'required|string',
             'db_username' => 'required|string',
-            'db_password' => 'required|string',
+            'db_password' => 'nullable|string',
             'link' => 'nullable|url',
             'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date',
+            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
+
+        $validated = $this->preserveExistingPassword($request, $validated, $client->db_password);
 
         $client->update($validated);
 
@@ -39,11 +41,13 @@ class DbCredentialController extends Controller
             'db_port' => 'required|string',
             'db_name' => 'required|string',
             'db_username' => 'required|string',
-            'db_password' => 'required|string',
+            'db_password' => 'nullable|string',
             'link' => 'nullable|url',
             'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date',
+            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
+
+        $validated = $this->preserveExistingPassword($request, $validated, $branch->db_password);
 
         $branch->update($validated);
 
@@ -61,11 +65,13 @@ class DbCredentialController extends Controller
             'db_port' => 'required|string',
             'db_name' => 'required|string',
             'db_username' => 'required|string',
-            'db_password' => 'required|string',
+            'db_password' => 'nullable|string',
             'link' => 'nullable|url',
             'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date',
+            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
+
+        $validated = $this->preserveExistingPassword($request, $validated, $model->db_password ?? null);
 
         $model->update($validated);
 
@@ -92,7 +98,7 @@ class DbCredentialController extends Controller
             'db_password' => 'nullable|string',
             'link' => 'nullable|url',
             'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date',
+            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $client->update($validated);
@@ -100,5 +106,20 @@ class DbCredentialController extends Controller
         return redirect()->route('clients.show', $client->id)
             ->with('success', 'DB credentials saved.')
             ->with('tab', 'db');
+    }
+
+    private function preserveExistingPassword(Request $request, array $validated, ?string $existingPassword): array
+    {
+        if ($request->filled('db_password')) {
+            return $validated;
+        }
+
+        unset($validated['db_password']);
+
+        if ($existingPassword !== null) {
+            $validated['db_password'] = $existingPassword;
+        }
+
+        return $validated;
     }
 }

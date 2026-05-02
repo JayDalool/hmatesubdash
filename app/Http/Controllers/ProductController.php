@@ -35,14 +35,20 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', 'unique:products,name'],
             'code' => ['nullable', 'string', 'max:255', 'unique:products,code'],
             'description' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $validated['code'] = $validated['code'] ?: Str::upper(Str::slug($validated['name'], '_'));
+        $validated['code'] = ($validated['code'] ?? null) ?: Str::upper(Str::slug($validated['name'], '_'));
         $validated['is_active'] = $request->boolean('is_active', true);
+
+        if (Product::where('code', $validated['code'])->exists()) {
+            return back()
+                ->withErrors(['code' => 'The generated product code is already in use.'])
+                ->withInput();
+        }
 
         Product::create($validated);
 
@@ -59,7 +65,7 @@ class ProductController extends Controller
     public function update(Request $request, Product $product)
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', 'unique:products,name,' . $product->id],
             'code' => ['required', 'string', 'max:255', 'unique:products,code,' . $product->id],
             'description' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],

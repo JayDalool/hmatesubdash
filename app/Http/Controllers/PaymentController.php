@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Payment;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
 {
@@ -14,7 +15,10 @@ class PaymentController extends Controller
             'amount' => 'required|numeric|min:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
-            'branch_id' => 'nullable|exists:branches,id',
+            'branch_id' => [
+                'nullable',
+                Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
+            ],
         ]);
 
         $client->payments()->create([
@@ -32,7 +36,7 @@ class PaymentController extends Controller
     public function update(Request $request, Payment $payment)
     {
         $request->validate([
-            'amount' => 'required|numeric',
+            'amount' => 'required|numeric|min:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
         ]);

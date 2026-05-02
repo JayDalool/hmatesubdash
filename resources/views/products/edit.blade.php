@@ -35,7 +35,7 @@
 
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Description</label>
-                            <textarea name="description" rows="6" class="input">{{ old('description', $product->description) }}</textarea>
+                            <textarea name="description" rows="6" class="textarea-modern">{{ old('description', $product->description) }}</textarea>
                             @error('description')
                                 <p class="mt-1 text-sm text-rose-600">{{ $message }}</p>
                             @enderror

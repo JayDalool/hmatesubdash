@@ -30,61 +30,63 @@
                         <p class="text-sm text-slate-500">Search and browse all registered clients.</p>
                     </div>
 
-                    <form method="GET" action="{{ route('dashboard') }}" class="flex gap-2 w-full lg:w-auto">
+                    <form method="GET" action="{{ route('clients.index') }}" class="flex gap-2 w-full lg:w-auto">
                         <input
                             type="text"
                             name="q"
                             placeholder="Search clients..."
-                            value="{{ request('q') }}"
+                            value="{{ $search }}"
                             class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
                         />
                         <button type="submit" class="btn-primary btn-sm">
                             Search
                         </button>
+                        @if($search !== '')
+                            <a href="{{ route('clients.index') }}" class="btn-ghost btn-sm">Reset</a>
+                        @endif
                     </form>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                    @php
-                        $statuses = [
-                            [
-                                'icon' => 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z',
-                                'bg'   => 'indigo',
-                                'count'=> $clients->count(),
-                                'label'=> 'Total'
-                            ],
-                            [
-                                'icon' => 'M9 12l2 2l4-4m6 2a9 9 0 11-18 0a9 9 0 0118 0z',
-                                'bg'   => 'green',
-                                'count'=> $clients->where('status','Active')->count(),
-                                'label'=> 'Active'
-                            ],
-                            [
-                                'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0a9 9 0 0118 0z',
-                                'bg'   => 'yellow',
-                                'count'=> $clients->where('status','Expiring Soon')->count(),
-                                'label'=> 'Expiring'
-                            ],
-                            [
-                                'icon' => 'M6 18L18 6M6 6l12 12',
-                                'bg'   => 'red',
-                                'count'=> $clients->where('status','Expired')->count(),
-                                'label'=> 'Expired'
-                            ],
-                        ];
-                    @endphp
-
-                    @foreach($statuses as $s)
-                        <div class="bg-{{ $s['bg'] }}-50 text-{{ $s['bg'] }}-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-white/60">
-                            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="{{ $s['icon'] }}" />
-                            </svg>
-                            <div>
-                                <h4 class="text-xl font-bold leading-none">{{ $s['count'] }}</h4>
-                                <p class="text-xs mt-1">{{ $s['label'] }}</p>
-                            </div>
+                    <div class="bg-indigo-50 text-indigo-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-indigo-100">
+                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z" />
+                        </svg>
+                        <div>
+                            <h4 class="text-xl font-bold leading-none">{{ $clients->count() }}</h4>
+                            <p class="text-xs mt-1">Total</p>
                         </div>
-                    @endforeach
+                    </div>
+
+                    <div class="bg-emerald-50 text-emerald-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-emerald-100">
+                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2l4-4m6 2a9 9 0 11-18 0a9 9 0 0118 0z" />
+                        </svg>
+                        <div>
+                            <h4 class="text-xl font-bold leading-none">{{ $activeCount }}</h4>
+                            <p class="text-xs mt-1">Active</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-amber-50 text-amber-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-amber-100">
+                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0a9 9 0 0118 0z" />
+                        </svg>
+                        <div>
+                            <h4 class="text-xl font-bold leading-none">{{ $expiringCount }}</h4>
+                            <p class="text-xs mt-1">Expiring</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-rose-50 text-rose-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-rose-100">
+                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        <div>
+                            <h4 class="text-xl font-bold leading-none">{{ $expiredCount }}</h4>
+                            <p class="text-xs mt-1">Expired</p>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -98,7 +100,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
-                    @foreach($clients as $client)
+                    @forelse($clients as $client)
                         @php
                             $now = \Carbon\Carbon::now();
                             $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
@@ -151,7 +153,15 @@
                                 </form>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
+                            @if($search !== '')
+                                No clients found matching <strong>{{ $search }}</strong>.
+                            @else
+                                No clients have been added yet.
+                            @endif
+                        </div>
+                    @endforelse
                 </div>
             </section>
         </main>

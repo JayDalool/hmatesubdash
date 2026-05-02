@@ -12,11 +12,46 @@ use Illuminate\Http\Request;
 
 class ClientController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $clients = Client::latest()->get();
+        $search = trim($request->input('q', ''));
+        $now = now();
 
-        return view('clients.index', compact('clients'));
+        $query = Client::latest();
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('location', 'like', "%{$search}%")
+                  ->orWhere('db_host', 'like', "%{$search}%");
+            });
+        }
+
+        $clients = $query->get();
+
+        $activeCount = $clients->filter(function ($c) use ($now) {
+            if ($c->is_suspended) return false;
+            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
+            return $end && $now->lte($end) && $now->diffInMonths($end) > 3;
+        })->count();
+
+        $expiringCount = $clients->filter(function ($c) use ($now) {
+            if ($c->is_suspended) return false;
+            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
+            return $end && $now->lte($end) && $now->diffInMonths($end) <= 3;
+        })->count();
+
+        $expiredCount = $clients->filter(function ($c) use ($now) {
+            if ($c->is_suspended) return false;
+            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
+            return !$end || $now->gt($end);
+        })->count();
+
+        $suspendedCount = $clients->filter(fn($c) => (bool) $c->is_suspended)->count();
+
+        return view('clients.index', compact(
+            'clients', 'search', 'activeCount', 'expiringCount', 'expiredCount', 'suspendedCount'
+        ));
     }
 
     public function create()

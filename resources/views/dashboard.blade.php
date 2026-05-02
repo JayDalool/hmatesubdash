@@ -251,7 +251,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
-                    @foreach($clients as $client)
+                    @forelse($clients as $client)
                         @php
                             $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
 
@@ -306,7 +306,11 @@
                                 </form>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
+                            No clients found matching your search.
+                        </div>
+                    @endforelse
                 </div>
             </section>
         </main>

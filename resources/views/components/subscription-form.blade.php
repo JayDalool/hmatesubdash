@@ -1,5 +1,5 @@
 <form method="POST" action="{{ $action }}"
-      class="space-y-6 bg-white p-8 rounded-lg shadow-lg max-w-xl mx-auto">
+      class="space-y-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm w-full">
   @csrf
   @method('PUT')
 
@@ -12,11 +12,11 @@
       if (old('is_suspended', $entity->is_suspended)) {
           $status = 'Suspended'; $badge = 'bg-blue-100 text-blue-700';
       } elseif (!$end || $now->gt($end)) {
-          $status = 'Expired'; $badge = 'bg-red-100 text-red-700';
+          $status = 'Expired'; $badge = 'bg-rose-100 text-rose-700';
       } elseif ($now->diffInMonths($end) <= 3) {
-          $status = 'Expiring Soon'; $badge = 'bg-yellow-100 text-yellow-700';
+          $status = 'Expiring Soon'; $badge = 'bg-amber-100 text-amber-700';
       } else {
-          $status = 'Active'; $badge = 'bg-green-100 text-green-700';
+          $status = 'Active'; $badge = 'bg-emerald-100 text-emerald-700';
       }
   @endphp
 
@@ -26,7 +26,7 @@
   </div>
 
   <div x-data="subscriptionForm()"
-       x-init="init({{ old('subscription_plan_id', $entity->subscription_plan_id ?? 0) }}, {{ $plans->find(old('subscription_plan_id', $entity->subscription_plan_id))?->price ?? 0 }}, '{{ old('subscription_start_date', $entity->subscription_start_date ?? now()->toDateString()) }}', {{ old('discount_percent', $entity->discount_percent ?? 0) }}, '{{ old('term', $entity->term ?? 'monthly') }}', {{ old('is_suspended', $entity->is_suspended) ? 'true' : 'false' }})"
+       x-init="init({{ old('subscription_plan_id', $entity->subscription_plan_id ?? 0) }}, {{ $plans->find(old('subscription_plan_id', $entity->subscription_plan_id))?->price ?? 0 }}, '{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d') ?? now()->toDateString()) }}', {{ old('discount_percent', $entity->discount_percent ?? 0) }}, '{{ old('term', $entity->term ?? 'monthly') }}', {{ old('is_suspended', $entity->is_suspended) ? 'true' : 'false' }})"
        class="space-y-4">
 
     {{-- Plan Selection --}}
@@ -138,8 +138,8 @@ function subscriptionForm() {
     },
 
     updatePrice() {
-      const discount = this.basePrice * (this.discountPercent / 100);
       const total = this.term === 'annual' ? this.basePrice * 12 : this.basePrice;
+      const discount = total * (this.discountPercent / 100);
       this.formattedPrice = (total - discount).toFixed(2);
     },
 

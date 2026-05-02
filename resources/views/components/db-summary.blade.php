@@ -9,13 +9,13 @@
         $badge = 'bg-blue-100 text-blue-700';
     } elseif (!$end || $now->gt($end)) {
         $status = 'Expired';
-        $badge = 'bg-red-100 text-red-700';
+        $badge = 'bg-rose-100 text-rose-700';
     } elseif ($now->diffInMonths($end) <= 3) {
         $status = 'Expiring Soon';
-        $badge = 'bg-yellow-100 text-yellow-700';
+        $badge = 'bg-amber-100 text-amber-700';
     } else {
         $status = 'Active';
-        $badge = 'bg-green-100 text-green-700';
+        $badge = 'bg-emerald-100 text-emerald-700';
     }
 @endphp
 
@@ -31,7 +31,7 @@
         <p><strong>Port:</strong> {{ $entity->db_port }}</p>
         <p><strong>Database:</strong> {{ $entity->db_name }}</p>
         <p><strong>Username:</strong> {{ $entity->db_username }}</p>
-        <p><strong>Password:</strong> {{ $entity->db_password }}</p>
+        <p><strong>Password:</strong> {{ $entity->db_password ? '********' : '-' }}</p>
         <p><strong>Status:</strong> {{ $entity->status ?: $status }}</p>
         <p><strong>Start:</strong> {{ optional($entity->subscription_start_date)->format('Y-m-d') }}</p>
         <p><strong>End:</strong> {{ optional($entity->subscription_end_date)->format('Y-m-d') }}</p>
@@ -43,7 +43,7 @@
                     {{ $entity->link }}
                 </a>
             @else
-                —
+                -
             @endif
         </p>
     </div>
@@ -61,21 +61,24 @@
                 <input type="text" name="db_port" value="{{ old('db_port', $entity->db_port) }}" placeholder="Port" class="input" />
                 <input type="text" name="db_name" value="{{ old('db_name', $entity->db_name) }}" placeholder="Database" class="input" />
                 <input type="text" name="db_username" value="{{ old('db_username', $entity->db_username) }}" placeholder="Username" class="input" />
-                <input type="password" name="db_password" value="{{ old('db_password', $entity->db_password) }}" placeholder="Password" class="input" autocomplete="off" />
+                <div class="space-y-1">
+                    <input type="password" name="db_password" placeholder="Password" class="input" autocomplete="new-password" />
+                    <p class="text-xs text-slate-500">Leave blank to keep the current password.</p>
+                </div>
                 <input type="url" name="link" value="{{ old('link', $entity->link) }}" placeholder="https://example.com" class="input" />
                 <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d')) }}" class="input" />
                 <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', optional($entity->subscription_end_date)->format('Y-m-d')) }}" class="input" />
             </div>
 
             <div class="mt-4 flex justify-end gap-2">
-                <button type="submit" class="btn-primary text-sm">💾 Save</button>
+                <button type="submit" class="btn-primary text-sm">Save</button>
                 <button type="button" onclick="toggleEdit('{{ $type }}-{{ $entity->id }}')" class="btn-secondary text-sm">Cancel</button>
             </div>
         </form>
     </div>
 
     <div>
-        <button type="button" onclick="toggleEdit('{{ $type }}-{{ $entity->id }}')" class="btn-primary text-sm">✏️ Edit Info</button>
+        <button type="button" onclick="toggleEdit('{{ $type }}-{{ $entity->id }}')" class="btn-primary text-sm">Edit Info</button>
     </div>
 </div>
 

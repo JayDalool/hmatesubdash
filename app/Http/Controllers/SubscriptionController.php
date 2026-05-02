@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
 use App\Models\SubscriptionHistory;
 use App\Models\SubscriptionPlan;
 use Carbon\Carbon;

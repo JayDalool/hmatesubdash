@@ -11,6 +11,6 @@
   <p><strong>Port:</strong> {{ $entity->db_port }}</p>
   <p><strong>Database:</strong> {{ $entity->db_name }}</p>
   <p><strong>Username:</strong> {{ $entity->db_username }}</p>
-  <p><strong>Password:</strong> {{ $entity->db_password }}</p>
+  <p><strong>Password:</strong> {{ $entity->db_password ? '********' : '-' }}</p>
   <p><strong>Status:</strong> {{ $status }}</p>
 </div>
