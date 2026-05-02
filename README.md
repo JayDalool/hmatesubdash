@@ -1,337 +1,264 @@
 # hmatesubdash
 
-# Subscription Portal — User Guide
+## Subscription Portal
 
-## Overview
+This Laravel Subscription Portal is used to manage:
 
-The Subscription Portal is a centralized system designed to manage client subscriptions, product licenses, and related operational information in one place.
+- Clients
+- Products
+- Product Licenses
+- Expiry Alerts
+- Branches
+- Contacts
+- Payments
+- Subscription History
+- Activity Logs
+- Database Credentials
 
-The goal of the system is simple:
-to give administrators a clear, reliable view of which clients are using which products, when subscriptions start and end, and what changes have happened over time.
+The system is intended for internal company use and gives staff a central place to track client subscriptions, license expiry, branch records, contact details, and payment history.
 
-This system also keeps a full history of important actions, so nothing is lost and everything can be tracked when needed.
+## Current Stack
 
----
+- Laravel 12
+- PHP 8.2 or higher
+- Blade / Tailwind UI
+- SQLite by default
+- MySQL or MariaDB supported for shared multi-user deployments
 
-# Main Features
+## Main Features
 
-The portal currently supports the following core functionality:
+- Secure login and authenticated dashboard access
+- Client creation, editing, viewing, and deletion
+- Product management with active/inactive status
+- Product license management with expiry tracking
+- Expiry alert dashboard for expiring and expired licenses
+- Branch, contact, and payment management per client
+- Subscription and price history tracking
+- Activity logging for license changes
+- Client and branch database credential storage
 
-* Create and manage clients
-* Assign subscription plans
-* Add and manage product licenses
-* Track subscription start and end dates
-* Automatically calculate license status (Active, Expiring, Expired, Suspended)
-* Manage branches and contacts for each client
-* Record payments
-* Store database connection details
-* Maintain a full activity log of license changes
+## Requirements
 
-Every major action is recorded, which helps with auditing, troubleshooting, and understanding the history of each client.
+Before setup, make sure the deployment machine has:
 
----
+- PHP 8.2+
+- Composer
+- Node.js and npm
+- A writable `storage` directory
+- A writable `bootstrap/cache` directory
 
-# How to Start the Application
+Recommended for internal production use:
 
-Follow these steps to run the system locally.
+- Use a proper local web server such as Apache, Nginx, or IIS
+- Keep the app on the company network only
+- Set `APP_ENV=production`
+- Set `APP_DEBUG=false`
 
-## 1. Install dependencies
+Do not use `php artisan serve` as the production web server.
 
-From the project root directory, run:
+## Database Options
+
+### Option 1: SQLite
+
+SQLite is the default setup in `.env.example` and is fine for:
+
+- single-machine use
+- light internal usage
+- simple deployments
+
+Set in `.env`:
+
+```env
+DB_CONNECTION=sqlite
+DB_DATABASE=database/database.sqlite
+```
+
+Then create the file if it does not exist:
+
+```bash
+type nul > database\database.sqlite
+```
+
+### Option 2: MySQL or MariaDB
+
+Use MySQL or MariaDB if:
+
+- multiple staff will use the portal at the same time
+- the app will be hosted on an internal shared server
+- you want easier centralized backup/maintenance
+
+Example `.env` values:
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=hmatesubdash
+DB_USERNAME=your_username
+DB_PASSWORD=your_password
+```
+
+## Installation
+
+From the project root:
 
 ```bash
 composer install
 npm install
 ```
 
----
-
-## 2. Configure the environment
-
-Copy the example environment file:
+Copy the environment file:
 
 ```bash
-cp .env.example .env
+copy .env.example .env
 ```
 
-Then update the database settings inside `.env`:
-
-```env
-DB_DATABASE=your_database_name
-DB_USERNAME=your_username
-DB_PASSWORD=your_password
-```
-
----
-
-## 3. Generate the application key
+Generate the application key:
 
 ```bash
 php artisan key:generate
 ```
 
----
-
-## 4. Run database migrations
+Configure the database in `.env`, then run migrations:
 
 ```bash
 php artisan migrate
 ```
 
-If seed data exists:
+Build frontend assets:
 
 ```bash
-php artisan db:seed
+npm run build
 ```
 
----
+If the app stores logos or public files, create the storage link:
 
-## 5. Start the server
+```bash
+php artisan storage:link
+```
+
+## Create a User and Sign In
+
+The portal uses Laravel authentication. All main routes are protected and require login.
+
+### Recommended first-user method
+
+After setup, open the app in the browser and go to:
+
+```text
+/register
+```
+
+Create the first internal user account, then sign in from:
+
+```text
+/login
+```
+
+### Optional seeded test user
+
+If you run seeders in a non-production environment, the current seeders may create test users such as:
+
+- `test@example.com`
+- password: `password`
+
+Do not rely on seeded test credentials in production. Create a real internal user and change/remove any test users before go-live.
+
+## Running Locally for Testing
+
+For local development or testing only:
 
 ```bash
 php artisan serve
 ```
 
-Then open your browser and go to:
+Then open:
 
 ```text
 http://127.0.0.1:8000
 ```
 
----
+## Production / Internal Deployment Checklist
 
-# How to Use the System
+Use these commands for a production-style deployment:
 
-## Creating a Client
+```bash
+composer install --no-dev --optimize-autoloader
+npm ci
+npm run build
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
 
-1. Click **Add Client**
-2. Enter the client name and basic details
-3. Select a subscription plan
-4. Save
+Recommended final `.env` settings:
 
-Once the client is created, you can manage everything related to that client from their profile page.
+```env
+APP_ENV=production
+APP_DEBUG=false
+LOG_LEVEL=error
+```
 
----
+Also verify:
 
-## Managing Product Licenses
+- the app is reachable only on the internal network
+- file permissions are correct
+- the database is backed up regularly
+- `storage/logs` is writable
+- `public/.env` does not exist
 
-To assign a product to a client:
+## Core Workflow Notes
 
-1. Open the client record
-2. Go to the **Product Licenses** tab
-3. Click **Add License**
-4. Select the product
-5. Enter:
+After signing in, the main workflows are:
 
-* License key
-* Start date
-* End date
-* Price
-* Notes (optional)
+1. Create a client
+2. Add branch, contact, and payment records as needed
+3. Add products
+4. Assign product licenses to clients
+5. Monitor expiry alerts
+6. Review activity logs and subscription history
+7. Save client or branch database credentials when required
 
-6. Save
+## Troubleshooting
 
-The system will automatically calculate the license status.
-
----
-
-## License Status Logic
-
-The system determines the status based on the end date.
-
-Active
-The license is valid and not close to expiry.
-
-Expiring
-The license will expire within 90 days.
-
-Expired
-The end date has passed.
-
-Suspended
-The license was manually suspended.
-
----
-
-## Editing a License
-
-You can update any license information at any time.
-
-Common updates include:
-
-* Changing the price
-* Extending the end date
-* Updating notes
-* Suspending a license
-
-Every change is recorded automatically in the activity log.
-
----
-
-## Activity Log
-
-Each license keeps a history of changes.
-
-Examples of logged actions:
-
-* License created
-* Price updated
-* End date extended
-* Notes changed
-* Status updated
-* License deleted
-
-The log shows:
-
-* What changed
-* When it changed
-* Who made the change
-
-This helps maintain accountability and traceability.
-
----
-
-## Managing Branches
-
-Branches allow a client to have multiple locations or installations.
-
-To add a branch:
-
-1. Open the client
-2. Go to the **Branches** tab
-3. Click **Add Branch**
-4. Enter:
-
-* Branch name
-* Location
-* Subscription dates
-* Price
-
-5. Save
-
----
-
-## Managing Contacts
-
-Contacts represent people associated with a client.
-
-You can:
-
-* Add new contacts
-* Edit contact details
-* Store email and phone information
-* Delete contacts if needed
-
----
-
-## Recording Payments
-
-Payments can be recorded to track subscription revenue.
-
-Steps:
-
-1. Open the client
-2. Go to the **Payments** tab
-3. Click **Add Payment**
-4. Enter:
-
-* Amount
-* Date
-* Payment method
-
-The total payments will be automatically calculated.
-
----
-
-## Database Credentials
-
-The system allows storing database connection details for each client or branch.
-
-This is useful for:
-
-* Support access
-* Deployment tracking
-* Maintenance management
-
-Fields include:
-
-* Host
-* Port
-* Database name
-* Username
-* Password
-* Subscription start date
-* Subscription end date
-
----
-
-# Troubleshooting
-
-## If the system does not load
-
-Run:
+If configuration or cached views seem stale:
 
 ```bash
 php artisan optimize:clear
-```
-
-Then restart the server.
-
----
-
-## If migrations fail
-
-Check:
-
-* Database connection
-* Database permissions
-* Existing tables
-
-Then run:
-
-```bash
-php artisan migrate:fresh
-```
-
----
-
-## If changes are not visible
-
-Clear caches:
-
-```bash
-php artisan cache:clear
 php artisan config:clear
-php artisan view:clear
+php artisan cache:clear
 php artisan route:clear
+php artisan view:clear
 ```
 
----
+If migrations fail:
 
-# Current Scope of the System
+- verify the database connection
+- verify the database user has permission to create/update tables
+- check whether the target database already contains old tables from another install
 
-This version focuses on:
+If the app shows a server error after deployment:
 
-* Client management
-* Product license tracking
-* Subscription monitoring
-* Activity logging
-* Operational visibility
+- confirm PHP is version 8.2 or higher
+- confirm Composer dependencies were installed
+- confirm `.env` exists and is correct
+- confirm `APP_KEY` was generated
+- check `storage/logs/laravel.log`
 
-Future enhancements may include:
+## Security Recommendations
 
-* Notifications for expiring licenses
-* Reporting dashboards
-* License suspension and void workflows
-* Role-based permissions
-* Export and reporting tools
+For internal production use:
 
----
+- keep `APP_DEBUG=false`
+- use strong passwords for all staff accounts
+- remove or avoid seeded demo users
+- do not expose database passwords in documentation or screenshots
+- back up the database regularly
+- restrict server access to company staff only
 
-# Final Notes
+## Notes
 
-The system is designed to be practical, predictable, and easy to maintain.
-
-If something feels confusing, slow, or missing, it is worth reporting. Small usability feedback early saves a lot of time later.
-
-This is a working system, and testing feedback is a critical part of finishing it properly.
+- SQLite is the easiest setup for one-machine or low-concurrency internal use.
+- MySQL or MariaDB is the better long-term choice for a shared office deployment.
+- The product license cards on the dashboard count license records, not client subscriptions. They only show non-zero values when product licenses have been created.
