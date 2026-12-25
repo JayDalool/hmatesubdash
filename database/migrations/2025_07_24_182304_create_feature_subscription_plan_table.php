@@ -13,8 +13,9 @@ return new class extends Migration
 {
     Schema::create('feature_subscription_plan', function (Blueprint $table) {
         $table->id();
-        $table->foreignId('feature_id')->constrained()->onDelete('cascade');
-        $table->foreignId('subscription_plan_id')->constrained()->onDelete('cascade');
+        // Linked in 2025_07_31_062300, once the features and subscription_plans tables exist.
+        $table->foreignId('feature_id');
+        $table->foreignId('subscription_plan_id');
         $table->timestamps();
     });
 }

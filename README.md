@@ -119,6 +119,8 @@ Generate the application key:
 php artisan key:generate
 ```
 
+Only generate the key on a new install. Saved customer database passwords are encrypted with `APP_KEY`, so replacing it on an existing install makes them unreadable. To rotate the key, put the old one in `APP_PREVIOUS_KEYS`.
+
 Configure the database in `.env`, then run migrations:
 
 ```bash
@@ -143,13 +145,13 @@ The portal uses Laravel authentication. All main routes are protected and requir
 
 ### Recommended first-user method
 
-After setup, open the app in the browser and go to:
+Public sign-up is disabled. Create each staff account on the server:
 
-```text
-/register
+```bash
+php artisan user:create "Full Name" name@example.com
 ```
 
-Create the first internal user account, then sign in from:
+The command asks for the password without showing it. Then sign in from:
 
 ```text
 /login
@@ -255,6 +257,7 @@ For internal production use:
 - remove or avoid seeded demo users
 - do not expose database passwords in documentation or screenshots
 - back up the database regularly
+- back up `APP_KEY` separately from the database; saved database passwords cannot be recovered without it
 - restrict server access to company staff only
 
 ## Notes
