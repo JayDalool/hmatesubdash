@@ -1,0 +1,204 @@
+<?php
+
+use App\Mail\BackupsAtRisk;
+use App\Models\BackupTarget;
+use App\Models\Client;
+use App\Models\Installation;
+use App\Models\User;
+use App\Models\VaultCredential;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Mail;
+use Spatie\Activitylog\Models\Activity;
+
+beforeEach(function () {
+    $this->client = Client::factory()->create();
+    $this->tech = User::factory()->create(['role' => 'technical']);
+});
+
+function storeCredential($test, array $overrides = [])
+{
+    return $test->post(route('vault.store'), $overrides + [
+        'client_id' => $test->client->id, 'label' => 'Server administrator', 'kind' => 'server',
+        'username' => 'administrator', 'host' => '10.0.0.5', 'secret' => 'S3cret-Pass!',
+    ]);
+}
+
+test('secrets are stored encrypted and never appear in lists, JSON or the client page', function () {
+    $this->actingAs($this->tech);
+    storeCredential($this)->assertSessionHasNoErrors();
+
+    $credential = VaultCredential::sole();
+    expect($credential->getRawOriginal('secret'))->not->toContain('S3cret-Pass!')
+        ->and($credential->secret)->toBe('S3cret-Pass!')
+        ->and($credential->toArray())->not->toHaveKey('secret')
+        ->and($credential->toJson())->not->toContain('S3cret-Pass!');
+
+    $this->get(route('vault.index'))->assertOk()->assertSee('Server administrator')->assertDontSee('S3cret-Pass!');
+    $this->get(route('clients.show', $this->client))->assertOk()->assertDontSee('S3cret-Pass!');
+});
+
+test('revealing a secret needs the permission and a recent password check, and is logged', function () {
+    $this->actingAs($this->tech);
+    storeCredential($this);
+    $credential = VaultCredential::sole();
+
+    $this->get(route('vault.reveal', $credential))->assertRedirect(route('password.confirm'));
+
+    $this->withSession(['auth.password_confirmed_at' => time()])
+        ->get(route('vault.reveal', $credential))
+        ->assertOk()->assertSee('S3cret-Pass!', false)
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    $log = Activity::where('log_name', 'vault')->where('description', 'Credential revealed')->sole();
+    expect($log->causer_id)->toBe($this->tech->id)
+        ->and($log->subject_id)->toBe($credential->id)
+        ->and($log->properties['ip'])->not->toBeNull()
+        ->and($credential->fresh()->last_revealed_at)->not->toBeNull();
+
+    // A custom role with the masked list only cannot reveal or change anything.
+    config(['permissions.roles.listonly' => ['label' => 'List only', 'permissions' => ['credentials.view']]]);
+    $this->actingAs(User::factory()->create(['role' => 'listonly']))->withSession(['auth.password_confirmed_at' => time()]);
+    $this->get(route('vault.index'))->assertOk()->assertDontSee(route('vault.reveal', $credential));
+    $this->get(route('vault.reveal', $credential))->assertForbidden();
+    $this->get(route('vault.edit', $credential))->assertForbidden();
+
+    // Sales, support and read-only users have no vault access at all.
+    foreach (['staff', 'viewer', 'support'] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]))->get(route('vault.index'))->assertForbidden();
+    }
+});
+
+test('changing and deleting credentials is logged, and an empty secret keeps the old one', function () {
+    $this->actingAs($this->tech);
+    storeCredential($this);
+    $credential = VaultCredential::sole();
+    $changedAt = $credential->secret_changed_at;
+
+    $this->travel(1)->minutes();
+    $this->put(route('vault.update', $credential), ['client_id' => $this->client->id, 'label' => 'Server admin', 'kind' => 'server', 'secret' => ''])
+        ->assertSessionHasNoErrors();
+    expect($credential->fresh()->secret)->toBe('S3cret-Pass!')
+        ->and($credential->fresh()->secret_changed_at->equalTo($changedAt))->toBeTrue();
+
+    $this->put(route('vault.update', $credential), ['client_id' => $this->client->id, 'label' => 'Server admin', 'kind' => 'server', 'secret' => 'New-Pass-2'])
+        ->assertSessionHasNoErrors();
+    expect($credential->fresh()->secret)->toBe('New-Pass-2');
+
+    $this->delete(route('vault.destroy', $credential));
+    expect(VaultCredential::count())->toBe(0);
+
+    expect(Activity::where('log_name', 'vault')->pluck('description')->all())->toBe([
+        'Credential created', 'Credential details changed', 'Credential changed (new secret)', 'Credential deleted',
+    ]);
+    // The log never holds the secret itself.
+    expect(Activity::where('log_name', 'vault')->get()->toJson())->not->toContain('Pass');
+});
+
+test('a credential cannot be linked to another client\'s installation', function () {
+    $other = Installation::create(['client_id' => Client::factory()->create()->id, 'name' => 'Other', 'instance_id' => 'hm-x', 'status' => 'active']);
+    $this->actingAs($this->tech);
+    storeCredential($this, ['installation_id' => $other->id])->assertSessionHasErrors('installation_id');
+});
+
+test('backup health: failed, out of date, not configured and OK', function () {
+    Carbon::setTestNow('2027-01-10 12:00:00');
+    config(['backups.grace_hours' => 12]);
+    $target = BackupTarget::create(['client_id' => $this->client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+
+    expect($target->health())->toBe('unknown');
+
+    $target->record('successful', null, null, 'manual', $this->tech);
+    expect($target->health())->toBe('ok')->and($target->last_success_at->toDateTimeString())->toBe('2027-01-10 12:00:00');
+
+    Carbon::setTestNow('2027-01-11 23:00:00'); // 35h later: still inside 24h + 12h
+    expect($target->fresh()->health())->toBe('ok');
+    Carbon::setTestNow('2027-01-12 01:00:00'); // 37h later
+    expect($target->fresh()->health())->toBe('outdated');
+
+    // A failure does not erase the last success.
+    $target->record('failed', null, 'Disk full', 'manual', $this->tech);
+    expect($target->fresh()->health())->toBe('failed')
+        ->and($target->fresh()->last_success_at->toDateTimeString())->toBe('2027-01-10 12:00:00')
+        ->and($target->checks()->count())->toBe(2);
+
+    $target->record('not_configured', null, null, 'manual', $this->tech);
+    expect($target->fresh()->health())->toBe('not_configured');
+    Carbon::setTestNow();
+});
+
+test('staff record results and follow-ups, and the list shows coverage and overdue items', function () {
+    Carbon::setTestNow('2027-01-10 12:00:00');
+    $this->actingAs($this->tech);
+    $this->post(route('backups.store'), [
+        'client_id' => $this->client->id, 'name' => 'Nightly dump', 'type' => 'local', 'expected_every_hours' => 24, 'status' => 'pending',
+    ])->assertSessionHasNoErrors();
+    $target = BackupTarget::sole();
+
+    $this->post(route('backups.record', $target), ['status' => 'failed', 'note' => 'Disk full'])->assertSessionHasNoErrors();
+    $this->post(route('backups.followups.store', $target), ['action' => 'Replace disk', 'assigned_user_id' => $this->tech->id, 'due_date' => '2027-01-09'])->assertSessionHasNoErrors();
+    $this->post(route('backups.followups.store', $target), ['action' => 'Nope', 'assigned_user_id' => User::factory()->create(['role' => 'viewer'])->id])
+        ->assertSessionHasErrors('assigned_user_id');
+
+    Client::factory()->create(); // a client with no backup recorded
+
+    $this->get(route('backups.index'))->assertOk()
+        ->assertSeeInOrder(['Backups tracked', '1', 'OK', '0', 'Need attention', '1', 'Clients with no backup recorded', '1', 'Overdue follow-ups', '1']);
+    $this->get(route('backups.show', $target))->assertOk()->assertSee('Disk full')->assertSee('overdue');
+
+    $followup = $target->followups()->sole();
+    $this->post(route('backup-followups.resolve', $followup), ['resolution_note' => 'Disk replaced'])->assertSessionHasNoErrors();
+    expect($followup->fresh()->resolved_at)->not->toBeNull();
+
+    $this->post(route('backups.record', $target), ['status' => 'successful'])->assertSessionHasNoErrors();
+    $this->get(route('backups.index', ['show' => 'at_risk']))->assertOk()->assertDontSee('Nightly dump');
+
+    // Support can look but not change.
+    $support = User::factory()->create(['role' => 'support']);
+    $this->actingAs($support)->get(route('backups.show', $target))->assertOk()->assertDontSee('Record a result');
+    $this->post(route('backups.record', $target), ['status' => 'failed'])->assertForbidden();
+    Carbon::setTestNow();
+});
+
+test('an installation can report its own backup results through the API', function () {
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $key = $installation->issueApiKey();
+
+    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'type' => 'nas', 'status' => 'successful', 'last_success_at' => now()->subHour()->toIso8601String()])
+        ->assertCreated()->assertJsonPath('health', 'ok');
+    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'status' => 'failed', 'note' => 'NAS offline'])
+        ->assertOk()->assertJsonPath('health', 'failed');
+    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'status' => 'great'])->assertStatus(422);
+
+    $target = BackupTarget::sole();
+    expect($target->client_id)->toBe($this->client->id)
+        ->and($target->checks()->pluck('source')->unique()->all())->toBe(['api']);
+});
+
+test('the daily report emails backups that need attention', function () {
+    config(['backups.notify' => ['it@jct.test']]);
+    Mail::fake();
+    $target = BackupTarget::create(['client_id' => $this->client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+    $target->record('successful', null, null, 'manual', null);
+
+    $this->artisan('backups:report')->expectsOutput('Backups at risk: 0')->assertSuccessful();
+    Mail::assertNothingSent();
+
+    $target->record('failed', null, null, 'manual', null);
+    $this->artisan('backups:report')->assertSuccessful();
+    Mail::assertSent(BackupsAtRisk::class, fn ($m) => $m->hasTo('it@jct.test') && $m->targets->count() === 1);
+});
+
+test('installation server profile is saved and the screens render', function () {
+    $this->actingAs($this->tech);
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $this->put(route('installations.update', $installation), [
+        'client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active',
+        'environment' => 'production', 'hosting' => 'on_premise', 'operating_system' => 'Windows Server 2022', 'ram_gb' => 32,
+        'tailscale_name' => 'clinic-main',
+    ])->assertSessionHasNoErrors();
+
+    $this->get(route('installations.show', $installation))->assertOk()->assertSee('Windows Server 2022')->assertSee('32 GB')->assertSee('clinic-main');
+    $this->get(route('vault.create', ['client_id' => $this->client->id]))->assertOk();
+    $this->get(route('backups.create'))->assertOk();
+    $this->get(route('backups.index'))->assertOk();
+});

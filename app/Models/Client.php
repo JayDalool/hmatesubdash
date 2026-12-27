@@ -103,6 +103,26 @@ class Client extends Model
         return $this->morphMany(Attachment::class, 'attachable')->latest();
     }
 
+    public function installations()
+    {
+        return $this->hasMany(Installation::class)->orderBy('name');
+    }
+
+    public function vaultCredentials()
+    {
+        return $this->hasMany(VaultCredential::class)->orderBy('label');
+    }
+
+    public function backupTargets()
+    {
+        return $this->hasMany(BackupTarget::class)->orderBy('name');
+    }
+
+    public function tickets()
+    {
+        return $this->hasMany(Ticket::class)->latest('id');
+    }
+
     public function reminderLogs()
     {
         return $this->hasMany(ReminderLog::class)->latest('sent_at');

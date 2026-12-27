@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\BackupApiController;
 use App\Http\Controllers\Api\TicketApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -9,6 +10,7 @@ Route::prefix('v1')->group(function () {
         Route::post('tickets', [TicketApiController::class, 'store'])->name('api.tickets.store');
         Route::get('tickets/{ticket}', [TicketApiController::class, 'show'])->name('api.tickets.show');
         Route::post('tickets/{ticket}/messages', [TicketApiController::class, 'storeMessage'])->name('api.tickets.messages.store');
+        Route::post('backups', [BackupApiController::class, 'store'])->name('api.backups.store');
     });
 
     Route::get('attachments/{attachment}', [TicketApiController::class, 'attachment'])

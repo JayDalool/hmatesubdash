@@ -250,6 +250,21 @@ Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example
   resolution targets per priority are in `config/tickets.php`.
 - Roles: `support` works tickets; `technical` also manages installations.
 
+### Technical operations
+
+- **Server profile** per installation (environment, hosting, OS, specs, versions, Tailscale and
+  tunnel names). No passwords in it.
+- **Credential vault** (`/vault`): passwords and keys are encrypted with `APP_KEY` and never shown
+  in lists, exports or the client page. Revealing one needs `vault.reveal` and a password
+  confirmation within the last `AUTH_PASSWORD_TIMEOUT` seconds; every reveal, change and delete is
+  in the activity log with user and IP. Only the technical role (and admin) have vault access.
+  Back up `APP_KEY` safely: without it the vault cannot be decrypted.
+- **Backups** (`/backups`): each backup has a type, schedule and expected interval. Status comes
+  from staff (Record a result) or from H-Mate (`POST /api/v1/backups`, same API key as tickets).
+  A backup is *out of date* when its last success is older than the expected interval plus
+  `BACKUP_GRACE_HOURS`. Follow-ups have an owner and a target date. `backups:report` runs daily
+  and emails the list needing attention to `BACKUPS_NOTIFY`.
+
 ## Core Workflow Notes
 
 After signing in, the main workflows are:

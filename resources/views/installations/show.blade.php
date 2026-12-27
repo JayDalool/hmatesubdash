@@ -48,6 +48,58 @@
         </div>
     </section>
 
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-sm">
+            <h2 class="font-semibold text-slate-900 mb-2">Server profile</h2>
+            <dl class="grid grid-cols-2 gap-y-1">
+                @foreach([
+                    'Environment' => ucfirst($installation->environment ?? '—'),
+                    'Hosting' => ['on_premise' => 'On premise', 'cloud' => 'Cloud', 'other' => 'Other'][$installation->hosting] ?? '—',
+                    'Server' => $installation->server_name, 'OS' => $installation->operating_system, 'CPU' => $installation->cpu,
+                    'RAM' => $installation->ram_gb ? $installation->ram_gb . ' GB' : null, 'Disk' => $installation->disk_gb ? $installation->disk_gb . ' GB' : null,
+                    'H-Mate version' => $installation->app_version, 'Database' => $installation->database_engine,
+                    'Tailscale' => $installation->tailscale_name, 'Tunnel' => $installation->tunnel_hostname,
+                ] as $label => $value)
+                    <dt class="text-slate-500">{{ $label }}</dt><dd class="text-slate-800 break-words">{{ $value ?: '—' }}</dd>
+                @endforeach
+            </dl>
+            @if($installation->technical_notes)<p class="mt-3 text-slate-600 whitespace-pre-line">{{ $installation->technical_notes }}</p>@endif
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-sm">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="font-semibold text-slate-900">Credentials</h2>
+                @can('credentials.edit')<a href="{{ route('vault.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-indigo-700 hover:underline">+ Add</a>@endcan
+            </div>
+            @can('credentials.view')
+                <ul class="space-y-1">
+                    @forelse($installation->credentials as $credential)
+                        <li class="flex justify-between gap-2"><span>{{ $credential->label }} <span class="text-slate-400">· {{ $credential->kindLabel() }}</span></span><span class="text-slate-400">••••••</span></li>
+                    @empty
+                        <li class="text-slate-500">None stored.</li>
+                    @endforelse
+                </ul>
+            @else
+                <p class="text-slate-500">You do not have access to credentials.</p>
+            @endcan
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-sm">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="font-semibold text-slate-900">Backups</h2>
+                @can('backups.edit')<a href="{{ route('backups.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-indigo-700 hover:underline">+ Add</a>@endcan
+            </div>
+            <ul class="space-y-1">
+                @forelse($installation->backupTargets as $target)
+                    <li class="flex justify-between gap-2">
+                        <a href="{{ route('backups.show', $target) }}" class="text-indigo-700 hover:underline">{{ $target->name }}</a>
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ $target->healthBadge() }}">{{ $target->healthLabel() }}</span>
+                    </li>
+                @empty
+                    <li class="text-slate-500">No backups recorded.</li>
+                @endforelse
+            </ul>
+        </div>
+    </section>
+
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-200">
             <h2 class="text-lg font-semibold text-slate-900">Deliveries to H-Mate</h2>

@@ -23,7 +23,9 @@ use App\Http\Controllers\{
     AttachmentController,
     SubscriptionLifecycleController,
     TicketController,
-    InstallationController
+    InstallationController,
+    VaultController,
+    BackupController
 };
 
 Route::get('/', fn () => view('welcome'));
@@ -158,6 +160,32 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('installations/{installation}/ping', [InstallationController::class, 'ping'])->name('installations.ping');
         Route::post('webhook-deliveries/{delivery}/retry', [InstallationController::class, 'retry'])->name('webhook-deliveries.retry');
     });
+
+    // Credential vault
+    Route::get('vault', [VaultController::class, 'index'])->middleware('can:credentials.view')->name('vault.index');
+    Route::middleware('can:credentials.edit')->group(function () {
+        Route::get('vault/create', [VaultController::class, 'create'])->name('vault.create');
+        Route::post('vault', [VaultController::class, 'store'])->name('vault.store');
+        Route::get('vault/{credential}/edit', [VaultController::class, 'edit'])->name('vault.edit');
+        Route::put('vault/{credential}', [VaultController::class, 'update'])->name('vault.update');
+        Route::delete('vault/{credential}', [VaultController::class, 'destroy'])->name('vault.destroy');
+    });
+    Route::get('vault/{credential}/reveal', [VaultController::class, 'reveal'])
+        ->middleware(['can:vault.reveal', 'password.confirm'])
+        ->name('vault.reveal');
+
+    // Backups
+    Route::get('backups', [BackupController::class, 'index'])->middleware('can:backups.view')->name('backups.index');
+    Route::middleware('can:backups.edit')->group(function () {
+        Route::get('backups/create', [BackupController::class, 'create'])->name('backups.create');
+        Route::post('backups', [BackupController::class, 'store'])->name('backups.store');
+        Route::get('backups/{backup}/edit', [BackupController::class, 'edit'])->name('backups.edit');
+        Route::put('backups/{backup}', [BackupController::class, 'update'])->name('backups.update');
+        Route::post('backups/{backup}/results', [BackupController::class, 'record'])->name('backups.record');
+        Route::post('backups/{backup}/followups', [BackupController::class, 'storeFollowup'])->name('backups.followups.store');
+        Route::post('backup-followups/{followup}/resolve', [BackupController::class, 'resolveFollowup'])->name('backup-followups.resolve');
+    });
+    Route::get('backups/{backup}', [BackupController::class, 'show'])->middleware('can:backups.view')->name('backups.show');
 
     // Attachments: the controller checks client or commercial permissions for the record.
     Route::post('attachments/{type}/{id}', [AttachmentController::class, 'store'])
