@@ -21,7 +21,9 @@ use App\Http\Controllers\{
     ContractController,
     PaymentInstalmentController,
     AttachmentController,
-    SubscriptionLifecycleController
+    SubscriptionLifecycleController,
+    TicketController,
+    InstallationController
 };
 
 Route::get('/', fn () => view('welcome'));
@@ -129,6 +131,32 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('can:commercial.view')->group(function () {
         Route::get('quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
         Route::get('contracts/{contract}', [ContractController::class, 'show'])->name('contracts.show');
+    });
+
+    // Support tickets
+    Route::middleware('can:tickets.view')->group(function () {
+        Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
+    });
+    Route::middleware('can:tickets.edit')->group(function () {
+        Route::get('tickets/create', [TicketController::class, 'create'])->name('tickets.create');
+        Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store');
+        Route::post('tickets/{ticket}/reply', [TicketController::class, 'reply'])->name('tickets.reply');
+        Route::patch('tickets/{ticket}', [TicketController::class, 'update'])->name('tickets.update');
+    });
+    Route::get('tickets/{ticket}', [TicketController::class, 'show'])->middleware('can:tickets.view')->name('tickets.show');
+
+    // H-Mate installations
+    Route::middleware('can:installations.manage')->group(function () {
+        Route::get('installations', [InstallationController::class, 'index'])->name('installations.index');
+        Route::get('installations/create', [InstallationController::class, 'create'])->name('installations.create');
+        Route::post('installations', [InstallationController::class, 'store'])->name('installations.store');
+        Route::get('installations/{installation}', [InstallationController::class, 'show'])->name('installations.show');
+        Route::get('installations/{installation}/edit', [InstallationController::class, 'edit'])->name('installations.edit');
+        Route::put('installations/{installation}', [InstallationController::class, 'update'])->name('installations.update');
+        Route::post('installations/{installation}/api-key', [InstallationController::class, 'issueKey'])->name('installations.api-key');
+        Route::post('installations/{installation}/webhook-secret', [InstallationController::class, 'issueSecret'])->name('installations.webhook-secret');
+        Route::post('installations/{installation}/ping', [InstallationController::class, 'ping'])->name('installations.ping');
+        Route::post('webhook-deliveries/{delivery}/retry', [InstallationController::class, 'retry'])->name('webhook-deliveries.retry');
     });
 
     // Attachments: the controller checks client or commercial permissions for the record.

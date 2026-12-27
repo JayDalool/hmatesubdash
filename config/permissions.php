@@ -18,6 +18,9 @@ return [
         'commercial.view' => 'View quotations, contracts, payment schedules and balances',
         'commercial.edit' => 'Create and change quotations, contracts, payment schedules and attachments',
         'products.manage' => 'Add and edit products',
+        'tickets.view' => 'View support tickets',
+        'tickets.edit' => 'Reply to, assign, prioritise, escalate and close tickets',
+        'installations.manage' => 'Manage H-Mate installations, their API keys and webhooks',
         'credentials.view' => 'View customer database details',
         'credentials.edit' => 'Add and change customer database details',
         'history.delete' => 'Delete subscription price history entries',
@@ -39,6 +42,7 @@ return [
                 'payments.edit',
                 'commercial.view',
                 'commercial.edit',
+                'tickets.view',
             ],
         ],
         'technical' => [
@@ -47,6 +51,17 @@ return [
                 'clients.view',
                 'credentials.view',
                 'credentials.edit',
+                'tickets.view',
+                'tickets.edit',
+                'installations.manage',
+            ],
+        ],
+        'support' => [
+            'label' => 'Support (tickets)',
+            'permissions' => [
+                'clients.view',
+                'tickets.view',
+                'tickets.edit',
             ],
         ],
         'viewer' => [

@@ -80,7 +80,11 @@ class AttachmentController extends Controller
     // Client files follow the client permissions; quotation and contract files the commercial ones.
     private function permission($model, bool $edit): string
     {
-        $area = $model instanceof Client ? 'clients' : 'commercial';
+        $area = match (true) {
+            $model instanceof Client => 'clients',
+            $model instanceof \App\Models\TicketMessage => 'tickets',
+            default => 'commercial',
+        };
 
         return "{$area}." . ($edit ? 'edit' : 'view');
     }
