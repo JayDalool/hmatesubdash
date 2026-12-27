@@ -28,7 +28,10 @@ use App\Http\Controllers\{
     BackupController,
     SettingsController,
     LeadController,
-    AccessRequestController
+    AccessRequestController,
+    SearchController,
+    ReportController,
+    ClientTimelineController
 };
 
 Route::get('/', fn () => view('welcome'));
@@ -181,6 +184,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
     });
     Route::get('leads/{lead}', [LeadController::class, 'show'])->middleware('can:leads.view')->name('leads.show');
+
+    // Search and reports: each result group / report checks its own permission.
+    Route::get('search', SearchController::class)->name('search');
+    Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+    Route::get('clients/{client}/timeline', ClientTimelineController::class)->middleware('can:clients.view')->name('clients.timeline');
 
     // Live access to customer environments
     Route::middleware('can:access.view')->group(function () {

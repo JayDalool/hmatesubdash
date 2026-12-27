@@ -40,7 +40,10 @@ class DashboardController extends Controller
 
         $totalLicenseCount = $licenseAlerts->count();
 
+        $overview = \App\Support\Overview::for($request->user(), $request->integer('product_id') ?: null);
+
         return view('dashboard', compact(
+            'overview',
             'search',
             'clients',
             'expiredLicenseCount',

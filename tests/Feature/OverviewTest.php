@@ -1,0 +1,131 @@
+<?php
+
+use App\Models\AccessRequest;
+use App\Models\BackupTarget;
+use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Contract;
+use App\Models\Lead;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\VaultCredential;
+use Carbon\Carbon;
+use Spatie\Activitylog\Models\Activity;
+
+beforeEach(function () {
+    Carbon::setTestNow('2027-01-10 10:00:00');
+    $this->client = Client::factory()->create(['name' => 'Bright Smile Clinic']);
+    $this->contract = new Contract(['client_id' => $this->client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 1000, 'currency' => 'USD']);
+    $this->contract->number = Contract::nextNumber();
+    $this->contract->created_at = '2027-01-01 09:00:00';
+    $this->contract->save();
+    $this->contract->instalments()->create(['due_date' => '2027-01-05', 'amount' => 1000]);
+    Payment::create(['client_id' => $this->client->id, 'contract_id' => $this->contract->id, 'amount' => 300, 'paid_at' => '2027-01-06', 'invoice_reference' => 'INV-5501']);
+    $ticket = new Ticket(['client_id' => $this->client->id, 'source' => 'manual', 'subject' => 'Printer offline', 'priority' => 'critical', 'status' => 'new']);
+    $ticket->forceFill(['number' => Ticket::nextNumber(), 'client_id' => $this->client->id, 'created_at' => now()->subHours(3)])->save();
+    $this->ticket = $ticket;
+    $backup = BackupTarget::create(['client_id' => $this->client->id, 'name' => 'Nightly NAS', 'type' => 'nas', 'expected_every_hours' => 24]);
+    $backup->record('failed', null, 'Disk full', 'manual', null);
+    $lead = new Lead(['company_name' => 'Pearl Dental', 'expected_value' => 2000, 'next_follow_up_on' => '2027-01-09']);
+    $lead->save();
+    VaultCredential::forceCreate(['client_id' => $this->client->id, 'label' => 'Server admin', 'kind' => 'server', 'secret' => 'TopSecret-99']);
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+test('the dashboard shows each area only to roles that may see it', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->get(route('dashboard'))->assertOk()
+        ->assertSee('Open balance')->assertSee('700.00 USD')->assertSee('Overdue: 700.00 USD')
+        ->assertSee('1 open')->assertSee('1 past target')
+        ->assertSee('1 need attention')
+        ->assertSee('1 follow-ups due')
+        ->assertSee('0 waiting for approval');
+
+    $support = User::factory()->create(['role' => 'support']);
+    $this->actingAs($support)->get(route('dashboard'))->assertOk()
+        ->assertSee('Support tickets')->assertSee('need attention')
+        ->assertDontSee('Open balance')->assertDontSee('Sales pipeline')->assertDontSee('Payments received');
+
+    $staff = User::factory()->create(['role' => 'staff']);
+    $this->actingAs($staff)->get(route('dashboard'))->assertOk()
+        ->assertSee('Open balance')->assertSee('Sales pipeline')
+        ->assertDontSee('Live access')->assertDontSee('Backups</h3>', false);
+});
+
+test('the dashboard can be narrowed to one product', function () {
+    $hmate = Product::create(['name' => 'H-Mate', 'code' => 'HM', 'is_active' => true]);
+    $hr = Product::create(['name' => 'HR-Mate', 'code' => 'HR', 'is_active' => true]);
+    ClientProductSubscription::factory()->for($this->client)->create(['product_id' => $hmate->id, 'subscription_plan_id' => null, 'end_date' => '2027-01-20']);
+    ClientProductSubscription::factory()->for($this->client)->create(['product_id' => $hr->id, 'subscription_plan_id' => null, 'end_date' => '2027-06-20']);
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $all = \App\Support\Overview::for(auth()->user());
+    $one = \App\Support\Overview::for(auth()->user(), $hr->id);
+    expect(array_sum($all['subscriptions']['by_status']))->toBe(2)
+        ->and(array_sum($one['subscriptions']['by_status']))->toBe(1)
+        ->and($all['subscriptions']['renewals'])->toHaveCount(1);
+    $this->get(route('dashboard', ['product_id' => $hr->id]))->assertOk();
+});
+
+test('search finds records across areas, limited by role, and never searches secrets', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin);
+    $this->get(route('search', ['q' => 'Bright']))->assertOk()->assertSee('Clients')->assertSee('Bright Smile Clinic');
+    $this->get(route('search', ['q' => 'INV-5501']))->assertOk()->assertSee('Payments')->assertSee('Inv. INV-5501');
+    $this->get(route('search', ['q' => $this->ticket->number]))->assertOk()->assertSee('Printer offline');
+    $this->get(route('search', ['q' => 'Pearl']))->assertOk()->assertSee('Leads');
+    $this->get(route('search', ['q' => 'Nightly']))->assertOk()->assertSee('Backups');
+    $this->get(route('search', ['q' => 'TopSecret']))->assertOk()->assertSee('Nothing found');
+    $this->get(route('search', ['q' => 'x']))->assertOk()->assertSee('at least 2 characters');
+
+    $this->actingAs(User::factory()->create(['role' => 'support']));
+    $this->get(route('search', ['q' => 'INV-5501']))->assertOk()->assertSee('Nothing found');
+    $this->get(route('search', ['q' => 'Pearl']))->assertOk()->assertDontSee('Leads');
+    $this->get(route('search', ['q' => 'Printer']))->assertOk()->assertSee('Tickets');
+});
+
+test('the customer timeline brings the areas together, newest first, limited by role', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->client->notes()->create(['note' => 'Called about renewal', 'user_id' => $admin->id]);
+    $sub = ClientProductSubscription::factory()->for($this->client)->create();
+    \App\Models\ClientProductSubscriptionLog::create(['client_product_subscription_id' => $sub->id, 'client_id' => $this->client->id, 'product_id' => $sub->product_id,
+        'changed_by_user_id' => $admin->id, 'action' => 'suspend', 'note' => 'Unpaid invoice']);
+    $this->actingAs($admin)->get(route('clients.timeline', $this->client))->assertOk()
+        ->assertSeeInOrder(['Called about renewal', 'Printer offline', 'Payment 300.00 USD', 'Contract ' . $this->contract->number])
+        ->assertSee('Backup Nightly NAS: Failed')->assertSee('Unpaid invoice');
+    $this->get(route('clients.timeline', [$this->client, 'type' => 'payment']))->assertOk()->assertSee('Payment 300.00')->assertDontSee('Printer offline');
+    $this->get(route('clients.show', $this->client))->assertSee(route('clients.timeline', $this->client));
+
+    $this->actingAs(User::factory()->create(['role' => 'support']))->get(route('clients.timeline', $this->client))->assertOk()
+        ->assertSee('Printer offline')->assertDontSee('Payment 300.00')->assertDontSee('Contract ' . $this->contract->number);
+});
+
+test('reports respect permissions and export CSV safely', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin);
+    $this->get(route('reports.index'))->assertOk()->assertSee('Contract balances')->assertSee('Live access log');
+    $this->get(route('reports.show', 'balances'))->assertOk()->assertSee($this->contract->number)->assertSee('700.00');
+    $this->get(route('reports.show', 'payments', ['from' => '2027-01-01', 'to' => '2027-01-31']))->assertOk()->assertSee('INV-5501');
+
+    // A formula-looking value is neutralised in the CSV.
+    Payment::create(['client_id' => $this->client->id, 'amount' => 1, 'paid_at' => '2027-01-07', 'reference' => '=HYPERLINK("x")']);
+    $csv = $this->get(route('reports.show', ['payments', 'format' => 'csv']))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')->streamedContent();
+    expect($csv)->toStartWith("\xEF\xBB\xBF" . 'Date,Client')
+        ->toContain('INV-5501')->toContain("'=HYPERLINK")
+        ->not->toContain('TopSecret');
+    expect(Activity::where('log_name', 'reports')->sole()->properties['report'])->toBe('payments');
+
+    foreach (['tickets', 'backups', 'leads', 'access', 'subscriptions', 'renewals'] as $report) {
+        $this->get(route('reports.show', $report))->assertOk();
+        $this->get(route('reports.show', [$report, 'format' => 'csv']))->assertOk();
+    }
+    $this->get(route('reports.show', 'nope'))->assertNotFound();
+
+    $support = User::factory()->create(['role' => 'support']);
+    $this->actingAs($support)->get(route('reports.index'))->assertOk()->assertSee('Support tickets')->assertDontSee('Contract balances');
+    $this->get(route('reports.show', ['balances', 'format' => 'csv']))->assertForbidden();
+    $this->get(route('reports.show', 'leads'))->assertForbidden();
+});

@@ -76,6 +76,12 @@
             'active' => str_starts_with($currentRoute, 'expiry-alerts.'),
         ],
         [
+            'label' => 'Reports',
+            'route' => 'reports.index',
+            'active' => str_starts_with($currentRoute, 'reports.'),
+            'can' => null,
+        ],
+        [
             'label' => 'Users',
             'route' => 'users.index',
             'active' => str_starts_with($currentRoute, 'users.'),
@@ -111,6 +117,9 @@
         </a>
     </div>
 
+    <form method="GET" action="{{ route('search') }}" class="px-4 pt-4" role="search">
+        <input type="search" name="q" value="{{ request()->routeIs('search') ? request('q') : '' }}" placeholder="Search HUB…" class="input" aria-label="Search HUB">
+    </form>
     <nav class="flex-1 px-4 py-6 space-y-2">
         @foreach($navItems as $item)
             <a

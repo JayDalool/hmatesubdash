@@ -96,6 +96,8 @@
                 </div>
             </section>
 
+            @include('dashboard.overview')
+
             {{-- Search and Actions --}}
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

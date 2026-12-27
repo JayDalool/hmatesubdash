@@ -24,6 +24,9 @@
                         <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }} bg-white/90">
                             {{ $status }}
                         </span>
+                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                            Timeline
+                        </a>
                         @can('clients.edit')
                         <a href="{{ route('clients.edit', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             Edit Client
