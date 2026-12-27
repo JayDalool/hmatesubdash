@@ -76,3 +76,12 @@ test('the delete button on the price history page is shown only to users who can
         ->assertDontSee('Annual increase')
         ->assertSee('No changes recorded yet.');
 });
+
+test('the client page links to the price history page', function () {
+    $client = Client::factory()->create();
+
+    $this->actingAs(User::factory()->role('viewer')->create())
+        ->get(route('clients.show', $client))
+        ->assertOk()
+        ->assertSee(route('subscription-history.index', $client));
+});
