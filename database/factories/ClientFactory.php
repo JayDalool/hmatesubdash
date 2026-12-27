@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class ClientFactory extends Factory
@@ -19,11 +20,15 @@ class ClientFactory extends Factory
             'db_name' => $this->faker->slug,
             'db_username' => 'root',
             'db_password' => 'password',
-            'subscription_start_date' => now(),
-            'subscription_end_date' => now()->addMonths(6),
-            'renewal_date' => now()->addYear(),
-            'price_per_month' => $this->faker->randomFloat(2, 10, 100),
         ];
+    }
+
+    // A client-wide subscription to the first plan, running for the next six months.
+    public function withSubscription(): static
+    {
+        return $this->afterCreating(function (Client $client) {
+            ClientProductSubscription::factory()->for($client)->create();
+        });
     }
 
 

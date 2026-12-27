@@ -25,23 +25,17 @@
           <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition">
             <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-4 space-y-2">
               <h3 class="text-md font-semibold text-gray-900">{{ $branch->name }}</h3>
+              @php $subscription = $branch->primarySubscription(); @endphp
               <div class="text-xs text-gray-600 space-y-[2px]">
-                <p><strong>Start:</strong> {{ $branch->subscription_start_date }}</p>
-                <p><strong>End:</strong> {{ $branch->subscription_end_date ?? 'Ongoing' }}</p>
-                <p><strong>Price/mo:</strong> ${{ number_format($branch->price_per_month, 2) }}</p>
+                <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
+                <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
+                <p><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                 <p><strong>DB:</strong> {{ $branch->db_name }} @ {{ $branch->db_host }}</p>
               </div>
 
               @php
-                $now = \Carbon\Carbon::now();
-                $end = $branch->subscription_end_date ? \Carbon\Carbon::parse($branch->subscription_end_date) : null;
-                if (!$end || $now->gt($end)) {
-                  $status = ['Expired','bg-red-100 text-red-700'];
-                } elseif ($now->diffInMonths($end) <= 3) {
-                  $status = ['Expiring','bg-yellow-100 text-yellow-700'];
-                } else {
-                  $status = ['Active','bg-green-100 text-green-700'];
-                }
+                $statusKey = $branch->subscriptionStatus();
+                $status = [\App\Models\ClientProductSubscription::statusLabel($statusKey), \App\Models\ClientProductSubscription::statusBadge($statusKey)];
               @endphp
 
               <span class="inline-block px-2 py-0.5 text-[10px] font-semibold rounded {{ $status[1] }}">

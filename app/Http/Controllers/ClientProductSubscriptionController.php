@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
 use App\Models\Product;
+use App\Models\SubscriptionPlan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class ClientProductSubscriptionController extends Controller
 {
@@ -16,7 +19,7 @@ class ClientProductSubscriptionController extends Controller
     {
         $search = $request->input('q');
 
-        $subscriptions = ClientProductSubscription::with(['client', 'product'])
+        $subscriptions = ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('license_key', 'like', "%{$search}%")
@@ -39,7 +42,9 @@ class ClientProductSubscriptionController extends Controller
         $clients = Client::orderBy('name')->get();
         $products = Product::where('is_active', true)->orderBy('name')->get();
 
-        return view('licenses.create', compact('clients', 'products'));
+        [$branches, $plans] = $this->branchesAndPlans();
+
+        return view('licenses.create', compact('clients', 'products', 'branches', 'plans'));
     }
 
     public function store(Request $request)
@@ -47,22 +52,14 @@ class ClientProductSubscriptionController extends Controller
         $validated = $request->validate([
             'client_id' => ['required', 'exists:clients,id'],
             'product_id' => ['required', 'exists:products,id'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
         ]);
-
-        $exists = ClientProductSubscription::where('client_id', $validated['client_id'])
-            ->where('product_id', $validated['product_id'])
-            ->exists();
-
-        if ($exists) {
-            return back()
-                ->withErrors(['product_id' => 'This client already has this product assigned.'])
-                ->withInput();
-        }
 
         $validated['status'] = $this->determineStatus(
             $validated['end_date'] ?? null
@@ -99,7 +96,9 @@ class ClientProductSubscriptionController extends Controller
         $clients = Client::orderBy('name')->get();
         $products = Product::where('is_active', true)->orderBy('name')->get();
 
-        return view('licenses.edit', compact('license', 'clients', 'products'));
+        [$branches, $plans] = $this->branchesAndPlans();
+
+        return view('licenses.edit', compact('license', 'clients', 'products', 'branches', 'plans'));
     }
 
     public function update(Request $request, ClientProductSubscription $license)
@@ -107,6 +106,8 @@ class ClientProductSubscriptionController extends Controller
         $validated = $request->validate([
             'client_id' => ['required', 'exists:clients,id'],
             'product_id' => ['required', 'exists:products,id'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
@@ -115,20 +116,11 @@ class ClientProductSubscriptionController extends Controller
             'status' => ['nullable', 'in:active,expiring,expired,suspended'],
         ]);
 
-        $duplicate = ClientProductSubscription::where('client_id', $validated['client_id'])
-            ->where('product_id', $validated['product_id'])
-            ->where('id', '!=', $license->id)
-            ->exists();
-
-        if ($duplicate) {
-            return back()
-                ->withErrors(['product_id' => 'This client already has this product assigned.'])
-                ->withInput();
-        }
-
         $oldValues = $license->only([
             'client_id',
+            'branch_id',
             'product_id',
+            'subscription_plan_id',
             'license_key',
             'start_date',
             'end_date',
@@ -147,7 +139,9 @@ class ClientProductSubscriptionController extends Controller
 
         $newValues = $license->only([
             'client_id',
+            'branch_id',
             'product_id',
+            'subscription_plan_id',
             'license_key',
             'start_date',
             'end_date',
@@ -177,7 +171,9 @@ class ClientProductSubscriptionController extends Controller
 
         $oldValues = $license->only([
             'client_id',
+            'branch_id',
             'product_id',
+            'subscription_plan_id',
             'license_key',
             'start_date',
             'end_date',
@@ -201,6 +197,14 @@ class ClientProductSubscriptionController extends Controller
         return redirect()
             ->to(route('clients.show', $clientId) . '?tab=product-licenses')
             ->with('success', 'License deleted successfully.');
+    }
+
+    private function branchesAndPlans(): array
+    {
+        return [
+            Branch::with('client')->orderBy('client_id')->orderBy('name')->get(),
+            SubscriptionPlan::with('product')->orderBy('name')->get(),
+        ];
     }
 
     private function determineStatus($endDate, ?string $currentStatus = null): string

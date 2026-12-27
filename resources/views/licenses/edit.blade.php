@@ -40,6 +40,8 @@
                                 </select>
                             </div>
 
+                            @include('licenses.partials.branch-and-plan', ['selectedBranch' => $license->branch_id, 'selectedPlan' => $license->subscription_plan_id])
+
                             <div class="xl:col-span-4">
                                 <label class="form-label">License Key</label>
                                 <input type="text" name="license_key" value="{{ old('license_key', $license->license_key) }}" class="input">

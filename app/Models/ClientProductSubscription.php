@@ -3,25 +3,57 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+// The only subscription model: one row per subscription a client holds to a product, either
+// client-wide (branch_id empty) or for one branch. Price, discount and term are copied here at
+// the time of sale, so later changes to the plan's price don't rewrite what was agreed.
 class ClientProductSubscription extends Model
 {
+    use HasFactory;
+
+    public const STATUS_LABELS = [
+        'active' => 'Active',
+        'expiring' => 'Expiring Soon',
+        'expired' => 'Expired',
+        'suspended' => 'Suspended',
+    ];
+
+    public const STATUS_BADGES = [
+        'active' => 'bg-emerald-100 text-emerald-700',
+        'expiring' => 'bg-amber-100 text-amber-700',
+        'expired' => 'bg-rose-100 text-rose-700',
+        'suspended' => 'bg-blue-100 text-blue-700',
+    ];
+
     protected $fillable = [
         'client_id',
+        'branch_id',
         'product_id',
+        'subscription_plan_id',
+        'term',
         'license_key',
         'start_date',
         'end_date',
+        'renewal_date',
         'status',
+        'suspended_features',
         'price',
+        'list_price',
+        'discount_percent',
         'notes',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'renewal_date' => 'date',
         'price' => 'decimal:2',
+        'list_price' => 'decimal:2',
+        'discount_percent' => 'decimal:2',
+        'suspended_features' => 'array',
     ];
 
     protected $appends = [
@@ -39,6 +71,46 @@ class ClientProductSubscription extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function plan()
+    {
+        return $this->belongsTo(SubscriptionPlan::class, 'subscription_plan_id');
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    // The subscription a client or branch screen shows: the one that runs the longest, so a
+    // renewal entered as a new row takes over from the row it renews.
+    public static function primaryOf(Collection $subscriptions): ?self
+    {
+        return $subscriptions
+            ->sortByDesc(fn (self $s) => [$s->end_date?->toDateString() ?? '', $s->id])
+            ->first();
+    }
+
+    // No subscription counts as expired, as the client and branch screens always showed it.
+    public static function statusOf(?self $subscription): string
+    {
+        return $subscription?->calculated_status ?? 'expired';
+    }
+
+    public static function statusLabel(string $status): string
+    {
+        return self::STATUS_LABELS[$status] ?? ucfirst($status);
+    }
+
+    public static function statusBadge(string $status): string
+    {
+        return self::STATUS_BADGES[$status] ?? 'bg-slate-100 text-slate-700';
     }
 
     public function getCalculatedStatusAttribute(): string

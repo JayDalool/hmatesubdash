@@ -26,7 +26,7 @@ class SubscriptionController extends Controller
     public function show(string $type, $id)
     {
         $entity = $this->resolveEntity($type, $id);
-        $plans = SubscriptionPlan::all();
+        $plans = SubscriptionPlan::with('product')->get();
 
         return view('subscriptions.show', compact('entity', 'plans'));
     }
@@ -44,107 +44,85 @@ class SubscriptionController extends Controller
         ]);
 
         $plan = SubscriptionPlan::findOrFail($data['subscription_plan_id']);
-        $basePrice = $plan->price;
-        $term = $data['term'] ?? 'monthly';
 
-        $rawPrice = $term === 'annual' ? $basePrice * 12 : $basePrice;
+        if (!$plan->product_id) {
+            return back()->withErrors([
+                'subscription' => 'This plan is not linked to a product. Link it to a product first.',
+            ]);
+        }
+
+        $term = $data['term'] ?? 'monthly';
         $discount = $data['discount_percent'] ?? 0;
-        $finalPrice = $rawPrice - ($rawPrice * $discount / 100);
+        [$listPrice, $finalPrice] = $this->prices($plan, $term, $discount);
 
         $start = Carbon::parse($data['subscription_start_date']);
         $end = $term === 'annual' ? $start->copy()->addYear() : $start->copy()->addMonth();
 
-        $oldPrice = $entity->price_per_month ?? 0;
+        // The plan decides the product. Change that product's subscription for this client or
+        // branch, or start one if there is none yet.
+        $subscription = $this->subscriptionsOf($entity)
+            ->where('product_id', $plan->product_id)
+            ->get();
+        $subscription = ClientProductSubscription::primaryOf($subscription)
+            ?? new ClientProductSubscription([
+                'client_id' => $this->clientIdOf($entity),
+                'branch_id' => $entity instanceof Branch ? $entity->id : null,
+                'product_id' => $plan->product_id,
+            ]);
 
-        SubscriptionHistory::create([
-            'client_id' => $entity instanceof Branch ? $entity->client_id : $entity->id,
-            'branch_id' => $entity instanceof Branch ? $entity->id : null,
-            'plan_name' => $plan->name,
-            'old_price' => $oldPrice,
-            'new_price' => $finalPrice,
-            'discount_percent' => $discount,
+        $oldPrice = $subscription->price ?? 0;
+
+        $subscription->fill([
+            'subscription_plan_id' => $plan->id,
             'start_date' => $start,
             'end_date' => $end,
-            'note' => 'Subscription updated',
-            'changed_by_user_id' => Auth::id(),
-            'changed_at' => now(),
-        ]);
+            'term' => $term,
+            'list_price' => $listPrice,
+            'discount_percent' => $discount,
+            'price' => $finalPrice,
+            'status' => $data['is_suspended'] ? 'suspended' : $this->dateStatus($end),
+        ])->save();
 
-        $entity->update([
-            'subscription_plan_id'    => $data['subscription_plan_id'],
-            'subscription_start_date' => $start,
-            'subscription_end_date'   => $end,
-            'discount_percent'        => $discount,
-            'price_per_month'         => $finalPrice,
-            'term'                    => $term,
-            'is_suspended'            => $data['is_suspended'],
-        ]);
+        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription updated');
 
-        $redirectUrl = $entity instanceof Branch
-            ? route('branches.show', [$entity->client_id, $entity->id]) . '?tab=subscription-history'
-            : route('clients.show', $entity->id) . '?tab=subscription-history';
-
-        return redirect($redirectUrl)->with('success', 'Subscription updated.');
+        return redirect($this->historyUrl($entity))->with('success', 'Subscription updated.');
     }
 
     public function renew(string $type, $id)
     {
         $entity = $this->resolveEntity($type, $id);
+        $subscription = $this->primarySubscriptionOf($entity);
+        $plan = $subscription?->plan;
 
-        if (!$entity->subscription_plan_id) {
+        if (!$plan) {
             return back()->withErrors([
                 'subscription' => 'Cannot renew because no subscription plan is assigned.',
             ]);
         }
 
-        $plan = SubscriptionPlan::findOrFail($entity->subscription_plan_id);
-        $term = $entity->term ?? 'monthly';
-        $discount = $entity->discount_percent ?? 0;
-
-        $basePrice = $plan->price;
-        $rawPrice = $term === 'annual' ? $basePrice * 12 : $basePrice;
-        $finalPrice = $rawPrice - ($rawPrice * $discount / 100);
-
-        $currentEnd = $entity->subscription_end_date
-            ? Carbon::parse($entity->subscription_end_date)
-            : null;
+        $term = $subscription->term ?? 'monthly';
+        $discount = $subscription->discount_percent ?? 0;
+        [$listPrice, $finalPrice] = $this->prices($plan, $term, $discount);
 
         $today = Carbon::today();
-
-        $start = $currentEnd && $currentEnd->gte($today)
-            ? $currentEnd->copy()
+        $start = $subscription->end_date && $subscription->end_date->gte($today)
+            ? $subscription->end_date->copy()
             : $today->copy();
+        $end = $term === 'annual' ? $start->copy()->addYear() : $start->copy()->addMonth();
 
-        $end = $term === 'annual'
-            ? $start->copy()->addYear()
-            : $start->copy()->addMonth();
+        $oldPrice = $subscription->price ?? 0;
 
-        SubscriptionHistory::create([
-            'client_id' => $entity instanceof Branch ? $entity->client_id : $entity->id,
-            'branch_id' => $entity instanceof Branch ? $entity->id : null,
-            'plan_name' => $plan->name,
-            'old_price' => $entity->price_per_month ?? 0,
-            'new_price' => $finalPrice,
-            'discount_percent' => $discount,
+        $subscription->update([
             'start_date' => $start,
             'end_date' => $end,
-            'note' => 'Subscription renewed',
-            'changed_by_user_id' => Auth::id(),
-            'changed_at' => now(),
+            'list_price' => $listPrice,
+            'price' => $finalPrice,
+            'status' => $this->dateStatus($end),
         ]);
 
-        $entity->update([
-            'subscription_start_date' => $start,
-            'subscription_end_date'   => $end,
-            'price_per_month'         => $finalPrice,
-            'is_suspended'            => false,
-        ]);
+        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription renewed');
 
-        $redirectUrl = $entity instanceof Branch
-            ? route('branches.show', [$entity->client_id, $entity->id]) . '?tab=subscription-history'
-            : route('clients.show', $entity->id) . '?tab=subscription-history';
-
-        return redirect($redirectUrl)->with('success', 'Subscription renewed successfully.');
+        return redirect($this->historyUrl($entity))->with('success', 'Subscription renewed successfully.');
     }
 
     public function suspendFeatures(Request $request, Client $client)
@@ -153,27 +131,96 @@ class SubscriptionController extends Controller
             'suspended_features' => ['nullable', 'array'],
         ]);
 
-        $client->update([
+        $subscription = $client->primarySubscription();
+
+        if (!$subscription) {
+            return back()->withErrors([
+                'subscription' => 'This client has no subscription to suspend.',
+            ]);
+        }
+
+        $subscription->update([
             'suspended_features' => $data['suspended_features'] ?? [],
-            'is_suspended' => true,
+            'status' => 'suspended',
         ]);
 
-        SubscriptionHistory::create([
-            'client_id' => $client->id,
-            'branch_id' => null,
-            'plan_name' => $client->subscriptionPlan?->name ?? 'N/A',
-            'old_price' => $client->price_per_month ?? 0,
-            'new_price' => $client->price_per_month ?? 0,
-            'discount_percent' => $client->discount_percent ?? 0,
-            'start_date' => $client->subscription_start_date,
-            'end_date' => $client->subscription_end_date,
-            'note' => 'Client suspended',
-            'changed_by_user_id' => Auth::id(),
-            'changed_at' => now(),
-        ]);
+        $this->recordHistory(
+            $client,
+            $subscription,
+            $subscription->plan?->name ?? 'N/A',
+            $subscription->price ?? 0,
+            'Client suspended'
+        );
 
         return redirect(route('clients.show', $client) . '?tab=subscription-history')
             ->with('success', 'Client features suspended successfully.');
+    }
+
+    // [price for the term before discount, price after discount]
+    private function prices(SubscriptionPlan $plan, string $term, float|string $discount): array
+    {
+        $listPrice = $term === 'annual' ? $plan->price * 12 : $plan->price;
+
+        return [$listPrice, $listPrice - ($listPrice * $discount / 100)];
+    }
+
+    // Same rules as ClientProductSubscription::getCalculatedStatusAttribute(), for the stored column.
+    private function dateStatus(Carbon $end): string
+    {
+        $today = Carbon::today();
+
+        if ($end->lt($today)) {
+            return 'expired';
+        }
+
+        return $today->diffInDays($end, false) <= 90 ? 'expiring' : 'active';
+    }
+
+    private function subscriptionsOf(Model $entity)
+    {
+        return $entity instanceof Branch
+            ? $entity->subscriptions()
+            : $entity->clientSubscriptions();
+    }
+
+    private function primarySubscriptionOf(Model $entity): ?ClientProductSubscription
+    {
+        return ClientProductSubscription::primaryOf($this->subscriptionsOf($entity)->get());
+    }
+
+    private function clientIdOf(Model $entity): int
+    {
+        return $entity instanceof Branch ? $entity->client_id : $entity->id;
+    }
+
+    private function recordHistory(
+        Model $entity,
+        ClientProductSubscription $subscription,
+        string $planName,
+        float|string $oldPrice,
+        string $note
+    ): void {
+        SubscriptionHistory::create([
+            'client_id' => $this->clientIdOf($entity),
+            'branch_id' => $entity instanceof Branch ? $entity->id : null,
+            'client_product_subscription_id' => $subscription->id,
+            'plan_name' => $planName,
+            'old_price' => $oldPrice,
+            'new_price' => $subscription->price ?? 0,
+            'discount_percent' => $subscription->discount_percent ?? 0,
+            'start_date' => $subscription->start_date,
+            'end_date' => $subscription->end_date,
+            'note' => $note,
+            'changed_by_user_id' => Auth::id(),
+            'changed_at' => now(),
+        ]);
+    }
+
+    private function historyUrl(Model $entity): string
+    {
+        return $entity instanceof Branch
+            ? route('branches.show', [$entity->client_id, $entity->id]) . '?tab=subscription-history'
+            : route('clients.show', $entity->id) . '?tab=subscription-history';
     }
 
     private function logLicenseEvent(

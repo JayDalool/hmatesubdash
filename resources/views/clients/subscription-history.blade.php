@@ -1,25 +1,8 @@
 @php
-    $now = \Carbon\Carbon::now();
+    $getStatusData = fn (string $key) => [\App\Models\ClientProductSubscription::statusLabel($key), \App\Models\ClientProductSubscription::statusBadge($key)];
 
-    $getStatusData = function ($isSuspended, $endDate) use ($now) {
-        $end = $endDate ? \Carbon\Carbon::parse($endDate) : null;
-
-        if ($isSuspended) {
-            return ['Suspended', 'bg-blue-100 text-blue-700'];
-        }
-
-        if (!$end || $now->gt($end)) {
-            return ['Expired', 'bg-rose-100 text-rose-700'];
-        }
-
-        if ($now->diffInDays($end, false) <= 90) {
-            return ['Expiring', 'bg-amber-100 text-amber-700'];
-        }
-
-        return ['Active', 'bg-emerald-100 text-emerald-700'];
-    };
-
-    [$clientStatusText, $clientStatusClass] = $getStatusData($client->is_suspended, $client->subscription_end_date);
+    $clientSubscription = $client->primarySubscription();
+    [$clientStatusText, $clientStatusClass] = $getStatusData($client->subscriptionStatus());
 
     $historyRows = collect();
 
@@ -81,34 +64,35 @@
             <div class="grid grid-cols-2 gap-4 text-sm">
                 <div>
                     <p class="text-slate-500">Plan</p>
-                    <p class="font-medium text-slate-900">{{ $client->subscriptionPlan?->name ?? 'N/A' }}</p>
+                    <p class="font-medium text-slate-900">{{ $clientSubscription?->plan?->name ?? 'N/A' }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">Term</p>
-                    <p class="font-medium text-slate-900">{{ ucfirst($client->term ?? 'monthly') }}</p>
+                    <p class="font-medium text-slate-900">{{ ucfirst($clientSubscription?->term ?? 'monthly') }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">Start Date</p>
-                    <p class="font-medium text-slate-900">{{ $client->subscription_start_date ?? 'N/A' }}</p>
+                    <p class="font-medium text-slate-900">{{ $clientSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">End Date</p>
-                    <p class="font-medium text-slate-900">{{ $client->subscription_end_date ?? 'N/A' }}</p>
+                    <p class="font-medium text-slate-900">{{ $clientSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">Price</p>
-                    <p class="font-medium text-slate-900">${{ number_format((float) $client->price_per_month, 2) }}</p>
+                    <p class="font-medium text-slate-900">${{ number_format((float) ($clientSubscription?->price ?? 0), 2) }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">Discount</p>
-                    <p class="font-medium text-slate-900">{{ $client->discount_percent ?? 0 }}%</p>
+                    <p class="font-medium text-slate-900">{{ $clientSubscription?->discount_percent ?? 0 }}%</p>
                 </div>
             </div>
         </div>
 
         @foreach($client->branches as $branch)
             @php
-                [$branchStatusText, $branchStatusClass] = $getStatusData($branch->is_suspended, $branch->subscription_end_date);
+                $branchSubscription = $branch->primarySubscription();
+                [$branchStatusText, $branchStatusClass] = $getStatusData($branch->subscriptionStatus());
             @endphp
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
@@ -125,27 +109,27 @@
                 <div class="grid grid-cols-2 gap-4 text-sm">
                     <div>
                         <p class="text-slate-500">Plan</p>
-                        <p class="font-medium text-slate-900">{{ $branch->subscriptionPlan?->name ?? 'N/A' }}</p>
+                        <p class="font-medium text-slate-900">{{ $branchSubscription?->plan?->name ?? 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">Term</p>
-                        <p class="font-medium text-slate-900">{{ ucfirst($branch->term ?? 'monthly') }}</p>
+                        <p class="font-medium text-slate-900">{{ ucfirst($branchSubscription?->term ?? 'monthly') }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">Start Date</p>
-                        <p class="font-medium text-slate-900">{{ $branch->subscription_start_date ?? 'N/A' }}</p>
+                        <p class="font-medium text-slate-900">{{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">End Date</p>
-                        <p class="font-medium text-slate-900">{{ $branch->subscription_end_date ?? 'N/A' }}</p>
+                        <p class="font-medium text-slate-900">{{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">Price</p>
-                        <p class="font-medium text-slate-900">${{ number_format((float) $branch->price_per_month, 2) }}</p>
+                        <p class="font-medium text-slate-900">${{ number_format((float) ($branchSubscription?->price ?? 0), 2) }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">Discount</p>
-                        <p class="font-medium text-slate-900">{{ $branch->discount_percent ?? 0 }}%</p>
+                        <p class="font-medium text-slate-900">{{ $branchSubscription?->discount_percent ?? 0 }}%</p>
                     </div>
                 </div>
             </div>

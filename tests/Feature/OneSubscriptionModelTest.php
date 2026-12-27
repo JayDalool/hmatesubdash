@@ -1,0 +1,290 @@
+<?php
+
+use App\Models\Branch;
+use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\SubscriptionHistory;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+function product(string $name, string $code): Product
+{
+    return Product::create(['name' => $name, 'code' => $code, 'is_active' => true]);
+}
+
+function plan(Product $product, string $name, float $price): SubscriptionPlan
+{
+    return SubscriptionPlan::create(['product_id' => $product->id, 'name' => $name, 'price' => $price, 'duration_days' => 30]);
+}
+
+function subscriptionMigration(): object
+{
+    return require database_path('migrations/2026_12_28_000000_make_client_product_subscriptions_the_subscription_model.php');
+}
+
+test('the migration copies client and branch subscriptions and links payments and history', function () {
+    $migration = subscriptionMigration();
+    $migration->down();
+
+    $planId = DB::table('subscription_plans')->insertGetId(['name' => 'PLUS', 'price' => 100, 'duration_days' => 30, 'created_at' => now(), 'updated_at' => now()]);
+    $clientId = DB::table('clients')->insertGetId([
+        'name' => 'Old Clinic', 'location' => 'Doha', 'subscription_plan_id' => $planId,
+        'subscription_start_date' => '2026-12-01', 'subscription_end_date' => '2027-12-01',
+        'price_per_month' => 1080, 'discount_percent' => 10, 'term' => 'annual', 'is_suspended' => false,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $suspendedId = DB::table('clients')->insertGetId([
+        'name' => 'Paused Clinic', 'location' => 'Doha', 'subscription_end_date' => '2027-12-01',
+        'price_per_month' => 50, 'is_suspended' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $noSubscriptionId = DB::table('clients')->insertGetId(['name' => 'Lead Only', 'location' => 'Doha', 'created_at' => now(), 'updated_at' => now()]);
+    $branchId = DB::table('branches')->insertGetId([
+        'client_id' => $clientId, 'name' => 'North', 'subscription_plan_id' => $planId,
+        'subscription_start_date' => '2026-12-01', 'subscription_end_date' => '2027-01-01',
+        'price_per_month' => 40, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $clientPayment = DB::table('payments')->insertGetId(['client_id' => $clientId, 'amount' => 500, 'paid_at' => '2026-12-02', 'created_at' => now(), 'updated_at' => now()]);
+    $branchPayment = DB::table('payments')->insertGetId(['client_id' => $clientId, 'branch_id' => $branchId, 'amount' => 40, 'paid_at' => '2026-12-02', 'created_at' => now(), 'updated_at' => now()]);
+    $history = DB::table('subscription_histories')->insertGetId(['client_id' => $clientId, 'branch_id' => $branchId, 'new_price' => 40, 'changed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+    // A client-wide H-Mate license added through the newer screens before this change.
+    $hmate = DB::table('products')->insertGetId(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    $existing = DB::table('client_product_subscriptions')->insertGetId([
+        'client_id' => $suspendedId, 'product_id' => $hmate, 'license_key' => 'KEY-1',
+        'start_date' => '2026-01-01', 'end_date' => '2027-06-01', 'status' => 'active', 'price' => null,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $migration->up();
+
+    expect(DB::table('subscription_plans')->where('id', $planId)->value('product_id'))->toBe($hmate);
+
+    $clientSub = ClientProductSubscription::where('client_id', $clientId)->whereNull('branch_id')->sole();
+    expect($clientSub->product_id)->toBe($hmate)
+        ->and($clientSub->subscription_plan_id)->toBe($planId)
+        ->and((float) $clientSub->price)->toBe(1080.0)
+        ->and((float) $clientSub->discount_percent)->toBe(10.0)
+        ->and($clientSub->term)->toBe('annual')
+        ->and($clientSub->end_date->toDateString())->toBe('2027-12-01');
+
+    $branchSub = ClientProductSubscription::where('branch_id', $branchId)->sole();
+    expect((float) $branchSub->price)->toBe(40.0)
+        ->and($branchSub->client_id)->toBe($clientId);
+
+    // The existing license keeps its own dates, gains the price it lacked, and the suspension.
+    $merged = ClientProductSubscription::findOrFail($existing);
+    expect(ClientProductSubscription::where('client_id', $suspendedId)->count())->toBe(1)
+        ->and($merged->end_date->toDateString())->toBe('2027-06-01')
+        ->and((float) $merged->price)->toBe(50.0)
+        ->and($merged->status)->toBe('suspended');
+
+    expect(ClientProductSubscription::where('client_id', $noSubscriptionId)->count())->toBe(0);
+
+    expect(Payment::find($clientPayment)->client_product_subscription_id)->toBe($clientSub->id)
+        ->and(Payment::find($branchPayment)->client_product_subscription_id)->toBe($branchSub->id)
+        ->and(SubscriptionHistory::find($history)->client_product_subscription_id)->toBe($branchSub->id);
+
+    $migration->down();
+
+    expect(DB::table('client_product_subscriptions')->pluck('id')->all())->toBe([$existing]);
+});
+
+test('client and branch status come from their primary subscription', function () {
+    Carbon::setTestNow('2026-12-28');
+    $this->actingAs(User::factory()->create());
+
+    $active = Client::factory()->create();
+    ClientProductSubscription::factory()->for($active)->create(['end_date' => '2026-12-30']);
+    // A renewal entered as a new row takes over from the row it renews.
+    ClientProductSubscription::factory()->for($active)->create(['end_date' => '2027-12-28']);
+
+    $expiring = Client::factory()->create();
+    ClientProductSubscription::factory()->for($expiring)->create(['end_date' => '2027-02-01']);
+
+    $expired = Client::factory()->create();
+    ClientProductSubscription::factory()->for($expired)->create(['end_date' => '2026-12-01']);
+
+    $suspended = Client::factory()->create();
+    ClientProductSubscription::factory()->for($suspended)->create(['end_date' => '2027-12-28', 'status' => 'suspended']);
+
+    $none = Client::factory()->create();
+    // A branch subscription does not count as the client's own.
+    $branch = Branch::create(['client_id' => $none->id, 'name' => 'Branch']);
+    ClientProductSubscription::factory()->for($none)->create(['branch_id' => $branch->id, 'end_date' => '2027-12-28']);
+
+    expect($active->subscriptionStatus())->toBe('active')
+        ->and($expiring->subscriptionStatus())->toBe('expiring')
+        ->and($expired->subscriptionStatus())->toBe('expired')
+        ->and($suspended->subscriptionStatus())->toBe('suspended')
+        ->and($none->subscriptionStatus())->toBe('expired')
+        ->and($branch->subscriptionStatus())->toBe('active');
+
+    $this->get(route('clients.index'))->assertOk()
+        ->assertViewHas('activeCount', 1)
+        ->assertViewHas('expiringCount', 1)
+        ->assertViewHas('expiredCount', 2)
+        ->assertViewHas('suspendedCount', 1);
+
+    $this->get(route('dashboard'))->assertOk();
+
+    Carbon::setTestNow();
+});
+
+test('saving the subscription form stores the agreed price on the subscription and records history', function () {
+    Carbon::setTestNow('2026-12-28');
+    $this->actingAs(User::factory()->create());
+
+    $hmate = product('H-Mate', 'HMATE');
+    $hrmate = product('HR-Mate', 'HRMATE');
+    $plus = plan($hmate, 'PLUS', 100);
+    $pro = plan($hmate, 'PRO', 200);
+    $hrPlan = plan($hrmate, 'HR Basic', 30);
+    $client = Client::factory()->create();
+
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $plus->id,
+        'subscription_start_date' => '2027-01-01',
+        'discount_percent' => 10,
+        'term' => 'annual',
+        'is_suspended' => 0,
+    ])->assertSessionHasNoErrors();
+
+    $subscription = $client->clientSubscriptions()->sole();
+    expect($subscription->product_id)->toBe($hmate->id)
+        ->and((float) $subscription->list_price)->toBe(1200.0)
+        ->and((float) $subscription->price)->toBe(1080.0)
+        ->and($subscription->end_date->toDateString())->toBe('2028-01-01')
+        ->and($subscription->status)->toBe('active');
+
+    // A later plan price change does not touch what was agreed.
+    $plus->update(['price' => 999]);
+    expect((float) $subscription->fresh()->price)->toBe(1080.0);
+
+    // Another plan of the same product changes the same subscription.
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $pro->id,
+        'subscription_start_date' => '2027-01-01',
+        'term' => 'monthly',
+        'is_suspended' => 0,
+    ])->assertSessionHasNoErrors();
+
+    expect($client->clientSubscriptions()->count())->toBe(1)
+        ->and((float) $subscription->fresh()->price)->toBe(200.0);
+
+    $history = SubscriptionHistory::where('client_id', $client->id)->latest('id')->first();
+    expect($history->client_product_subscription_id)->toBe($subscription->id)
+        ->and((float) $history->old_price)->toBe(1080.0)
+        ->and((float) $history->new_price)->toBe(200.0);
+
+    // A plan of another product starts a second subscription.
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $hrPlan->id,
+        'subscription_start_date' => '2027-01-01',
+        'is_suspended' => 0,
+    ])->assertSessionHasNoErrors();
+
+    expect($client->clientSubscriptions()->pluck('product_id')->sort()->values()->all())
+        ->toBe([$hmate->id, $hrmate->id]);
+
+    Carbon::setTestNow();
+});
+
+test('branch subscriptions are saved on the branch and stay separate from the client', function () {
+    $this->actingAs(User::factory()->create());
+    $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+
+    $this->put(route('branches.subscription.update', $branch), [
+        'subscription_plan_id' => $plus->id,
+        'subscription_start_date' => '2027-01-01',
+        'is_suspended' => 1,
+    ])->assertSessionHasNoErrors();
+
+    $subscription = $branch->subscriptions()->sole();
+    expect($subscription->client_id)->toBe($client->id)
+        ->and($subscription->status)->toBe('suspended')
+        ->and($client->clientSubscriptions()->count())->toBe(0);
+});
+
+test('renew extends from the current end date and suspend marks the subscription', function () {
+    Carbon::setTestNow('2026-12-28');
+    $this->actingAs(User::factory()->create());
+    $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
+    $client = Client::factory()->create();
+    $subscription = ClientProductSubscription::factory()->for($client)->create([
+        'subscription_plan_id' => $plus->id,
+        'term' => 'monthly',
+        'discount_percent' => 50,
+        'end_date' => '2027-01-15',
+    ]);
+
+    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $client->id]))->assertSessionHasNoErrors();
+
+    $subscription->refresh();
+    expect($subscription->start_date->toDateString())->toBe('2027-01-15')
+        ->and($subscription->end_date->toDateString())->toBe('2027-02-15')
+        ->and((float) $subscription->price)->toBe(50.0);
+
+    $this->put(route('subscriptions.suspend.features', $client), ['suspended_features' => [3]])->assertSessionHasNoErrors();
+
+    expect($subscription->fresh()->status)->toBe('suspended')
+        ->and($subscription->fresh()->suspended_features)->toBe([3]);
+
+    $noPlan = Client::factory()->create();
+    ClientProductSubscription::factory()->for($noPlan)->create(['subscription_plan_id' => null]);
+    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $noPlan->id]))->assertSessionHasErrors('subscription');
+
+    Carbon::setTestNow();
+});
+
+test('a client can hold several subscriptions to one product, with checked branch and plan', function () {
+    $this->actingAs(User::factory()->create());
+    $hmate = product('H-Mate', 'HMATE');
+    $hrPlan = plan(product('HR-Mate', 'HRMATE'), 'HR Basic', 30);
+    $plus = plan($hmate, 'PLUS', 100);
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $otherBranch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'Elsewhere']);
+
+    $base = ['client_id' => $client->id, 'product_id' => $hmate->id, 'start_date' => '2027-01-01', 'end_date' => '2028-01-01'];
+
+    $this->post(route('licenses.store'), $base + ['subscription_plan_id' => $plus->id])->assertSessionHasNoErrors();
+    $this->post(route('licenses.store'), $base + ['branch_id' => $branch->id])->assertSessionHasNoErrors();
+
+    expect(ClientProductSubscription::where('client_id', $client->id)->where('product_id', $hmate->id)->count())->toBe(2);
+
+    $this->post(route('licenses.store'), $base + ['branch_id' => $otherBranch->id])->assertSessionHasErrors('branch_id');
+    $this->post(route('licenses.store'), $base + ['subscription_plan_id' => $hrPlan->id])->assertSessionHasErrors('subscription_plan_id');
+});
+
+test('a payment is linked to a subscription only when there is exactly one it can be for', function () {
+    $this->actingAs(User::factory()->create());
+    $client = Client::factory()->create();
+    $subscription = ClientProductSubscription::factory()->for($client)->create();
+
+    $this->post(route('clients.payments.store', $client), ['amount' => 10, 'paid_at' => '2026-12-28', 'method' => 'cash']);
+    expect(Payment::latest('id')->first()->client_product_subscription_id)->toBe($subscription->id);
+
+    ClientProductSubscription::factory()->for($client)->create();
+    $this->post(route('clients.payments.store', $client), ['amount' => 20, 'paid_at' => '2026-12-28', 'method' => 'cash']);
+    expect(Payment::latest('id')->first()->client_product_subscription_id)->toBeNull();
+});
+
+test('a plan that belongs to no product cannot be assigned', function () {
+    $this->actingAs(User::factory()->create());
+    $orphan = SubscriptionPlan::create(['name' => 'Old', 'price' => 10, 'duration_days' => 30]);
+    $client = Client::factory()->create();
+
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $orphan->id,
+        'subscription_start_date' => '2027-01-01',
+        'is_suspended' => 0,
+    ])->assertSessionHasErrors('subscription');
+
+    expect($client->clientSubscriptions()->count())->toBe(0);
+});

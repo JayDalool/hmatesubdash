@@ -26,22 +26,7 @@ class DashboardController extends Controller
             });
         }
 
-        $clients = $query->latest()->get();
-
-        foreach ($clients as $client) {
-            $now = Carbon::now();
-            $end = $client->subscription_end_date
-                ? Carbon::parse($client->subscription_end_date)
-                : null;
-
-            if (!$end || $now->gt($end)) {
-                $client->status = 'Expired';
-            } elseif ($now->diffInMonths($end) <= 3) {
-                $client->status = 'Expiring Soon';
-            } else {
-                $client->status = 'Active';
-            }
-        }
+        $clients = $query->with('clientSubscriptions')->latest()->get();
 
         $licenseAlerts = ClientProductSubscription::with(['client', 'product'])->get();
 

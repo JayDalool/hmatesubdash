@@ -3,30 +3,17 @@
     @php
         $now = \Carbon\Carbon::now();
 
-        $activeClients = $clients->filter(function ($client) use ($now) {
-            return $client->subscription_end_date
-                && \Carbon\Carbon::parse($client->subscription_end_date)->greaterThan($now->copy()->addMonths(3));
-        })->count();
-
-        $expiringClients = $clients->filter(function ($client) use ($now) {
-            return $client->subscription_end_date
-                && \Carbon\Carbon::parse($client->subscription_end_date)->greaterThanOrEqualTo($now)
-                && \Carbon\Carbon::parse($client->subscription_end_date)->lessThanOrEqualTo($now->copy()->addMonths(3));
-        })->count();
-
-        $expiredClients = $clients->filter(function ($client) use ($now) {
-            return !$client->subscription_end_date || \Carbon\Carbon::parse($client->subscription_end_date)->lt($now);
-        })->count();
+        // Counted from each client's primary subscription; suspended clients are in none of these.
+        $statusCounts = $clients->countBy(fn ($client) => $client->subscriptionStatus());
+        $activeClients = $statusCounts->get('active', 0);
+        $expiringClients = $statusCounts->get('expiring', 0);
+        $expiredClients = $statusCounts->get('expired', 0);
 
         $recentClients = $clients->take(5);
 
-        $attentionClients = $clients->filter(function ($client) use ($now) {
-            if (!$client->subscription_end_date) {
-                return true;
-            }
-
-            return \Carbon\Carbon::parse($client->subscription_end_date)->lessThanOrEqualTo($now->copy()->addMonths(3));
-        })->take(6);
+        $attentionClients = $clients
+            ->filter(fn ($client) => in_array($client->subscriptionStatus(), ['expiring', 'expired']))
+            ->take(6);
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
@@ -162,18 +149,10 @@
                             <tbody>
                                 @forelse($recentClients as $client)
                                     @php
-                                        $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-
-                                        if (!$end || $now->gt($end)) {
-                                            $statusText = 'Expired';
-                                            $statusClass = 'bg-rose-100 text-rose-700';
-                                        } elseif ($now->diffInMonths($end) <= 3) {
-                                            $statusText = 'Expiring';
-                                            $statusClass = 'bg-amber-100 text-amber-700';
-                                        } else {
-                                            $statusText = 'Active';
-                                            $statusClass = 'bg-emerald-100 text-emerald-700';
-                                        }
+                                        $subscription = $client->primarySubscription();
+                                        $statusKey = $client->subscriptionStatus();
+                                        $statusText = \App\Models\ClientProductSubscription::statusLabel($statusKey);
+                                        $statusClass = \App\Models\ClientProductSubscription::statusBadge($statusKey);
                                     @endphp
 
                                     <tr class="border-b border-slate-100">
@@ -185,8 +164,8 @@
                                                 @endcan
                                             </div>
                                         </td>
-                                        <td class="py-3 pr-4 text-slate-600">{{ $client->subscription_start_date ?? 'N/A' }}</td>
-                                        <td class="py-3 pr-4 text-slate-600">{{ $client->subscription_end_date ?? 'N/A' }}</td>
+                                        <td class="py-3 pr-4 text-slate-600">{{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</td>
+                                        <td class="py-3 pr-4 text-slate-600">{{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</td>
                                         <td class="py-3 pr-4">
                                             <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClass }}">
                                                 {{ $statusText }}
@@ -218,8 +197,8 @@
                     <div class="space-y-3">
                         @forelse($attentionClients as $client)
                             @php
-                                $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-                                $isExpired = !$end || $now->gt($end);
+                                $subscription = $client->primarySubscription();
+                                $isExpired = $client->subscriptionStatus() === 'expired';
                             @endphp
 
                             <a href="{{ route('clients.show', $client) }}" class="block rounded-xl border border-slate-200 p-4 hover:bg-slate-50 transition">
@@ -227,7 +206,7 @@
                                     <div>
                                         <h4 class="font-semibold text-slate-900">{{ $client->name }}</h4>
                                         <p class="text-xs text-slate-500 mt-1">
-                                            End Date: {{ $client->subscription_end_date ?? 'N/A' }}
+                                            End Date: {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}
                                         </p>
                                     </div>
 
@@ -257,15 +236,12 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
                     @forelse($clients as $client)
                         @php
-                            $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-
-                            if (!$end || $now->gt($end)) {
-                                $status = ['Expired', 'bg-rose-100 text-rose-700'];
-                            } elseif ($now->diffInMonths($end) <= 3) {
-                                $status = ['Expiring', 'bg-amber-100 text-amber-700'];
-                            } else {
-                                $status = ['Active', 'bg-emerald-100 text-emerald-700'];
-                            }
+                            $subscription = $client->primarySubscription();
+                            $statusKey = $client->subscriptionStatus();
+                            $status = [
+                                \App\Models\ClientProductSubscription::statusLabel($statusKey),
+                                \App\Models\ClientProductSubscription::statusBadge($statusKey),
+                            ];
                         @endphp
 
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
@@ -288,9 +264,9 @@
                                 </div>
 
                                 <div class="text-xs text-slate-600 space-y-1">
-                                    <p><strong>Start:</strong> {{ $client->subscription_start_date ?? 'N/A' }}</p>
-                                    <p><strong>End:</strong> {{ $client->subscription_end_date ?? 'N/A' }}</p>
-                                    <p><strong>Price/mo:</strong> ${{ $client->price_per_month ?? '0.00' }}</p>
+                                    <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
+                                    <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
+                                    <p><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                 </div>
 
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">

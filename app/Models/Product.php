@@ -19,6 +19,11 @@ class Product extends Model
         'is_active' => 'boolean',
     ];
 
+    public function plans()
+    {
+        return $this->hasMany(SubscriptionPlan::class);
+    }
+
     public function clientSubscriptions()
     {
         return $this->hasMany(ClientProductSubscription::class);

@@ -41,16 +41,6 @@
             <input type="url" name="link" value="{{ old('link', $entity->link) }}" class="input" placeholder="https://example.com">
         </div>
 
-        <div>
-            <label class="form-label">Subscription Start Date</label>
-            <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d')) }}" class="input">
-        </div>
-
-        <div>
-            <label class="form-label">Subscription End Date</label>
-            <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', optional($entity->subscription_end_date)->format('Y-m-d')) }}" class="input">
-        </div>
-
         <div class="flex justify-end pt-2">
             <button type="submit" class="btn-primary">💾 Save DB Info</button>
         </div>

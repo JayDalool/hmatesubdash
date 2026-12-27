@@ -31,6 +31,6 @@ public function run()
             SubscriptionPlanSeeder::class,
             //FeatureSeeder::class,
         ]);
-        Client::factory()->count(10)->create();
+        Client::factory()->count(10)->withSubscription()->create();
     }
 }

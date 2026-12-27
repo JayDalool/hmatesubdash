@@ -18,25 +18,14 @@ class Branch extends Model
         'db_port',
         'db_username',
         'db_password',
-        'subscription_plan_id',
-        'subscription_start_date',
-        'subscription_end_date',
-        'price_per_month',
-        'discount_percent',
-        'term',
-        'is_suspended',
-        'renewal_date',
         'link',
     ];
 
+    // The subscription columns still on this table are no longer read or written; branch
+    // subscriptions live in client_product_subscriptions with this branch's id.
+
     protected $casts = [
         'db_password' => 'encrypted',
-        'subscription_start_date' => 'date',
-        'subscription_end_date' => 'date',
-        'renewal_date' => 'date',
-        'price_per_month' => 'decimal:2',
-        'discount_percent' => 'decimal:2',
-        'is_suspended' => 'boolean',
     ];
 
     public function client()
@@ -54,9 +43,19 @@ class Branch extends Model
         return $this->hasMany(Payment::class);
     }
 
-    public function subscriptionPlan()
+    public function subscriptions()
     {
-        return $this->belongsTo(SubscriptionPlan::class);
+        return $this->hasMany(ClientProductSubscription::class);
+    }
+
+    public function primarySubscription(): ?ClientProductSubscription
+    {
+        return ClientProductSubscription::primaryOf($this->subscriptions);
+    }
+
+    public function subscriptionStatus(): string
+    {
+        return ClientProductSubscription::statusOf($this->primarySubscription());
     }
 
     public function notes()

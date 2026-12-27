@@ -37,9 +37,10 @@
           <div class="bg-white p-4 rounded shadow mt-6 text-sm text-gray-700">
             <h5 class="text-md font-semibold mb-2">💳 Subscription Overview</h5>
             <ul class="list-disc pl-5 space-y-1">
-              <li><strong>Plan:</strong> {{ $plans->find($branch->subscription_plan_id)?->name ?? 'N/A' }}</li>
-              <li><strong>Monthly Price:</strong> ${{ number_format($branch->price_per_month, 2) }}</li>
-              <li><strong>Discount:</strong> {{ $branch->discount_percent }}%</li>
+              @php $subscription = $branch->primarySubscription(); @endphp
+              <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
+              <li><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+              <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
               @can('payments.view')
               <li><strong>Amount Paid:</strong> ${{ number_format($branch->payments->sum('amount') ?? 0, 2) }}</li>
               @endcan
@@ -57,15 +58,7 @@
 
 
               <li><strong>Status:</strong>
-                @php
-                  $end = $branch->subscription_end_date ? \Carbon\Carbon::parse($branch->subscription_end_date) : null;
-                  $now = now();
-                  if ($branch->is_suspended) $s = 'Suspended';
-                  elseif (!$end || $now->gt($end)) $s = 'Expired';
-                  elseif ($now->diffInMonths($end) <= 3) $s = 'Expiring Soon';
-                  else $s = 'Active';
-                @endphp
-                {{ $s }}
+                {{ \App\Models\ClientProductSubscription::statusLabel($branch->subscriptionStatus()) }}
               </li>
             </ul>
           </div>

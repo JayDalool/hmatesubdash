@@ -11,6 +11,7 @@ class SubscriptionPriceHistory extends Model
     protected $fillable = [
         'client_id',
         'branch_id',
+        'client_product_subscription_id',
         'old_price',
         'new_price',
         'reason',

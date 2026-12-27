@@ -9,11 +9,16 @@ class SubscriptionPlan extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'price', 'features', 'duration_days'];
+    protected $fillable = ['product_id', 'name', 'price', 'features', 'duration_days'];
 
     protected $casts = [
         'features' => 'array', // optional: if you're storing features as JSON
     ];
+
+    public function product()
+    {
+        return $this->belongsTo(Product::class);
+    }
 
     public function features()
     {

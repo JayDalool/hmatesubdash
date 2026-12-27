@@ -25,20 +25,7 @@ class StoreClientRequest extends FormRequest
             'db_password' => 'nullable|string|max:255',
             'link' => 'nullable|url',
 
-            // Subscription info
-            'subscription_plan_id' => 'nullable|exists:subscription_plans,id',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
-            'renewal_date' => 'nullable|date',
-            'price_per_month' => 'nullable|numeric',
-            'amount_paid' => 'nullable|numeric',
-            'discount_percent' => 'nullable|numeric|min:0|max:100',
-            'term' => 'nullable|string|in:monthly,annual',
-            'is_suspended' => 'nullable|boolean',
-
-            // Optional features
-            'suspended_features' => 'nullable|array',
-            'suspended_features.*' => 'integer|exists:features,id',
+            // Subscriptions are set on the client's Subscription tab, not here.
         ];
     }
 }

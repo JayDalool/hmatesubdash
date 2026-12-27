@@ -17,14 +17,11 @@ function createBranch(Client $client, array $overrides = []): Branch
         'client_id' => $client->id,
         'name' => 'Main Branch',
         'location' => 'Doha',
-        'price_per_month' => 45.00,
         'db_host' => '127.0.0.1',
         'db_name' => 'branch_db',
         'db_port' => '3306',
         'db_username' => 'root',
         'db_password' => 'branch-secret',
-        'subscription_start_date' => Carbon::parse('2026-04-01'),
-        'subscription_end_date' => Carbon::parse('2026-06-01'),
     ], $overrides));
 }
 
@@ -72,7 +69,10 @@ test('client and branch workflows work and nested branch routes are scoped to th
     $client = Client::where('name', 'Acme Corp')->firstOrFail();
 
     $this->get(route('clients.show', $client))->assertOk()->assertSee('Acme Corp');
-    $this->get(route('branches.create', $client))->assertOk()->assertSee('name="price_per_month"', false);
+    // Branch subscriptions are set on the branch's Subscription tab, not on the branch form.
+    $this->get(route('branches.create', $client))->assertOk()
+        ->assertDontSee('name="price_per_month"', false)
+        ->assertSee('Subscription tab');
 
     $this->put(route('clients.update', $client), [
         'name' => 'Acme Corp Updated',
@@ -86,32 +86,25 @@ test('client and branch workflows work and nested branch routes are scoped to th
     $this->post(route('branches.store', $client), [
         'name' => 'Downtown Branch',
         'location' => 'Downtown',
-        'price_per_month' => 99.99,
-        'subscription_start_date' => '2026-04-01',
-        'subscription_end_date' => '2026-06-01',
         'db_name' => 'downtown_db',
         'db_host' => '10.0.0.10',
     ])->assertSessionHasNoErrors();
 
     $branch = $client->branches()->where('name', 'Downtown Branch')->firstOrFail();
-    expect((float) $branch->price_per_month)->toBe(99.99);
+    expect($branch->subscriptions()->count())->toBe(0);
 
     $this->put(route('branches.update', [$client, $branch]), [
         'name' => 'Downtown Branch Updated',
         'location' => 'Exchange District',
-        'price_per_month' => 120.50,
         'db_host' => '10.0.0.20',
         'db_port' => '3306',
         'db_name' => 'downtown_db_v2',
         'db_username' => 'branch_user',
         'db_password' => 'branch-pass',
-        'subscription_start_date' => '2026-04-01',
-        'subscription_end_date' => '2026-08-01',
     ])->assertSessionHasNoErrors();
 
     $branch->refresh();
     expect($branch->name)->toBe('Downtown Branch Updated');
-    expect((float) $branch->price_per_month)->toBe(120.50);
     expect($branch->db_host)->toBe('10.0.0.20');
 
     $otherClient = Client::factory()->create();
@@ -129,9 +122,14 @@ test('contacts payments and subscription history enforce same-client branches an
     $user = User::factory()->create();
     $this->actingAs($user);
 
-    $client = Client::factory()->create(['price_per_month' => 100]);
+    $client = Client::factory()->create();
+    ClientProductSubscription::factory()->for($client)->create(['price' => 100]);
     $otherClient = Client::factory()->create();
-    $ownBranch = createBranch($client, ['price_per_month' => 40.00]);
+    $ownBranch = createBranch($client);
+    $branchSubscription = ClientProductSubscription::factory()->for($client)->create([
+        'branch_id' => $ownBranch->id,
+        'price' => 40.00,
+    ]);
     $foreignBranch = createBranch($otherClient, ['name' => 'Foreign Branch']);
 
     $this->post(route('clients.contacts.store', $client), [
@@ -203,8 +201,8 @@ test('contacts payments and subscription history enforce same-client branches an
     expect((float) $priceHistory->old_price)->toBe(40.00);
     expect((float) $priceHistory->new_price)->toBe(60.00);
 
-    $ownBranch->refresh();
-    expect((float) $ownBranch->price_per_month)->toBe(60.00);
+    expect($priceHistory->client_product_subscription_id)->toBe($branchSubscription->id);
+    expect((float) $branchSubscription->fresh()->price)->toBe(60.00);
 
     $this->post(route('subscription-history.store', $client), [
         'branch_id' => $foreignBranch->id,

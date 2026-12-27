@@ -12,7 +12,7 @@ class ExpiryAlertController extends Controller
         $search = $request->input('q');
         $status = $request->input('status');
 
-        $licenses = ClientProductSubscription::with(['client', 'product'])
+        $licenses = ClientProductSubscription::with(['client', 'branch', 'product'])
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('license_key', 'like', "%{$search}%")

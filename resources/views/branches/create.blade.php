@@ -18,19 +18,9 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">Branch Name</label>
             <input name="name" type="text" required class="input w-full"/>
           </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Price (QAR)</label>
-            <input name="price_per_month" type="number" step="0.01" value="{{ old('price_per_month') }}" required class="input w-full"/>
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Subscription Start</label>
-            <input name="subscription_start_date" type="date" value="{{ old('subscription_start_date') }}" required class="input w-full"/>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Subscription End</label>
-            <input name="subscription_end_date" type="date" value="{{ old('subscription_end_date') }}" class="input w-full"/>
-          </div>
+          <p class="md:col-span-2 text-sm text-gray-500">
+            Set the branch's plan, price and dates on its Subscription tab after saving.
+          </p>
 
           @can('credentials.edit')
           <div>

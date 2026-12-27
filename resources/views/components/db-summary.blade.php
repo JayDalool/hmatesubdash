@@ -1,22 +1,10 @@
 @props(['entity', 'type'])
 
 @php
-    $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
-    $now = now();
-
-    if ($entity->is_suspended ?? false) {
-        $status = 'Suspended';
-        $badge = 'bg-blue-100 text-blue-700';
-    } elseif (!$end || $now->gt($end)) {
-        $status = 'Expired';
-        $badge = 'bg-rose-100 text-rose-700';
-    } elseif ($now->diffInMonths($end) <= 3) {
-        $status = 'Expiring Soon';
-        $badge = 'bg-amber-100 text-amber-700';
-    } else {
-        $status = 'Active';
-        $badge = 'bg-emerald-100 text-emerald-700';
-    }
+    $subscription = $entity->primarySubscription();
+    $statusKey = $entity->subscriptionStatus();
+    $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
+    $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
 @endphp
 
 <div class="space-y-4">
@@ -35,8 +23,8 @@
         <p><strong>Password:</strong> {{ $entity->db_password ? '********' : '-' }}</p>
         @endcan
         <p><strong>Status:</strong> {{ $entity->status ?: $status }}</p>
-        <p><strong>Start:</strong> {{ optional($entity->subscription_start_date)->format('Y-m-d') }}</p>
-        <p><strong>End:</strong> {{ optional($entity->subscription_end_date)->format('Y-m-d') }}</p>
+        <p><strong>Start:</strong> {{ $subscription?->start_date?->format('Y-m-d') }}</p>
+        <p><strong>End:</strong> {{ $subscription?->end_date?->format('Y-m-d') }}</p>
 
         <p class="md:col-span-2">
             <strong>URL:</strong>
@@ -69,8 +57,6 @@
                     <p class="text-xs text-slate-500">Leave blank to keep the current password.</p>
                 </div>
                 <input type="url" name="link" value="{{ old('link', $entity->link) }}" placeholder="https://example.com" class="input" />
-                <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d')) }}" class="input" />
-                <input type="date" name="subscription_end_date" value="{{ old('subscription_end_date', optional($entity->subscription_end_date)->format('Y-m-d')) }}" class="input" />
             </div>
 
             <div class="mt-4 flex justify-end gap-2">

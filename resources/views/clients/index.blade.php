@@ -104,13 +104,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
                     @forelse($clients as $client)
                         @php
-                            $now = \Carbon\Carbon::now();
-                            $end = $client->subscription_end_date ? \Carbon\Carbon::parse($client->subscription_end_date) : null;
-                            $status = !$end || $now->gt($end)
-                                ? ['Expired','bg-rose-100 text-rose-700']
-                                : ($now->diffInMonths($end) <= 3
-                                    ? ['Expiring','bg-amber-100 text-amber-700']
-                                    : ['Active','bg-emerald-100 text-emerald-700']);
+                            $subscription = $client->primarySubscription();
+                            $statusKey = $client->subscriptionStatus();
+                            $status = [\App\Models\ClientProductSubscription::statusLabel($statusKey), \App\Models\ClientProductSubscription::statusBadge($statusKey)];
                         @endphp
 
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
@@ -133,9 +129,9 @@
                                 </div>
 
                                 <div class="text-xs text-slate-600 space-y-1">
-                                    <p><strong>Start:</strong> {{ $client->subscription_start_date ?? 'N/A' }}</p>
-                                    <p><strong>End:</strong> {{ $client->subscription_end_date ?? 'N/A' }}</p>
-                                    <p><strong>Price/mo:</strong> ${{ $client->price_per_month ?? '0.00' }}</p>
+                                    <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
+                                    <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
+                                    <p><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                 </div>
 
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">
