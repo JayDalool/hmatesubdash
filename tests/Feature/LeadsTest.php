@@ -1,0 +1,90 @@
+<?php
+
+use App\Models\Client;
+use App\Models\Lead;
+use App\Models\Product;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use Carbon\Carbon;
+
+beforeEach(function () {
+    Carbon::setTestNow('2027-01-10 10:00:00');
+    $this->sales = User::factory()->create(['role' => 'staff', 'name' => 'Sam Sales']);
+    $this->actingAs($this->sales);
+    $this->hmate = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
+    $this->plan = SubscriptionPlan::create(['product_id' => $this->hmate->id, 'name' => 'Pro', 'price' => 250, 'duration_days' => 30]);
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+function newLead($test, array $overrides = [])
+{
+    return $test->post(route('leads.store'), $overrides + [
+        'company_name' => 'Smile Dental', 'contact_name' => 'Dr. Rana', 'email' => 'rana@smile.test', 'phone' => '0790000000',
+        'location' => 'Amman', 'product_id' => $test->hmate->id, 'subscription_plan_id' => $test->plan->id,
+        'expected_value' => 3000, 'owner_user_id' => $test->sales->id, 'next_follow_up_on' => '2027-01-12',
+    ]);
+}
+
+test('a lead moves through the pipeline with a history of follow-ups', function () {
+    newLead($this)->assertSessionHasNoErrors();
+    $lead = Lead::sole();
+    expect($lead->stage)->toBe('new');
+
+    $this->post(route('leads.activities.store', $lead), ['type' => 'call', 'body' => 'Wants a demo next week', 'next_follow_up_on' => '2027-01-08'])
+        ->assertSessionHasNoErrors();
+    $this->post(route('leads.stage', $lead), ['stage' => 'negotiation'])->assertSessionHasNoErrors();
+    $this->post(route('leads.stage', $lead), ['stage' => 'lost'])->assertSessionHasErrors('lost_reason');
+
+    $lead->refresh();
+    expect($lead->stage)->toBe('negotiation')
+        ->and($lead->isFollowUpDue())->toBeTrue()
+        ->and($lead->activities()->pluck('body')->all())->toContain('Wants a demo next week', 'Stage: New → Negotiation');
+
+    $this->get(route('leads.index'))->assertOk()->assertSee('Smile Dental');
+    $this->get(route('leads.index', ['stage' => 'due']))->assertOk()->assertSee('Smile Dental');
+    $this->get(route('leads.show', $lead))->assertOk()->assertSee('Wants a demo next week')->assertSee('Stage: New → Negotiation');
+
+    $this->post(route('leads.stage', $lead), ['stage' => 'lost', 'lost_reason' => 'Chose a competitor']);
+    $this->get(route('leads.index'))->assertDontSee('Smile Dental'); // open leads only
+    $this->get(route('leads.index', ['stage' => 'lost']))->assertSee('Smile Dental');
+});
+
+test('the plan must belong to the product and the owner must be sales staff', function () {
+    $other = SubscriptionPlan::create(['product_id' => Product::create(['name' => 'HR-Mate', 'code' => 'HR', 'is_active' => true])->id, 'name' => 'X', 'price' => 1, 'duration_days' => 30]);
+    newLead($this, ['subscription_plan_id' => $other->id])->assertSessionHasErrors('subscription_plan_id');
+    newLead($this, ['owner_user_id' => User::factory()->create(['role' => 'viewer'])->id])->assertSessionHasErrors('owner_user_id');
+});
+
+test('a won lead becomes a client with its contact, then a quotation starts with its product and plan', function () {
+    newLead($this);
+    $lead = Lead::sole();
+
+    $this->post(route('leads.convert', $lead))->assertSessionHas('error');
+    expect(Client::count())->toBe(0);
+
+    $this->post(route('leads.stage', $lead), ['stage' => 'won']);
+    $response = $this->post(route('leads.convert', $lead));
+
+    $client = Client::sole();
+    expect($client->name)->toBe('Smile Dental')
+        ->and($client->contacts()->sole()->email)->toBe('rana@smile.test')
+        ->and($lead->fresh()->client_id)->toBe($client->id);
+    $response->assertRedirect(route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id]));
+
+    $this->get(route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id]))
+        ->assertOk()->assertSee('unit_price\u0022:3000', false);
+
+    // Converting twice does not make a second client, and a converted lead's stage is fixed.
+    $this->post(route('leads.convert', $lead))->assertRedirect(route('clients.show', $client));
+    $this->post(route('leads.stage', $lead), ['stage' => 'lost', 'lost_reason' => 'x'])->assertStatus(422);
+    expect(Client::count())->toBe(1);
+});
+
+test('only sales roles see leads', function () {
+    newLead($this);
+    foreach (['support', 'technical', 'viewer'] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]))->get(route('leads.index'))->assertForbidden();
+    }
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('leads.show', Lead::sole()))->assertOk();
+});

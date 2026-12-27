@@ -259,6 +259,16 @@ what would be sent with `php artisan reminders:send --dry-run`.
   resolution targets per priority are in `config/tickets.php`.
 - Roles: `support` works tickets; `technical` also manages installations.
 
+### Leads (CRM)
+
+- **Leads** (`/leads`, roles with `leads.view`: admin, staff) records potential customers with
+  contact details, interested product and plan, expected value, owner and next follow-up date.
+- Stages are New, Contacted, Negotiation, Follow-up, Won and Lost (`config/leads.php`). Every
+  follow-up and stage change is kept in the lead's history; Lost needs a reason.
+- *Follow-up due* lists open leads whose follow-up date has arrived.
+- **Convert to client** (Won leads) creates the client and its contact from the lead and opens a
+  new quotation with the product and plan already filled in.
+
 ### Technical operations
 
 - **Server profile** per installation (environment, hosting, OS, specs, versions, Tailscale and

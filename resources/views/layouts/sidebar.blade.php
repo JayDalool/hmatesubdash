@@ -47,6 +47,12 @@
             'can' => 'installations.manage',
         ],
         [
+            'label' => 'Leads',
+            'route' => 'leads.index',
+            'active' => str_starts_with($currentRoute, 'leads.'),
+            'can' => 'leads.view',
+        ],
+        [
             'label' => 'Backups',
             'route' => 'backups.index',
             'active' => str_starts_with($currentRoute, 'backups.'),

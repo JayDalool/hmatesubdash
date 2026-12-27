@@ -18,6 +18,8 @@ return [
         'commercial.view' => 'View quotations, contracts, payment schedules and balances',
         'commercial.edit' => 'Create and change quotations, contracts, payment schedules and attachments',
         'products.manage' => 'Add and edit products',
+        'leads.view' => 'View potential customers and the sales pipeline',
+        'leads.edit' => 'Add and change leads, record follow-ups, convert won leads',
         'tickets.view' => 'View support tickets',
         'tickets.edit' => 'Reply to, assign, prioritise, escalate and close tickets',
         'installations.manage' => 'Manage H-Mate installations, their API keys and webhooks',
@@ -47,6 +49,8 @@ return [
                 'commercial.view',
                 'commercial.edit',
                 'tickets.view',
+                'leads.view',
+                'leads.edit',
             ],
         ],
         'technical' => [
