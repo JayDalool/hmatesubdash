@@ -24,7 +24,7 @@ class PaymentController extends Controller
         $client->payments()->create([
             'amount' => $data['amount'],
             'paid_at' => $data['paid_at'],
-            'method' => $data['method'],
+            'method' => $data['method'] ?? null,
             'branch_id' => $data['branch_id'] ?? null,
         ]);
 
