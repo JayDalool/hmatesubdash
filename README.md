@@ -210,6 +210,20 @@ Also verify:
 - `storage/logs` is writable
 - `public/.env` does not exist
 
+### Renewal reminders
+
+`php artisan reminders:send` emails clients whose subscriptions end in 30, 14 or 3 days (each
+reminder once). It runs daily from the scheduler, which needs this cron entry on the server:
+
+```cron
+* * * * * cd /path/to/hmatesubdash && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Set real mail settings in `.env` (`MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`,
+`MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`); the default `log` mailer only writes emails to the log.
+Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example.com`,
+`REMINDER_SEND_AT=08:00`. Check what would be sent with `php artisan reminders:send --dry-run`.
+
 ## Core Workflow Notes
 
 After signing in, the main workflows are:
