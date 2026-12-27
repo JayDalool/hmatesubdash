@@ -35,7 +35,7 @@ class BranchController extends Controller
             'db_host' => 'nullable|string',
         ]);
 
-        $client->branches()->create([
+        $client->branches()->create($this->withoutCredentialsUnlessAllowed([
             'name' => $data['name'],
             'location' => $data['location'] ?? null,
             'subscription_start_date' => $data['subscription_start_date'] ?? null,
@@ -43,7 +43,7 @@ class BranchController extends Controller
             'price_per_month' => $data['price_per_month'] ?? 0,
             'db_name' => $data['db_name'] ?? null,
             'db_host' => $data['db_host'] ?? null,
-        ]);
+        ]));
 
         return redirect()->route('clients.show', [$client, 'tab' => 'branches'])
             ->with('success', 'Branch created successfully.');
@@ -83,7 +83,7 @@ class BranchController extends Controller
             'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
-        $branch->update($data);
+        $branch->update($this->withoutCredentialsUnlessAllowed($data));
 
         return redirect()->route('branches.index', $client)->with('success', 'Branch updated.');
     }

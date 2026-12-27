@@ -15,9 +15,11 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2">
+                        @can('clients.edit')
                         <a href="{{ route('clients.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             + Add Client
                         </a>
+                        @endcan
                     </div>
                 </div>
             </section>
@@ -124,7 +126,9 @@
 
                                     <div>
                                         <h3 class="text-md font-semibold text-slate-900">{{ $client->name }}</h3>
+                                        @can('credentials.view')
                                         <p class="text-xs text-slate-500">{{ $client->db_host }}</p>
+                                        @endcan
                                     </div>
                                 </div>
 
@@ -140,10 +144,13 @@
                             </a>
 
                             <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
+                                @can('clients.edit')
                                 <a href="{{ route('clients.edit', $client) }}" class="btn-primary btn-sm">
                                     Edit
                                 </a>
+                                @endcan
 
+                                @can('clients.delete')
                                 <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Are you sure?')">
                                     @csrf
                                     @method('DELETE')
@@ -151,6 +158,7 @@
                                         Delete
                                     </button>
                                 </form>
+                                @endcan
                             </div>
                         </div>
                     @empty

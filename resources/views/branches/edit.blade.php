@@ -23,10 +23,12 @@
           <label for="price_per_month" class="block text-sm font-medium text-gray-700">Price per Month</label>
           <input id="price_per_month" name="price_per_month" type="number" step="0.01" value="{{ old('price_per_month', $branch->price_per_month) }}" required class="input" />
         </div>
+        @can('credentials.edit')
         <div>
           <label for="db_host" class="block text-sm font-medium text-gray-700">DB Host</label>
           <input id="db_host" name="db_host" type="text" value="{{ old('db_host', $branch->db_host) }}" class="input" />
         </div>
+        @endcan
         <div>
           <label for="subscription_start_date" class="block text-sm font-medium text-gray-700">Subscription Start</label>
           <input id="subscription_start_date" name="subscription_start_date" type="date" value="{{ old('subscription_start_date', optional($branch->subscription_start_date)->format('Y-m-d')) }}" required class="input" />

@@ -45,9 +45,11 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2">
+                        @can('clients.edit')
                         <a href="{{ route('clients.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             + Add Client
                         </a>
+                        @endcan
                         <a href="{{ route('clients.index') }}" class="btn-ghost !bg-white/10 !text-white hover:!bg-white/20">
                             View All Clients
                         </a>
@@ -178,7 +180,9 @@
                                         <td class="py-3 pr-4">
                                             <div>
                                                 <div class="font-semibold text-slate-900">{{ $client->name }}</div>
+                                                @can('credentials.view')
                                                 <div class="text-xs text-slate-500">{{ $client->db_host }}</div>
+                                                @endcan
                                             </div>
                                         </td>
                                         <td class="py-3 pr-4 text-slate-600">{{ $client->subscription_start_date ?? 'N/A' }}</td>
@@ -277,7 +281,9 @@
 
                                     <div>
                                         <h3 class="font-semibold text-slate-900">{{ $client->name }}</h3>
+                                        @can('credentials.view')
                                         <p class="text-xs text-slate-500">{{ $client->db_host }}</p>
+                                        @endcan
                                     </div>
                                 </div>
 
@@ -293,10 +299,13 @@
                             </a>
 
                             <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
+                                @can('clients.edit')
                                 <a href="{{ route('clients.edit', $client) }}" class="btn-primary btn-sm">
                                     Edit
                                 </a>
+                                @endcan
 
+                                @can('clients.delete')
                                 <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Are you sure?')">
                                     @csrf
                                     @method('DELETE')
@@ -304,6 +313,7 @@
                                         Delete
                                     </button>
                                 </form>
+                                @endcan
                             </div>
                         </div>
                     @empty

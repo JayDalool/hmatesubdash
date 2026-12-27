@@ -158,10 +158,12 @@
                                                 Client
                                             </a>
 
+                                            @can('subscriptions.edit')
                                             <a href="{{ route('licenses.edit', $license) }}"
                                                class="btn-primary btn-sm">
                                                 Edit
                                             </a>
+                                            @endcan
 
                                         </div>
                                     </td>

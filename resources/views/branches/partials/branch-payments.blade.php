@@ -4,12 +4,15 @@
     <h2 class="text-2xl font-semibold text-gray-800">Branch Payments</h2>
     <p class="text-gray-500 text-sm">Transaction records for this branch.</p>
   </div>
+  @can('payments.edit')
   <button onclick="toggle('payment-form')" id="show-payment-form" class="btn-primary">
     ➕ Add Payment
   </button>
+  @endcan
 </div>
 
 <!-- Add Payment Form -->
+@can('payments.edit')
 <form id="payment-form" class="hidden mt-4 bg-white rounded-xl shadow p-6 space-y-4"
       method="POST" action="{{ route('clients.payments.store', $client) }}">
   @csrf
@@ -27,6 +30,7 @@
     <button type="submit" class="btn-success">💾 Save Payment</button>
   </div>
 </form>
+@endcan
 
 <!-- Payments Table -->
 <div class="mt-6 overflow-x-auto bg-white rounded-xl shadow">
@@ -46,14 +50,17 @@
           <td class="px-6 py-4">{{ $payment->paid_at }}</td>
           <td class="px-6 py-4">{{ ucfirst($payment->method) }}</td>
           <td class="px-6 py-4 text-right space-x-2">
+            @can('payments.edit')
             <button onclick="toggle('payment-{{ $payment->id }}')" class="btn-blue text-xs">✏️ Edit</button>
             <form method="POST" action="{{ route('payments.destroy', $payment) }}" class="inline">
               @csrf @method('DELETE')
               <button type="submit" onclick="return confirm('Delete this payment?')" class="btn-danger text-xs">🗑️ Delete</button>
             </form>
+            @endcan
           </td>
         </tr>
 
+        @can('payments.edit')
         <!-- Inline Edit Form Row -->
         <tr id="payment-{{ $payment->id }}" class="hidden bg-gray-50">
           <td colspan="4" class="px-6 py-4">
@@ -72,6 +79,7 @@
             </form>
           </td>
         </tr>
+        @endcan
       @endforeach
     </tbody>
   </table>

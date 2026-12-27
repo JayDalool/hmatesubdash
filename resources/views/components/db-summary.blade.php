@@ -27,11 +27,13 @@
     </div>
 
     <div id="db-view-{{ $type }}-{{ $entity->id }}" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-800">
+        @can('credentials.view')
         <p><strong>DB Host:</strong> {{ $entity->db_host }}</p>
         <p><strong>Port:</strong> {{ $entity->db_port }}</p>
         <p><strong>Database:</strong> {{ $entity->db_name }}</p>
         <p><strong>Username:</strong> {{ $entity->db_username }}</p>
         <p><strong>Password:</strong> {{ $entity->db_password ? '********' : '-' }}</p>
+        @endcan
         <p><strong>Status:</strong> {{ $entity->status ?: $status }}</p>
         <p><strong>Start:</strong> {{ optional($entity->subscription_start_date)->format('Y-m-d') }}</p>
         <p><strong>End:</strong> {{ optional($entity->subscription_end_date)->format('Y-m-d') }}</p>
@@ -48,6 +50,7 @@
         </p>
     </div>
 
+    @can('credentials.edit')
     <div id="db-edit-{{ $type }}-{{ $entity->id }}" class="hidden">
         <form method="POST"
               action="{{ $type === 'client'
@@ -80,6 +83,7 @@
     <div>
         <button type="button" onclick="toggleEdit('{{ $type }}-{{ $entity->id }}')" class="btn-primary text-sm">Edit Info</button>
     </div>
+    @endcan
 </div>
 
 <script>

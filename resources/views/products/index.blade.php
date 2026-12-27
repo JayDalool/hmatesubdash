@@ -14,9 +14,11 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2">
+                        @can('products.manage')
                         <a href="{{ route('products.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             + Add Product
                         </a>
+                        @endcan
                     </div>
                 </div>
             </section>
@@ -68,6 +70,7 @@
                         </div>
 
                         <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
+                            @can('products.manage')
                             <a href="{{ route('products.edit', $product) }}" class="btn-primary btn-sm">Edit</a>
 
                             <form action="{{ route('products.destroy', $product) }}" method="POST" onsubmit="return confirm('Delete this product?')">
@@ -75,6 +78,7 @@
                                 @method('DELETE')
                                 <button type="submit" class="btn-danger btn-sm">Delete</button>
                             </form>
+                            @endcan
                         </div>
                     </div>
                 @empty
