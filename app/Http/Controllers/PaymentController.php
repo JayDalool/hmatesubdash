@@ -25,18 +25,29 @@ class PaymentController extends Controller
                 'nullable',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
+            'invoice_scan' => 'nullable|file|max:' . config('commercial.attachment_max_kb') . '|mimes:pdf,jpg,jpeg,png',
         ]);
 
-        $client->payments()->create([
+        $payment = $client->payments()->create([
             'amount' => $data['amount'],
             'paid_at' => $data['paid_at'],
-            'method' => $data['method'],
+            'method' => $data['method'] ?? null,
             'branch_id' => $data['branch_id'] ?? null,
             'client_product_subscription_id' => $this->onlySubscriptionId($client, $data['branch_id'] ?? null),
             'contract_id' => $data['contract_id'] ?? null,
             'reference' => $data['reference'] ?? null,
             'invoice_reference' => $data['invoice_reference'] ?? null,
         ]);
+
+        if ($scan = $request->file('invoice_scan')) {
+            $payment->attachments()->create([
+                'original_name' => mb_substr($scan->getClientOriginalName(), 0, 255),
+                'path' => $scan->store("attachments/payments/{$payment->id}", config('commercial.attachments_disk')),
+                'mime_type' => $scan->getMimeType(),
+                'size' => $scan->getSize(),
+                'uploaded_by_user_id' => $request->user()->id,
+            ]);
+        }
 
         if (! empty($data['contract_id'])) {
             return redirect()->route('contracts.show', $data['contract_id'])->with('success', 'Payment recorded against the contract.');

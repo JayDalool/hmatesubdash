@@ -60,7 +60,7 @@ class TicketDesk
 
         self::log($ticket, 'Ticket received from H-Mate', ['installation' => $installation->instance_id]);
 
-        if ($to = config('tickets.notify')) {
+        if ($to = \App\Support\Settings::ticketNotify()) {
             Mail::to($to)->send(new NewTicketNotification($ticket));
         }
 

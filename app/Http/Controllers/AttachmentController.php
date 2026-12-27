@@ -18,6 +18,7 @@ class AttachmentController extends Controller
         'clients' => Client::class,
         'contracts' => Contract::class,
         'quotations' => Quotation::class,
+        'payments' => \App\Models\Payment::class,
     ];
 
     public function store(Request $request, string $type, int $id)
@@ -83,6 +84,7 @@ class AttachmentController extends Controller
         $area = match (true) {
             $model instanceof Client => 'clients',
             $model instanceof \App\Models\TicketMessage => 'tickets',
+            $model instanceof \App\Models\Payment => 'payments',
             default => 'commercial',
         };
 

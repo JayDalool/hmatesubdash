@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Support\Money;
+use App\Support\Settings;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ class ContractController extends Controller
             'status' => 'active',
             'issue_date' => today(),
             'start_date' => today(),
-            'currency' => config('commercial.default_currency'),
+            'currency' => Settings::currency(),
         ]);
 
         return view('contracts.form', ['contract' => $contract, 'clients' => Client::orderBy('name')->get(['id', 'name'])]);
@@ -81,7 +82,7 @@ class ContractController extends Controller
     public function show(Contract $contract)
     {
         $contract->load([
-            'client.branches', 'quotation', 'instalments', 'payments.branch',
+            'client.branches', 'quotation', 'instalments', 'payments.branch', 'payments.attachments',
             'subscriptions.product', 'subscriptions.plan', 'subscriptions.branch',
             'attachments.uploadedBy', 'createdBy',
         ]);
@@ -124,7 +125,8 @@ class ContractController extends Controller
 
     private function validated(Request $request, ?Contract $contract = null): array
     {
-        $request->merge(['currency' => strtoupper((string) $request->input('currency'))]);
+        // One currency: new contracts take the Settings currency, existing ones keep theirs.
+        $request->merge(['currency' => $contract?->currency ?? Settings::currency()]);
 
         return $request->validate([
             'client_id' => [

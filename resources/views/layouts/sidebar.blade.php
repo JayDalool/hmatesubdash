@@ -70,6 +70,12 @@
             'can' => 'users.manage',
         ],
         [
+            'label' => 'Settings',
+            'route' => 'settings.edit',
+            'active' => str_starts_with($currentRoute, 'settings.'),
+            'can' => 'settings.manage',
+        ],
+        [
             'label' => 'Profile',
             'route' => 'profile.edit',
             'active' => $currentRoute === 'profile.edit',

@@ -37,6 +37,12 @@ class Payment extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    // Invoice scans. HUB records invoice numbers; it does not issue invoices.
+    public function attachments()
+    {
+        return $this->morphMany(Attachment::class, 'attachable')->latest();
+    }
+
     public function contract()
     {
         return $this->belongsTo(Contract::class);

@@ -377,7 +377,7 @@
                                 </div>
 
                                 @can('payments.edit')
-                                <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                                <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" enctype="multipart/form-data" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                                     @csrf
                                     <input name="amount" type="number" step="0.01" placeholder="Amount" class="input" required>
                                     <input name="paid_at" type="date" value="{{ now()->toDateString() }}" class="input" required>
@@ -388,6 +388,9 @@
                                     </select>
                                     <input name="reference" type="text" maxlength="100" placeholder="Transaction ref." class="input">
                                     <input name="invoice_reference" type="text" maxlength="100" placeholder="Invoice ref." class="input">
+                                    <label class="text-xs text-slate-500">Invoice scan (optional)
+                                        <input name="invoice_scan" type="file" accept=".pdf,.jpg,.jpeg,.png" class="mt-1 block w-full text-sm">
+                                    </label>
                                     @can('commercial.view')
                                     <select name="contract_id" class="input" aria-label="Contract">
                                         <option value="">No contract</option>
@@ -405,13 +408,16 @@
                                     @forelse($client->payments as $payment)
                                         <div class="text-sm text-slate-600 border-b border-slate-100 py-3 flex justify-between">
                                             <span>
-                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>${{ number_format($payment->amount, 2) }}</strong> ({{ ucfirst($payment->method) }})
+                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, $payment->contract?->currency ?? \App\Support\Settings::currency()) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
                                                 @if($payment->contract)
                                                     <span class="text-xs text-slate-500 ml-2">· {{ $payment->contract->number }}</span>
                                                 @endif
                                                 @if($payment->invoice_reference)
                                                     <span class="text-xs text-slate-500 ml-2">· Inv. {{ $payment->invoice_reference }}</span>
                                                 @endif
+                                                @foreach($payment->attachments as $scan)
+                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-indigo-700 hover:underline ml-2">· Scan</a>
+                                                @endforeach
                                                 @if($payment->branch)
                                                     <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif

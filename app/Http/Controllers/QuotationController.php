@@ -8,6 +8,7 @@ use App\Models\ClientProductSubscription;
 use App\Models\Contract;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Support\Settings;
 use App\Models\SubscriptionPlan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -39,7 +40,7 @@ class QuotationController extends Controller
             'client_id' => $request->integer('client_id') ?: null,
             'issue_date' => today(),
             'valid_until' => today()->addDays(30),
-            'currency' => config('commercial.default_currency'),
+            'currency' => Settings::currency(),
             'tax_percent' => 0,
         ]);
 
@@ -226,7 +227,8 @@ class QuotationController extends Controller
 
     private function validated(Request $request): array
     {
-        $request->merge(['currency' => strtoupper((string) $request->input('currency'))]);
+        // One currency (Omar, 2026-12): new quotations take the Settings currency, existing keep theirs.
+        $request->merge(['currency' => $request->route('quotation')?->currency ?? Settings::currency()]);
 
         $validator = validator($request->all(), [
             'client_id' => 'required|exists:clients,id',

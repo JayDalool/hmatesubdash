@@ -16,17 +16,19 @@ class SubscriptionEndingReminder extends Mailable
     public function __construct(
         public ClientProductSubscription $subscription,
         public int $daysLeft,
+        public bool $forCustomer = false,
     ) {
     }
 
     public function envelope(): Envelope
     {
         $product = $this->subscription->product?->name ?? 'subscription';
+        $when = $this->daysLeft === 0 ? 'today' : "in {$this->daysLeft} day" . ($this->daysLeft === 1 ? '' : 's');
 
         return new Envelope(
-            subject: $this->daysLeft === 0
-                ? "Your {$product} subscription ends today"
-                : "Your {$product} subscription ends in {$this->daysLeft} day" . ($this->daysLeft === 1 ? '' : 's'),
+            subject: $this->forCustomer
+                ? "Your {$product} subscription ends {$when}"
+                : "{$this->subscription->client->name}: {$product} subscription ends {$when}",
         );
     }
 
