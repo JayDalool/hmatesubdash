@@ -57,3 +57,22 @@ test('a missing entry returns not found', function () {
         ->delete(route('subscription-history.destroy', [$client, 999999]))
         ->assertNotFound();
 });
+
+test('the delete button on the price history page is shown only to users who can delete history', function () {
+    $client = Client::factory()->create();
+    $entry = priceHistoryEntry($client);
+    $deleteUrl = route('subscription-history.destroy', [$client, $entry]);
+    $page = route('subscription-history.index', $client);
+
+    $this->actingAs(User::factory()->role('staff')->create())
+        ->get($page)->assertOk()->assertSee('Annual increase')->assertDontSee($deleteUrl);
+
+    $this->actingAs(User::factory()->role('admin')->create())
+        ->get($page)->assertOk()->assertSee($deleteUrl);
+
+    $this->from($page)->delete($deleteUrl)->assertRedirect($page);
+    $this->get($page)->assertOk()
+        ->assertSee('Price history entry deleted.')
+        ->assertDontSee('Annual increase')
+        ->assertSee('No changes recorded yet.');
+});
