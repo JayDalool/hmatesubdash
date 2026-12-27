@@ -161,11 +161,9 @@ test('only admins can delete subscription price history', function () {
     }
     expect(SubscriptionPriceHistory::find($entry->id))->not->toBeNull();
 
-    // Admins get past the permission check. The delete itself still fails with a 500 on main
-    // (SubscriptionPriceHistoryController::destroy receives {client} as its only argument);
-    // that bug is older than roles and is left for its own fix.
     $this->actingAs(userWithRole('admin'));
-    expect($this->delete($route)->status())->not->toBe(403);
+    $this->delete($route)->assertRedirect();
+    expect(SubscriptionPriceHistory::find($entry->id))->toBeNull();
 });
 
 test('a disabled user cannot log in', function () {
