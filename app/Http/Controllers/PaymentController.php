@@ -15,6 +15,12 @@ class PaymentController extends Controller
             'amount' => 'required|numeric|min:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
+            'reference' => 'nullable|string|max:100',
+            'invoice_reference' => 'nullable|string|max:100',
+            'contract_id' => [
+                'nullable',
+                Rule::exists('contracts', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
+            ],
             'branch_id' => [
                 'nullable',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
@@ -27,7 +33,14 @@ class PaymentController extends Controller
             'method' => $data['method'],
             'branch_id' => $data['branch_id'] ?? null,
             'client_product_subscription_id' => $this->onlySubscriptionId($client, $data['branch_id'] ?? null),
+            'contract_id' => $data['contract_id'] ?? null,
+            'reference' => $data['reference'] ?? null,
+            'invoice_reference' => $data['invoice_reference'] ?? null,
         ]);
+
+        if (! empty($data['contract_id'])) {
+            return redirect()->route('contracts.show', $data['contract_id'])->with('success', 'Payment recorded against the contract.');
+        }
 
         return isset($data['branch_id'])
             ? redirect()->route('branches.show', [$client, $data['branch_id']])->with('success', 'Branch payment recorded.')
@@ -40,9 +53,16 @@ class PaymentController extends Controller
             'amount' => 'required|numeric|min:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
+            'reference' => 'nullable|string|max:100',
+            'invoice_reference' => 'nullable|string|max:100',
+            'contract_id' => [
+                'nullable',
+                Rule::exists('contracts', 'id')->where(fn ($query) => $query->where('client_id', $payment->client_id)),
+            ],
         ]);
 
-        $payment->update($request->only(['amount', 'paid_at', 'method']));
+        $payment->update($request->only(['amount', 'paid_at', 'method', 'reference', 'invoice_reference'])
+            + ($request->has('contract_id') ? ['contract_id' => $request->input('contract_id') ?: null] : []));
         return back()->with('success', 'Payment updated.');
     }
 

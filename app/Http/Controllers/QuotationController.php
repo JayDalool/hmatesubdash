@@ -1,0 +1,306 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Contract;
+use App\Models\Product;
+use App\Models\Quotation;
+use App\Models\SubscriptionPlan;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+class QuotationController extends Controller
+{
+    public function index(Request $request)
+    {
+        $search = trim((string) $request->query('q', ''));
+        $status = $request->query('status');
+
+        $quotations = Quotation::with(['client', 'items'])
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('number', 'like', "%{$search}%")
+                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))))
+            ->latest('issue_date')->latest('id')
+            ->paginate(25)->withQueryString();
+
+        return view('quotations.index', compact('quotations', 'search', 'status'));
+    }
+
+    public function create(Request $request)
+    {
+        $quotation = new Quotation([
+            'client_id' => $request->integer('client_id') ?: null,
+            'issue_date' => today(),
+            'valid_until' => today()->addDays(30),
+            'currency' => config('commercial.default_currency'),
+            'tax_percent' => 0,
+        ]);
+
+        return view('quotations.form', $this->formData($quotation));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validated($request);
+
+        $quotation = DB::transaction(function () use ($data, $request) {
+            $quotation = new Quotation(collect($data)->except('items')->all());
+            $quotation->number = Quotation::nextNumber();
+            $quotation->status = 'draft';
+            $quotation->created_by_user_id = $request->user()->id;
+            $quotation->save();
+            $quotation->items()->createMany($data['items']);
+
+            return $quotation;
+        });
+
+        $this->log($quotation, 'created');
+
+        return redirect()->route('quotations.show', $quotation)->with('success', "Quotation {$quotation->number} created.");
+    }
+
+    public function show(Quotation $quotation)
+    {
+        $quotation->load(['client', 'items.product', 'items.plan', 'items.branch', 'contract', 'attachments.uploadedBy', 'createdBy']);
+
+        return view('quotations.show', compact('quotation'));
+    }
+
+    public function edit(Quotation $quotation)
+    {
+        if (! $quotation->isEditable()) {
+            return redirect()->route('quotations.show', $quotation)->with('error', 'Accepted or rejected quotations cannot be changed.');
+        }
+
+        $quotation->load('items');
+
+        return view('quotations.form', $this->formData($quotation));
+    }
+
+    public function update(Request $request, Quotation $quotation)
+    {
+        if (! $quotation->isEditable()) {
+            return redirect()->route('quotations.show', $quotation)->with('error', 'Accepted or rejected quotations cannot be changed.');
+        }
+
+        $data = $this->validated($request);
+
+        DB::transaction(function () use ($quotation, $data) {
+            $quotation->update(collect($data)->except('items')->all());
+            $quotation->items()->delete();
+            $quotation->items()->createMany($data['items']);
+        });
+
+        $this->log($quotation, 'updated');
+
+        return redirect()->route('quotations.show', $quotation)->with('success', 'Quotation updated.');
+    }
+
+    public function destroy(Quotation $quotation)
+    {
+        if ($quotation->status === 'accepted') {
+            return back()->with('error', 'An accepted quotation has a contract and cannot be deleted.');
+        }
+
+        $this->log($quotation, 'deleted');
+        $quotation->delete();
+
+        return redirect()->route('quotations.index')->with('success', "Quotation {$quotation->number} deleted.");
+    }
+
+    public function markSent(Quotation $quotation)
+    {
+        if ($quotation->status !== 'draft') {
+            return back()->with('error', 'Only a draft quotation can be marked as sent.');
+        }
+
+        $quotation->update(['status' => 'sent']);
+        $this->log($quotation, 'sent');
+
+        return back()->with('success', 'Quotation marked as sent.');
+    }
+
+    public function reject(Request $request, Quotation $quotation)
+    {
+        if (! $quotation->isEditable()) {
+            return back()->with('error', 'This quotation is already decided.');
+        }
+
+        $data = $request->validate(['reason' => 'nullable|string|max:1000']);
+        $quotation->forceFill(['status' => 'rejected', 'decided_at' => now()])->save();
+        $this->log($quotation, 'rejected', ['reason' => $data['reason'] ?? null]);
+
+        return back()->with('success', 'Quotation marked as rejected.');
+    }
+
+    /**
+     * Accepting creates the contract and one subscription per quoted line, linked to the
+     * contract, so nothing is typed in twice. The contract starts with one instalment for the
+     * full value; the schedule can be split on the contract page.
+     */
+    public function accept(Request $request, Quotation $quotation)
+    {
+        if (! $quotation->isEditable()) {
+            return back()->with('error', 'This quotation is already decided.');
+        }
+        if ($quotation->isExpired()) {
+            return back()->with('error', 'This quotation is past its valid-until date. Edit the date first if the client still accepts it.');
+        }
+
+        $data = $request->validate([
+            'start_date' => 'required|date',
+            'create_subscriptions' => 'sometimes|boolean',
+        ]);
+
+        $quotation->load('items.plan');
+        $start = Carbon::parse($data['start_date']);
+
+        $contract = DB::transaction(function () use ($quotation, $start, $data, $request) {
+            $end = $quotation->items
+                ->map(fn ($item) => $this->endOf($start, $item->term, $item->periods))
+                ->max();
+
+            $contract = new Contract([
+                'client_id' => $quotation->client_id,
+                'quotation_id' => $quotation->id,
+                'status' => 'active',
+                'issue_date' => today(),
+                'start_date' => $start,
+                'end_date' => $end,
+                'value' => $quotation->total(),
+                'currency' => $quotation->currency,
+                'notes' => $quotation->notes,
+            ]);
+            $contract->number = Contract::nextNumber();
+            $contract->created_by_user_id = $request->user()->id;
+            $contract->save();
+
+            $contract->instalments()->create([
+                'due_date' => $start,
+                'amount' => $contract->value,
+                'description' => 'Full contract value',
+            ]);
+
+            if ($request->boolean('create_subscriptions', true)) {
+                foreach ($quotation->items as $item) {
+                    ClientProductSubscription::create([
+                        'client_id' => $quotation->client_id,
+                        'branch_id' => $item->branch_id,
+                        'product_id' => $item->product_id,
+                        'subscription_plan_id' => $item->subscription_plan_id,
+                        'contract_id' => $contract->id,
+                        'term' => $item->term,
+                        'start_date' => $start,
+                        'end_date' => $this->endOf($start, $item->term, $item->periods),
+                        'list_price' => round((float) $item->unit_price * $item->quantity, 2),
+                        'discount_percent' => $item->discount_percent,
+                        'price' => $item->pricePerTerm(),
+                        'status' => 'active',
+                        'notes' => "From quotation {$quotation->number}" . ($item->description ? ": {$item->description}" : ''),
+                    ]);
+                }
+            }
+
+            $quotation->forceFill(['status' => 'accepted', 'decided_at' => now()])->save();
+
+            return $contract;
+        });
+
+        $this->log($quotation, 'accepted', ['contract' => $contract->number]);
+
+        return redirect()->route('contracts.show', $contract)
+            ->with('success', "Quotation accepted. Contract {$contract->number} created; check the payment schedule.");
+    }
+
+    private function endOf(Carbon $start, string $term, int $periods): Carbon
+    {
+        return $term === 'annual' ? $start->copy()->addYears($periods) : $start->copy()->addMonths($periods);
+    }
+
+    private function validated(Request $request): array
+    {
+        $request->merge(['currency' => strtoupper((string) $request->input('currency'))]);
+
+        $validator = validator($request->all(), [
+            'client_id' => 'required|exists:clients,id',
+            'issue_date' => 'required|date',
+            'valid_until' => 'nullable|date|after_or_equal:issue_date',
+            'currency' => 'required|string|size:3|alpha',
+            'tax_percent' => 'nullable|numeric|min:0|max:100',
+            'notes' => 'nullable|string|max:5000',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.subscription_plan_id' => 'nullable|exists:subscription_plans,id',
+            'items.*.branch_id' => [
+                'nullable',
+                Rule::exists('branches', 'id')->where('client_id', $request->input('client_id')),
+            ],
+            'items.*.description' => 'nullable|string|max:255',
+            'items.*.term' => 'required|in:monthly,annual',
+            'items.*.periods' => 'required|integer|min:1|max:120',
+            'items.*.quantity' => 'required|integer|min:1|max:1000',
+            'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.discount_percent' => 'nullable|numeric|min:0|max:100',
+        ], [], [
+            'items' => 'quotation lines',
+            'items.*.product_id' => 'product',
+            'items.*.unit_price' => 'price',
+            'items.*.branch_id' => 'branch',
+        ]);
+
+        // A plan must belong to the product on the same line.
+        $validator->after(function (Validator $validator) use ($request) {
+            foreach ((array) $request->input('items', []) as $i => $item) {
+                if (! empty($item['subscription_plan_id'])) {
+                    $planProduct = SubscriptionPlan::whereKey($item['subscription_plan_id'])->value('product_id');
+                    if ((string) $planProduct !== (string) ($item['product_id'] ?? '')) {
+                        $validator->errors()->add("items.{$i}.subscription_plan_id", 'Line ' . ($i + 1) . ': the plan belongs to a different product.');
+                    }
+                }
+            }
+        });
+
+        $data = $validator->validate();
+        $data['tax_percent'] = $data['tax_percent'] ?? 0;
+        $data['items'] = collect($data['items'])->map(fn ($item) => [
+            'product_id' => $item['product_id'],
+            'subscription_plan_id' => $item['subscription_plan_id'] ?? null,
+            'branch_id' => $item['branch_id'] ?? null,
+            'description' => $item['description'] ?? null,
+            'term' => $item['term'],
+            'periods' => $item['periods'],
+            'quantity' => $item['quantity'],
+            'unit_price' => $item['unit_price'],
+            'discount_percent' => $item['discount_percent'] ?? 0,
+        ])->values()->all();
+
+        return $data;
+    }
+
+    private function formData(Quotation $quotation): array
+    {
+        return [
+            'quotation' => $quotation,
+            'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'products' => Product::orderBy('name')->get(['id', 'name']),
+            'plans' => SubscriptionPlan::orderBy('name')->get(['id', 'name', 'product_id', 'price']),
+            'branches' => Branch::orderBy('name')->get(['id', 'name', 'client_id']),
+        ];
+    }
+
+    private function log(Quotation $quotation, string $event, array $extra = []): void
+    {
+        activity('commercial')
+            ->causedBy(auth()->user())
+            ->performedOn($quotation)
+            ->withProperties(['number' => $quotation->number, 'client_id' => $quotation->client_id] + $extra)
+            ->log("Quotation {$event}");
+    }
+}

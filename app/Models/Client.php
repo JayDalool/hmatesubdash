@@ -88,6 +88,21 @@ class Client extends Model
             ->withPivot(['license_key', 'start_date', 'end_date', 'status', 'price', 'notes'])
             ->withTimestamps();
     }
+    public function quotations()
+    {
+        return $this->hasMany(Quotation::class)->latest('issue_date')->latest('id');
+    }
+
+    public function contracts()
+    {
+        return $this->hasMany(Contract::class)->latest('start_date')->latest('id');
+    }
+
+    public function attachments()
+    {
+        return $this->morphMany(Attachment::class, 'attachable')->latest();
+    }
+
     public function reminderLogs()
     {
         return $this->hasMany(ReminderLog::class)->latest('sent_at');

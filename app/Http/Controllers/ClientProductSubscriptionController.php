@@ -113,7 +113,7 @@ class ClientProductSubscriptionController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
-            'status' => ['nullable', 'in:active,expiring,expired,suspended'],
+            'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],
         ]);
 
         $oldValues = $license->only([
@@ -209,8 +209,8 @@ class ClientProductSubscriptionController extends Controller
 
     private function determineStatus($endDate, ?string $currentStatus = null): string
     {
-        if ($currentStatus === 'suspended') {
-            return 'suspended';
+        if (in_array($currentStatus, ClientProductSubscription::MANUAL_STATUSES, true)) {
+            return $currentStatus;
         }
 
         if (!$endDate) {

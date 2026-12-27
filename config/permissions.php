@@ -15,6 +15,8 @@ return [
         'subscriptions.edit' => 'Change subscriptions, renewals, licenses and prices',
         'payments.view' => 'View payments and payment totals',
         'payments.edit' => 'Add, edit and delete payments',
+        'commercial.view' => 'View quotations, contracts, payment schedules and balances',
+        'commercial.edit' => 'Create and change quotations, contracts, payment schedules and attachments',
         'products.manage' => 'Add and edit products',
         'credentials.view' => 'View customer database details',
         'credentials.edit' => 'Add and change customer database details',
@@ -35,6 +37,8 @@ return [
                 'subscriptions.edit',
                 'payments.view',
                 'payments.edit',
+                'commercial.view',
+                'commercial.edit',
             ],
         ],
         'technical' => [

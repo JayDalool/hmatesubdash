@@ -16,7 +16,12 @@ use App\Http\Controllers\{
     ExpiryAlertController,
     ProductController,
     ClientProductSubscriptionController,
-    UserController
+    UserController,
+    QuotationController,
+    ContractController,
+    PaymentInstalmentController,
+    AttachmentController,
+    SubscriptionLifecycleController
 };
 
 Route::get('/', fn () => view('welcome'));
@@ -83,6 +88,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('licenses/{license}/edit', [ClientProductSubscriptionController::class, 'edit'])->name('licenses.edit');
         Route::match(['put', 'patch'], 'licenses/{license}', [ClientProductSubscriptionController::class, 'update'])->name('licenses.update');
         Route::delete('licenses/{license}', [ClientProductSubscriptionController::class, 'destroy'])->name('licenses.destroy');
+        Route::post('licenses/{license}/lifecycle', [SubscriptionLifecycleController::class, 'store'])->name('licenses.lifecycle');
 
         Route::get('/clients/{client}/licenses/create', function (\App\Models\Client $client) {
             $products = \App\Models\Product::where('is_active', true)->orderBy('name')->get();
@@ -92,6 +98,44 @@ Route::middleware(['auth', 'active'])->group(function () {
             return view('licenses.create-for-client', compact('client', 'products', 'branches', 'plans'));
         })->name('clients.licenses.create');
     });
+
+    // Quotations, contracts, payment schedules
+    Route::middleware('can:commercial.view')->group(function () {
+        Route::get('quotations', [QuotationController::class, 'index'])->name('quotations.index');
+        Route::get('contracts', [ContractController::class, 'index'])->name('contracts.index');
+    });
+    Route::middleware('can:commercial.edit')->group(function () {
+        Route::get('quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
+        Route::post('quotations', [QuotationController::class, 'store'])->name('quotations.store');
+        Route::get('quotations/{quotation}/edit', [QuotationController::class, 'edit'])->name('quotations.edit');
+        Route::put('quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
+        Route::delete('quotations/{quotation}', [QuotationController::class, 'destroy'])->name('quotations.destroy');
+        Route::post('quotations/{quotation}/sent', [QuotationController::class, 'markSent'])->name('quotations.sent');
+        Route::post('quotations/{quotation}/accept', [QuotationController::class, 'accept'])->name('quotations.accept');
+        Route::post('quotations/{quotation}/reject', [QuotationController::class, 'reject'])->name('quotations.reject');
+
+        Route::get('contracts/create', [ContractController::class, 'create'])->name('contracts.create');
+        Route::post('contracts', [ContractController::class, 'store'])->name('contracts.store');
+        Route::get('contracts/{contract}/edit', [ContractController::class, 'edit'])->name('contracts.edit');
+        Route::put('contracts/{contract}', [ContractController::class, 'update'])->name('contracts.update');
+        Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->name('contracts.destroy');
+
+        Route::post('contracts/{contract}/instalments', [PaymentInstalmentController::class, 'store'])->name('contracts.instalments.store');
+        Route::post('contracts/{contract}/instalments/split', [PaymentInstalmentController::class, 'split'])->name('contracts.instalments.split');
+        Route::put('instalments/{instalment}', [PaymentInstalmentController::class, 'update'])->name('instalments.update');
+        Route::delete('instalments/{instalment}', [PaymentInstalmentController::class, 'destroy'])->name('instalments.destroy');
+    });
+    // After the fixed paths above, so "create" is not read as an id.
+    Route::middleware('can:commercial.view')->group(function () {
+        Route::get('quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
+        Route::get('contracts/{contract}', [ContractController::class, 'show'])->name('contracts.show');
+    });
+
+    // Attachments: the controller checks client or commercial permissions for the record.
+    Route::post('attachments/{type}/{id}', [AttachmentController::class, 'store'])
+        ->whereIn('type', ['clients', 'contracts', 'quotations'])->whereNumber('id')->name('attachments.store');
+    Route::get('attachments/{attachment}', [AttachmentController::class, 'download'])->name('attachments.download');
+    Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->name('attachments.destroy');
 
     Route::delete('/clients/{client}/subscription-history/{subscriptionHistory}', [SubscriptionPriceHistoryController::class, 'destroy'])
         ->middleware('can:history.delete')

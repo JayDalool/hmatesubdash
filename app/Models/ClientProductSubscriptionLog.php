@@ -15,12 +15,14 @@ class ClientProductSubscriptionLog extends Model
         'product_id',
         'changed_by_user_id',
         'action',
+        'effective_date',
         'old_values',
         'new_values',
         'note',
     ];
 
     protected $casts = [
+        'effective_date' => 'date',
         'old_values' => 'array',
         'new_values' => 'array',
     ];

@@ -19,13 +19,20 @@ class ClientProductSubscription extends Model
         'expiring' => 'Expiring Soon',
         'expired' => 'Expired',
         'suspended' => 'Suspended',
+        'cancelled' => 'Cancelled',
+        'terminated' => 'Terminated',
     ];
+
+    // Set by a person; the date rule never overrides them.
+    public const MANUAL_STATUSES = ['suspended', 'cancelled', 'terminated'];
 
     public const STATUS_BADGES = [
         'active' => 'bg-emerald-100 text-emerald-700',
         'expiring' => 'bg-amber-100 text-amber-700',
         'expired' => 'bg-rose-100 text-rose-700',
         'suspended' => 'bg-blue-100 text-blue-700',
+        'cancelled' => 'bg-slate-200 text-slate-700',
+        'terminated' => 'bg-slate-200 text-slate-700',
     ];
 
     protected $fillable = [
@@ -33,6 +40,7 @@ class ClientProductSubscription extends Model
         'branch_id',
         'product_id',
         'subscription_plan_id',
+        'contract_id',
         'term',
         'license_key',
         'start_date',
@@ -115,8 +123,8 @@ class ClientProductSubscription extends Model
 
     public function getCalculatedStatusAttribute(): string
     {
-        if ($this->status === 'suspended') {
-            return 'suspended';
+        if (in_array($this->status, self::MANUAL_STATUSES, true)) {
+            return $this->status;
         }
 
         if (!$this->end_date) {
@@ -154,6 +162,11 @@ class ClientProductSubscription extends Model
     {
         return $this->calculated_status === 'expiring';
     }
+    public function contract()
+    {
+        return $this->belongsTo(Contract::class);
+    }
+
     public function logs()
     {
         return $this->hasMany(ClientProductSubscriptionLog::class)

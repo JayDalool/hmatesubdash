@@ -23,6 +23,18 @@
             'active' => str_starts_with($currentRoute, 'licenses.'),
         ],
         [
+            'label' => 'Quotations',
+            'route' => 'quotations.index',
+            'active' => str_starts_with($currentRoute, 'quotations.'),
+            'can' => 'commercial.view',
+        ],
+        [
+            'label' => 'Contracts',
+            'route' => 'contracts.index',
+            'active' => str_starts_with($currentRoute, 'contracts.'),
+            'can' => 'commercial.view',
+        ],
+        [
             'label' => 'Expiry Alerts',
             'route' => 'expiry-alerts.index',
             'active' => str_starts_with($currentRoute, 'expiry-alerts.'),

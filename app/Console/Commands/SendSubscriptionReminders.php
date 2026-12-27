@@ -32,7 +32,7 @@ class SendSubscriptionReminders extends Command
         $sent = 0;
 
         $subscriptions = ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
-            ->where('status', '!=', 'suspended')
+            ->whereNotIn('status', ClientProductSubscription::MANUAL_STATUSES)
             ->whereNotNull('end_date')
             // whereDate: SQLite stores date-cast values with a time, so plain string bounds miss the last day.
             ->whereDate('end_date', '>=', $today->toDateString())
