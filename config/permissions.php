@@ -28,6 +28,9 @@ return [
         'vault.reveal' => 'Reveal stored passwords and keys (each reveal is logged)',
         'backups.view' => 'View backup status and follow-ups',
         'backups.edit' => 'Record backup results, change backup details and follow-ups',
+        'access.view' => 'View live-access requests and their audit trail',
+        'access.request' => 'Request access to a live customer environment',
+        'access.approve' => 'Approve, reject and revoke live-access requests (senior administrators)',
         'history.delete' => 'Delete subscription price history entries',
         'users.manage' => 'Manage users, roles and permissions',
         'settings.manage' => 'Change settings: notification emails, reminder days, currency',
@@ -65,6 +68,8 @@ return [
                 'vault.reveal',
                 'backups.view',
                 'backups.edit',
+                'access.view',
+                'access.request',
             ],
         ],
         'support' => [
@@ -74,6 +79,8 @@ return [
                 'tickets.view',
                 'tickets.edit',
                 'backups.view',
+                'access.view',
+                'access.request',
             ],
         ],
         'viewer' => [

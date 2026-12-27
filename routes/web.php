@@ -27,7 +27,8 @@ use App\Http\Controllers\{
     VaultController,
     BackupController,
     SettingsController,
-    LeadController
+    LeadController,
+    AccessRequestController
 };
 
 Route::get('/', fn () => view('welcome'));
@@ -180,6 +181,23 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
     });
     Route::get('leads/{lead}', [LeadController::class, 'show'])->middleware('can:leads.view')->name('leads.show');
+
+    // Live access to customer environments
+    Route::middleware('can:access.view')->group(function () {
+        Route::get('access', [AccessRequestController::class, 'index'])->name('access.index');
+    });
+    Route::middleware('can:access.request')->group(function () {
+        Route::get('access/create', [AccessRequestController::class, 'create'])->name('access.create');
+        Route::post('access', [AccessRequestController::class, 'store'])->name('access.store');
+        Route::post('access/{access}/start', [AccessRequestController::class, 'start'])->name('access.start');
+        Route::post('access/{access}/close', [AccessRequestController::class, 'close'])->name('access.close');
+        Route::post('access/{access}/cancel', [AccessRequestController::class, 'cancel'])->name('access.cancel');
+    });
+    Route::middleware('can:access.approve')->group(function () {
+        Route::post('access/{access}/decision', [AccessRequestController::class, 'decide'])->name('access.decide');
+        Route::post('access/{access}/revoke', [AccessRequestController::class, 'revoke'])->name('access.revoke');
+    });
+    Route::get('access/{access}', [AccessRequestController::class, 'show'])->middleware('can:access.view')->name('access.show');
 
     // Credential vault
     Route::get('vault', [VaultController::class, 'index'])->middleware('can:credentials.view')->name('vault.index');
