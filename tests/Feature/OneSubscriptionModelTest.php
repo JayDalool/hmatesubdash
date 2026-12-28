@@ -113,7 +113,7 @@ test('client and branch status come from their primary subscription', function (
     ClientProductSubscription::factory()->for($active)->create(['end_date' => '2027-12-28']);
 
     $expiring = Client::factory()->create();
-    ClientProductSubscription::factory()->for($expiring)->create(['end_date' => '2027-02-01']);
+    ClientProductSubscription::factory()->for($expiring)->create(['end_date' => '2027-02-01', 'term' => 'annual']);
 
     $expired = Client::factory()->create();
     ClientProductSubscription::factory()->for($expired)->create(['end_date' => '2026-12-01']);
@@ -351,6 +351,46 @@ test('suspending features marks the subscription', function () {
 
     // Renewing is a lifecycle action on the license page now (see CommercialTest).
     expect(\Illuminate\Support\Facades\Route::has('subscriptions.renew'))->toBeFalse();
+
+    Carbon::setTestNow();
+});
+
+test('a monthly subscription shows as expiring in its last 7 days; annual and plain licenses in their last 90', function () {
+    Carbon::setTestNow('2027-01-10');
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $statusOf = fn (?string $term, string $end) => ClientProductSubscription::factory()->create(['term' => $term, 'end_date' => $end])->calculated_status;
+
+    expect([
+        $statusOf('monthly', '2027-01-09'), $statusOf('monthly', '2027-01-10'), $statusOf('monthly', '2027-01-17'), $statusOf('monthly', '2027-01-18'),
+        $statusOf('annual', '2027-04-10'), $statusOf('annual', '2027-04-11'),
+        $statusOf(null, '2027-04-10'), $statusOf(null, '2027-04-11'),
+    ])->toBe(['expired', 'expiring', 'expiring', 'active', 'expiring', 'active', 'expiring', 'active']);
+
+    // The dashboard counts rebuild the status from grouped rows: the term has to be in the group.
+    ClientProductSubscription::query()->delete();
+    $monthly = ClientProductSubscription::factory()->create(['term' => 'monthly', 'end_date' => '2027-02-09']);
+    $annual = ClientProductSubscription::factory()->create(['term' => 'annual', 'end_date' => '2027-02-09']);
+    expect(\App\Support\Overview::countByStatus(ClientProductSubscription::query()))->toEqualCanonicalizing(['active' => 1, 'expiring' => 1])
+        ->and($monthly->calculated_status)->toBe('active')
+        ->and($annual->calculated_status)->toBe('expiring');
+
+    // The stored status column follows the same rule when a subscription is started or a license edited.
+    $plus = plan(product('Lab Link', 'LABLINK'), 'PLUS', 100);
+    $client = Client::factory()->create();
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-10', 'term' => 'monthly', 'is_suspended' => 0,
+    ])->assertSessionHasNoErrors();
+    expect($client->clientSubscriptions()->sole()->status)->toBe('active');
+
+    $this->put(route('licenses.update', $monthly), ['client_id' => $monthly->client_id, 'product_id' => $monthly->product_id, 'end_date' => '2027-01-15'])
+        ->assertSessionHasNoErrors();
+    $this->put(route('licenses.update', $annual), ['client_id' => $annual->client_id, 'product_id' => $annual->product_id, 'end_date' => '2027-01-25'])
+        ->assertSessionHasNoErrors();
+    expect($monthly->fresh()->status)->toBe('expiring')
+        ->and($annual->fresh()->status)->toBe('expiring');
+    $this->put(route('licenses.update', $monthly), ['client_id' => $monthly->client_id, 'product_id' => $monthly->product_id, 'end_date' => '2027-01-25'])
+        ->assertSessionHasNoErrors();
+    expect($monthly->fresh()->status)->toBe('active');
 
     Carbon::setTestNow();
 });

@@ -83,7 +83,7 @@ class SubscriptionController extends Controller
             'list_price' => $listPrice,
             'discount_percent' => $discount,
             'price' => $finalPrice,
-            'status' => $data['is_suspended'] ? 'suspended' : $this->dateStatus($end),
+            'status' => $data['is_suspended'] ? 'suspended' : ClientProductSubscription::dateStatus($end, $term),
         ])->save();
 
         $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription started');
@@ -128,18 +128,6 @@ class SubscriptionController extends Controller
         $listPrice = $term === 'annual' ? $plan->price * 12 : $plan->price;
 
         return [$listPrice, $listPrice - ($listPrice * $discount / 100)];
-    }
-
-    // Same rules as ClientProductSubscription::getCalculatedStatusAttribute(), for the stored column.
-    private function dateStatus(Carbon $end): string
-    {
-        $today = Carbon::today();
-
-        if ($end->lt($today)) {
-            return 'expired';
-        }
-
-        return $today->diffInDays($end, false) <= 90 ? 'expiring' : 'active';
     }
 
     private function subscriptionsOf(Model $entity)

@@ -161,7 +161,8 @@ test('subscription figures keep their meaning without loading every subscription
     $hmate = Product::create(['name' => 'H-Mate', 'code' => 'HM', 'is_active' => true]);
     $basic = SubscriptionPlan::create(['product_id' => $hmate->id, 'name' => 'Basic', 'price' => 1, 'duration_days' => 30]);
     $branch = $this->client->branches()->create(['name' => 'Downtown']);
-    $make = fn (array $a) => ClientProductSubscription::factory()->for($this->client)->create($a + ['product_id' => $hmate->id, 'subscription_plan_id' => $basic->id]);
+    // Annual: the 90-day expiring window (monthly has its own 7-day one, tested with the status rule).
+    $make = fn (array $a) => ClientProductSubscription::factory()->for($this->client)->create($a + ['product_id' => $hmate->id, 'subscription_plan_id' => $basic->id, 'term' => 'annual']);
     // Today is 2027-01-10: either side of today, of 30 days (renewals) and of 90 days (expiring).
     foreach (['2027-01-09', '2027-01-10', '2027-02-09', '2027-02-10', '2027-04-10', '2027-04-11', null] as $end) {
         $make(['end_date' => $end]);

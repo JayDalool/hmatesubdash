@@ -376,10 +376,11 @@ test('a renewal is refused when there is nothing to add to, ends a cancellation,
     $this->get(route('licenses.edit', $terminated))->assertSee('Terminated: reactivate it first if it continues.')
         ->assertDontSee('it then ends on');
 
-    // Cancelled means "not renewed": a renewal undoes that. A suspension stays until reactivated.
+    // Cancelled means "not renewed": a renewal undoes that, and the date decides (a month out is
+    // past a monthly subscription's 7-day window). A suspension stays until reactivated.
     $cancelled = $make(['status' => 'cancelled']);
     $renew($cancelled)->assertSessionHasNoErrors();
-    expect($cancelled->fresh())->status->toBe('expiring')->end_date->toDateString()->toBe('2027-02-15');
+    expect($cancelled->fresh())->status->toBe('active')->end_date->toDateString()->toBe('2027-02-15');
     $suspended = $make(['status' => 'suspended']);
     $renew($suspended)->assertSessionHasNoErrors();
     expect($suspended->fresh())->status->toBe('suspended')->end_date->toDateString()->toBe('2027-02-15');

@@ -301,7 +301,7 @@ class DemoSeeder extends Seeder
             'list_price' => $listPrice,
             'discount_percent' => $discount,
             'price' => $finalPrice,
-            'status' => $this->dateStatus($end),
+            'status' => ClientProductSubscription::dateStatus($end, $term),
         ])->save();
 
         SubscriptionHistory::create([
@@ -320,18 +320,6 @@ class DemoSeeder extends Seeder
         ]);
 
         return $subscription;
-    }
-
-    // SubscriptionController::dateStatus()
-    private function dateStatus(Carbon $end): string
-    {
-        $today = Carbon::today();
-
-        if ($end->lt($today)) {
-            return 'expired';
-        }
-
-        return $today->diffInDays($end, false) <= 90 ? 'expiring' : 'active';
     }
 
     // SubscriptionLifecycleController::store for the actions used here, with its log row and activity.
