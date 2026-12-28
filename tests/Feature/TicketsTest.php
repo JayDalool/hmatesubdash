@@ -24,6 +24,8 @@ use Symfony\Component\Mailer\Exception\TransportException;
 beforeEach(function () {
     Storage::fake('local');
     Http::preventStrayRequests();
+    // The example hosts do not exist; give them a public address (Http::fake answers instead).
+    TicketWebhooks::$resolver = fn (string $host) => str_ends_with($host, '.example.test') ? ['93.184.215.14'] : (gethostbynamel($host) ?: []);
     $this->hmate = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
     $this->client = Client::factory()->create();
     $this->branch = Branch::create(['client_id' => $this->client->id, 'name' => 'North']);
@@ -35,6 +37,8 @@ beforeEach(function () {
     $this->secret = $this->installation->issueWebhookSecret();
     $this->agent = User::factory()->create(['role' => 'support', 'name' => 'Sara Support']);
 });
+
+afterEach(fn () => TicketWebhooks::$resolver = null);
 
 function apiTicket(array $overrides = []): array
 {
@@ -690,4 +694,43 @@ test('delivery tries on the ticket page agree with the number', function () {
     $this->travel(2)->minutes();
     $this->artisan('webhooks:retry');
     $this->get(route('tickets.show', $ticket))->assertSee('Pending (2 tries)');
+});
+
+test('a webhook host that does not resolve, and any localhost name, is refused', function () {
+    // curl would look an unresolved host up again on its own, unpinned.
+    TicketWebhooks::$resolver = fn () => [];
+    expect(TicketWebhooks::allowsUrl('https://gone.example.test/hook'))->toBeFalse();
+
+    // Refused by name, whatever DNS says: curl maps *.localhost to 127.0.0.1 itself.
+    TicketWebhooks::$resolver = fn () => ['93.184.215.14'];
+    expect(TicketWebhooks::allowsUrl('http://hub-test.localhost:18089/hook'))->toBeFalse()
+        ->and(TicketWebhooks::allowsUrl('https://localhost./hook'))->toBeFalse()
+        ->and(TicketWebhooks::allowsUrl('https://north.example.test/hook'))->toBeTrue();
+
+    config(['tickets.webhook_allow_private' => true]);
+    TicketWebhooks::$resolver = fn () => [];
+    expect(TicketWebhooks::allowsUrl('http://hub-test.localhost:18089/hook'))->toBeTrue();
+});
+
+test('a delivery sent by hand while the scheduled retry has it in its list is not sent twice', function () {
+    $up = false;
+    Http::fake(function () use (&$up) { return $up ? Http::response('ok', 200) : Http::response('down', 503); });
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+    WebhookDelivery::query()->update(['next_attempt_at' => now()->subMinute()]);
+    Http::assertSentCount(1);
+
+    // The scheduled run loaded the due list; before it reaches this row, staff retry it by hand.
+    $listCopy = WebhookDelivery::sole();
+    $pageCopy = WebhookDelivery::sole();
+    $up = true;
+    expect(TicketWebhooks::retryByHand($pageCopy))->toBe(['success', 'Delivered.']);
+    Http::assertSentCount(2);
+
+    expect(TicketWebhooks::attempt($listCopy))->toBeFalse();
+    // A second click from a page loaded before the first finished.
+    expect($listCopy->status)->toBe('pending')
+        ->and(TicketWebhooks::retryByHand($listCopy))->toBe(['success', 'Already delivered; not sent again.']);
+    Http::assertSentCount(2);
+    expect(WebhookDelivery::sole())->status->toBe('delivered')->attempts->toBe(2);
 });

@@ -63,15 +63,30 @@ class TicketWebhooks
         return self::send($installation, null, 'ping', ['message' => 'Test delivery from JCT HUB'], force: true);
     }
 
-    public static function attempt(WebhookDelivery $delivery): void
+    // Returns false when this call did not make the try: another sender (the scheduled retry, a
+    // retry by hand, a double click) already took it, or the delivery is no longer pending.
+    public static function attempt(WebhookDelivery $delivery): bool
     {
         $installation = $delivery->installation;
         if (! $installation?->sendsWebhooks()) {
             // Waiting will not change this; a retry by hand still works once the installation is fixed.
             self::giveUp($delivery, $installation?->status === 'retired' ? 'Installation retired.' : 'The installation has no webhook URL or secret.');
 
-            return;
+            return true;
         }
+
+        // Claim the try: the update succeeds for one sender only, since it needs the attempt
+        // count this copy was loaded with. A copy loaded before another sender's try sends nothing.
+        // (A delivery just created has no attempts value in memory; the column defaults to 0.)
+        $attempts = (int) $delivery->attempts;
+        $claimed = WebhookDelivery::whereKey($delivery->id)
+            ->where('status', 'pending')
+            ->where('attempts', $attempts)
+            ->update(['attempts' => $attempts + 1]);
+        if (! $claimed) {
+            return false;
+        }
+        $delivery->forceFill(['attempts' => $attempts + 1])->syncOriginalAttribute('attempts');
 
         $payload = $delivery->payload;
         if ($delivery->ticket) {
@@ -81,14 +96,13 @@ class TicketWebhooks
 
         $body = json_encode(['event' => $delivery->event, 'delivery_id' => $delivery->id, 'installation' => $installation->instance_id] + $payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $timestamp = (string) now()->timestamp;
-        $delivery->increment('attempts');
 
         // Checked on every try, not only when the URL was saved: the host's DNS can change.
         $curl = self::curlOptions($installation->webhook_url);
         if ($curl === null) {
-            self::failed($delivery, null, 'Not sent: the webhook host is not a public address.');
+            self::failed($delivery, null, 'Not sent: the webhook host does not resolve, or is not a public address.');
 
-            return;
+            return true;
         }
 
         try {
@@ -112,13 +126,15 @@ class TicketWebhooks
                     'last_response_code' => $response->status(), 'last_error' => null,
                 ])->save();
 
-                return;
+                return true;
             }
 
             self::failed($delivery, $response->status(), mb_substr(trim($response->body()), 0, 500) ?: 'HTTP ' . $response->status());
         } catch (Throwable $e) {
             self::failed($delivery, null, mb_substr($e->getMessage(), 0, 500));
         }
+
+        return true;
     }
 
     /**
@@ -127,13 +143,18 @@ class TicketWebhooks
      */
     public static function retryByHand(WebhookDelivery $delivery): array
     {
-        if ($delivery->status === 'delivered') {
+        // Checked in the update itself: the copy shown on the page can be older than the row.
+        // Not due for a minute, so webhooks:retry leaves it alone while this try runs.
+        $reopened = WebhookDelivery::whereKey($delivery->id)->where('status', '!=', 'delivered')
+            ->update(['status' => 'pending', 'next_attempt_at' => now()->addMinute()]);
+        if (! $reopened) {
             return ['success', 'Already delivered; not sent again.'];
         }
 
-        // Not due yet, so webhooks:retry cannot send it a second time while this try runs.
-        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()->addMinute()])->save();
-        self::attempt($delivery);
+        $delivery->refresh();
+        if (! self::attempt($delivery)) {
+            return ['success', 'Already being sent; check again in a minute.'];
+        }
         $delivery->refresh();
 
         return $delivery->status === 'delivered' ? ['success', 'Delivered.'] : ['error', 'Still failing: ' . $delivery->last_error];
@@ -148,7 +169,8 @@ class TicketWebhooks
      * Staff enter webhook URLs and see what the far end answers, so a URL that reaches HUB's own
      * network (localhost, the cloud metadata address, the LAN) must never be called. Returns the
      * curl options for the request, or null when the host is, or resolves to, an address that is
-     * not public. A host that does not resolve is left to fail on its own.
+     * not public. A host that does not resolve is refused too: curl would look it up again on its
+     * own, unpinned, and could get a different answer (or map *.localhost to 127.0.0.1 itself).
      */
     private static function curlOptions(string $url): ?array
     {
@@ -159,8 +181,12 @@ class TicketWebhooks
             return null;
         }
 
-        $host = trim($uri->getHost(), '[]');
+        $host = rtrim(trim($uri->getHost(), '[]'), '.');
         if ($host === '') {
+            return null;
+        }
+        $private = config('tickets.webhook_allow_private');
+        if (! $private && ($host === 'localhost' || str_ends_with($host, '.localhost'))) {
             return null;
         }
         if (filter_var($host, FILTER_VALIDATE_IP)) {
@@ -169,7 +195,10 @@ class TicketWebhooks
 
         // IPv4 only: AAAA records are not checked here, so they must not be used either.
         $options = [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4];
-        $addresses = gethostbynamel($host) ?: [];
+        $addresses = self::resolve($host);
+        if (! $addresses && ! $private) {
+            return null;
+        }
         foreach ($addresses as $address) {
             if (! self::isAllowedAddress($address)) {
                 return null;
@@ -182,6 +211,14 @@ class TicketWebhooks
         }
 
         return $options;
+    }
+
+    // Tests set this to map their example hosts to an address; null uses DNS.
+    public static ?\Closure $resolver = null;
+
+    private static function resolve(string $host): array
+    {
+        return self::$resolver ? (self::$resolver)($host) : (gethostbynamel($host) ?: []);
     }
 
     private static function isAllowedAddress(string $ip): bool
@@ -198,9 +235,9 @@ class TicketWebhooks
             ->limit(100)
             ->get();
 
-        $due->each(fn ($delivery) => self::attempt($delivery));
-
-        return $due->count();
+        // Each try is claimed when it starts, so a row sent by hand while this run works through
+        // the list is not sent again from the list's older copy.
+        return $due->filter(fn ($delivery) => self::attempt($delivery))->count();
     }
 
     private static function send(?Installation $installation, ?Ticket $ticket, string $event, array $payload, bool $force = false): ?WebhookDelivery
