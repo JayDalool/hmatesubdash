@@ -81,7 +81,7 @@ test('a request number taken at the same moment moves to the next one', function
     // Another request stores A-2027-0001 right after this one read the last number.
     $raced = false;
     DB::listen(function ($query) use (&$raced) {
-        if (! $raced && str_contains($query->sql, 'from "access_requests"') && str_contains($query->sql, 'like')) {
+        if (! $raced && preg_match('/from [`"]access_requests[`"]/', $query->sql) && str_contains($query->sql, 'like')) {
             $raced = true;
             DB::table('access_requests')->insert([
                 'number' => 'A-2027-0001', 'client_id' => $this->client->id, 'reason' => 'x', 'scope' => 'y',
