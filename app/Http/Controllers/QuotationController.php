@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
 use App\Models\Contract;
 use App\Models\DocumentNumber;
 use App\Models\Product;
@@ -231,7 +232,7 @@ class QuotationController extends Controller
 
         if ($request->boolean('create_subscriptions', true)) {
             foreach ($quotation->items as $item) {
-                ClientProductSubscription::create([
+                $subscription = ClientProductSubscription::create([
                     'client_id' => $quotation->client_id,
                     'branch_id' => $item->branch_id,
                     'product_id' => $item->product_id,
@@ -245,6 +246,18 @@ class QuotationController extends Controller
                     'price' => $item->pricePerTerm(),
                     'status' => 'active',
                     'notes' => "From quotation {$quotation->number}" . ($item->description ? ": {$item->description}" : ''),
+                ]);
+
+                // Same record the licenses screen writes, so the timeline and activity log show it.
+                ClientProductSubscriptionLog::create([
+                    'client_product_subscription_id' => $subscription->id,
+                    'client_id' => $subscription->client_id,
+                    'product_id' => $subscription->product_id,
+                    'changed_by_user_id' => $request->user()->id,
+                    'action' => 'created',
+                    'effective_date' => $start,
+                    'new_values' => $subscription->only(['subscription_plan_id', 'term', 'start_date', 'end_date', 'price', 'status']),
+                    'note' => "From quotation {$quotation->number}, contract {$contract->number}",
                 ]);
             }
         }

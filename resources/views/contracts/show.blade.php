@@ -157,6 +157,7 @@
                             <th class="px-4 py-2 text-left font-semibold">Transaction ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Invoice ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Branch</th>
+                            @if($canPay)<th class="px-4 py-2"><span class="sr-only">Actions</span></th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -168,6 +169,7 @@
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->reference ?? '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->invoice_reference ?? '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->branch?->name ?? 'Whole client' }}</td>
+                                @if($canPay)<td class="px-4 py-2">@include('payments.manage')</td>@endif
                             </tr>
                         @endforeach
                     </tbody>

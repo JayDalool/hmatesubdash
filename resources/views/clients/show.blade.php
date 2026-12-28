@@ -423,9 +423,12 @@
                                                     <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif
                                             </span>
-                                            @if(!empty($payment->frequency))
-                                                <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
-                                            @endif
+                                            <span class="flex items-start gap-3">
+                                                @if(!empty($payment->frequency))
+                                                    <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
+                                                @endif
+                                                @include('payments.manage')
+                                            </span>
                                         </div>
                                     @empty
                                         <p class="text-sm text-slate-400">No payments found for this client.</p>

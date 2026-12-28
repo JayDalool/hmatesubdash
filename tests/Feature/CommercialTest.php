@@ -401,8 +401,11 @@ test('deleting a quotation or a client removes their attachment files', function
     Storage::disk('local')->assertMissing($paths[$quotation->getMorphClass()]);
     Storage::disk('local')->assertExists($paths[$contract->getMorphClass()]);
 
-    $this->delete(route('clients.destroy', $this->client));
-    expect(Attachment::count())->toBe(0);
+    // A client with a contract is not deleted; once the contract is gone, it is, with its files.
+    $this->delete(route('clients.destroy', $this->client))->assertSessionHas('error');
+    $this->delete(route('contracts.destroy', $contract))->assertSessionHas('success');
+    $this->delete(route('clients.destroy', $this->client))->assertSessionHas('success');
+    expect(Attachment::count())->toBe(0)->and(Client::find($this->client->id))->toBeNull();
     foreach ($paths as $path) {
         Storage::disk('local')->assertMissing($path);
     }
@@ -429,6 +432,45 @@ test('a schedule split is in whole cents and adds up to the contract value', fun
     $instalments = $contract->instalments()->orderBy('due_date')->get();
     expect($instalments->map(fn ($i) => (float) $i->amount)->all())->toBe([341.36, 341.36, 341.36])
         ->and($instalments->pluck('due_date')->map->toDateString()->all())->toBe(['2027-01-31', '2027-02-28', '2027-03-31']);
+});
+
+test('a client with quotations, contracts or payments cannot be deleted', function () {
+    $this->actingAs(User::factory()->create());
+    contractWith($this->client, 100, [['2027-01-01', 100]]);
+    Payment::create(['client_id' => $this->client->id, 'amount' => 50, 'paid_at' => '2027-01-02']);
+
+    $this->delete(route('clients.destroy', $this->client))
+        ->assertSessionHas('error', fn ($message) => str_contains($message, '1 contract and 1 payment'));
+    expect(Client::find($this->client->id))->not->toBeNull();
+});
+
+test('payments on the client and contract pages can be edited and deleted by payment editors only', function () {
+    $contract = contractWith($this->client, 100, [['2027-01-01', 100]]);
+    $payment = Payment::create(['client_id' => $this->client->id, 'contract_id' => $contract->id, 'amount' => 50, 'paid_at' => '2027-01-02']);
+
+    $this->get(route('clients.show', $this->client))->assertOk()->assertSee(route('payments.update', $payment));
+    $this->get(route('contracts.show', $contract))->assertOk()->assertSee(route('payments.destroy', $payment));
+
+    $this->put(route('payments.update', $payment), ['amount' => 60, 'paid_at' => '2027-01-03', 'invoice_reference' => 'INV-9'])->assertSessionHasNoErrors();
+    expect((float) $payment->fresh()->amount)->toBe(60.0)
+        ->and($payment->fresh()->invoice_reference)->toBe('INV-9')
+        ->and($payment->fresh()->contract_id)->toBe($contract->id);
+
+    $this->actingAs(User::factory()->create(['role' => 'technical']));
+    $this->get(route('clients.show', $this->client))->assertOk()->assertDontSee(route('payments.update', $payment));
+});
+
+test('a subscription created by accepting a quotation is in the subscription log', function () {
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'subscription_plan_id' => $this->basic->id, 'term' => 'monthly', 'periods' => 3, 'quantity' => 1, 'unit_price' => 100],
+    ]));
+    $this->post(route('quotations.accept', Quotation::sole()), ['start_date' => '2027-02-01'])->assertRedirect();
+
+    $log = ClientProductSubscriptionLog::sole();
+    expect($log->action)->toBe('created')
+        ->and($log->client_product_subscription_id)->toBe(ClientProductSubscription::sole()->id)
+        ->and($log->changed_by_user_id)->toBe($this->staff->id)
+        ->and($log->note)->toContain('C-2027-0001');
 });
 
 test('the commercial screens render', function () {

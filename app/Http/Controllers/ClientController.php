@@ -6,10 +6,8 @@ use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\Attachment;
 use App\Models\Client;
-use App\Models\Contract;
 use App\Models\Feature;
 use App\Models\Product;
-use App\Models\Quotation;
 use App\Models\SubscriptionPlan;
 use Illuminate\Http\Request;
 
@@ -85,11 +83,21 @@ class ClientController extends Controller
 
     public function destroy(Client $client)
     {
-        // Quotations and contracts go with the client (cascade); their files must go too.
+        // The database would delete these with the client (cascade), and with them the money
+        // history. They have their own delete rules; the client goes only once they are gone.
+        $records = array_filter([
+            'quotation' => $client->quotations()->count(),
+            'contract' => $client->contracts()->count(),
+            'payment' => $client->payments()->count(),
+        ]);
+        if ($records) {
+            $list = collect($records)->map(fn ($count, $name) => $count . ' ' . \Illuminate\Support\Str::plural($name, $count))->join(', ', ' and ');
+
+            return back()->with('error', "{$client->name} has {$list}. They would be deleted with the client, so it cannot be deleted while they exist.");
+        }
+
         \Illuminate\Support\Facades\DB::transaction(function () use ($client) {
             Attachment::deleteFor($client->getMorphClass(), [$client->id]);
-            Attachment::deleteFor((new Quotation)->getMorphClass(), $client->quotations()->pluck('id')->all());
-            Attachment::deleteFor((new Contract)->getMorphClass(), $client->contracts()->pluck('id')->all());
             $client->delete();
         });
 
