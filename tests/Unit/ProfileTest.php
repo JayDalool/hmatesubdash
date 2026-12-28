@@ -51,7 +51,8 @@ test('email verification status is unchanged when the email address is unchanged
 });
 
 test('user can delete their account', function () {
-    $user = User::factory()->create();
+    // Not an admin: the last account that can manage users is not allowed to delete itself.
+    $user = User::factory()->role('staff')->create();
 
     $response = $this
         ->actingAs($user)
