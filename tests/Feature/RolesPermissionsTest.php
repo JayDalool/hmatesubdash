@@ -123,6 +123,28 @@ test('database details are hidden from staff and shown to technical users', func
     $this->get(route('clients.show', $client))->assertOk()->assertSee('db-host-marker.internal');
 });
 
+test('the branches list hides database details from users without credentials.view', function () {
+    $client = Client::factory()->create();
+    Branch::create(['client_id' => $client->id, 'name' => 'North', 'db_host' => 'branch-host-marker', 'db_name' => 'branch-db-marker']);
+
+    $this->actingAs(userWithRole('staff'));
+    $this->get(route('branches.index', $client))->assertOk()->assertDontSee('branch-host-marker')->assertDontSee('branch-db-marker');
+
+    $this->actingAs(userWithRole('technical'));
+    $this->get(route('branches.index', $client))->assertOk()->assertSee('branch-host-marker');
+});
+
+test('the last account that can manage users cannot delete itself', function () {
+    $admin = userWithRole('admin', ['password' => bcrypt('secret-pass')]);
+    $this->actingAs($admin)->delete(route('profile.destroy'), ['password' => 'secret-pass'])
+        ->assertSessionHasErrorsIn('userDeletion', 'password');
+    expect($admin->fresh())->not->toBeNull();
+
+    userWithRole('admin');
+    $this->actingAs($admin)->delete(route('profile.destroy'), ['password' => 'secret-pass'])->assertRedirect('/');
+    expect($admin->fresh())->toBeNull();
+});
+
 test('search by database host only works for users who can see database details', function () {
     Client::factory()->create(['name' => 'Searchable Clinic', 'db_host' => 'host-findme']);
 

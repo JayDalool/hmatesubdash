@@ -91,11 +91,13 @@
                                             <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
                                             @endcan
 
+                                            @can('subscriptions.edit')
                                             <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn-danger btn-sm">Delete</button>
                                             </form>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>
