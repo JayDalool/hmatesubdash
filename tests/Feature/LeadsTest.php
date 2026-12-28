@@ -108,3 +108,12 @@ test('two converts of the same lead at once make one client', function () {
         ->and(Lead::sole()->client_id)->toBe($client->id)
         ->and(Lead::sole()->activities()->where('body', 'like', 'Converted%')->count())->toBe(1);
 });
+
+test('numbers larger than the lead columns hold are refused', function () {
+    newLead($this, ['expected_value' => 10000000000])->assertSessionHasErrors('expected_value');
+    newLead($this, ['branches_count' => 10001])->assertSessionHasErrors('branches_count');
+    expect(Lead::count())->toBe(0);
+
+    newLead($this, ['expected_value' => 9999999999.99])->assertSessionHasNoErrors();
+    expect((string) Lead::sole()->expected_value)->toBe('9999999999.99');
+});
