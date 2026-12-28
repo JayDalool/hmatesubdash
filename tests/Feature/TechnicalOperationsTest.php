@@ -239,3 +239,12 @@ test('a backup time entered by staff with a UTC offset is stored as the same mom
     expect($target->fresh()->last_success_at->toDateTimeString())->toBe('2027-01-10 12:00:00');
     Carbon::setTestNow();
 });
+
+test('a vault form that fails validation does not keep the secret in the session', function () {
+    $this->actingAs($this->tech);
+    storeCredential($this, ['label' => ''])->assertSessionHasErrors('label');
+
+    expect(session()->getOldInput('secret'))->toBeNull()
+        ->and(session()->getOldInput('username'))->toBe('administrator')
+        ->and(json_encode(session()->all()))->not->toContain('S3cret-Pass!');
+});
