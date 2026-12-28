@@ -6,10 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class ReminderLog extends Model
 {
-    protected $fillable = ['client_id', 'remindable_type', 'remindable_id', 'kind', 'recipients', 'sent_at'];
+    protected $fillable = ['client_id', 'remindable_type', 'remindable_id', 'kind', 'end_date', 'recipients', 'sent_at'];
 
     protected $casts = [
         'recipients' => 'array',
+        'end_date' => 'date',
         'sent_at' => 'datetime',
     ];
 
