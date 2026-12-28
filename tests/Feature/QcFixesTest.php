@@ -166,3 +166,35 @@ test('an unchanged webhook URL whose host no longer resolves does not block savi
     $this->post(route('installations.store'), ['instance_id' => 'hm-new'] + $form + ['webhook_url' => 'https://north.example.test/api/hub/webhook'])
         ->assertSessionHasErrors('webhook_url');
 });
+
+test('login sends a user who may not open the dashboard to the first page they may open', function () {
+    $user = User::factory()->role('staff')->create(['email' => 'no-dashboard@example.test', 'revoked_permissions' => ['clients.view']]);
+    $login = fn () => $this->post('/login', ['email' => 'no-dashboard@example.test', 'password' => 'password']);
+
+    $login()->assertRedirect(route('quotations.index', absolute: false));
+    $this->get(route('quotations.index'))->assertOk();
+    $this->post('/logout');
+
+    // The bare address leads to the dashboard, which this user may not open.
+    $this->get('/')->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertRedirect(route('login'));
+    $login()->assertRedirect(route('quotations.index', absolute: false));
+    $this->post('/logout');
+
+    // A page they asked for and may open is kept.
+    $this->get(route('tickets.index'))->assertRedirect(route('login'));
+    $login()->assertRedirect(route('tickets.index'));
+    $this->post('/logout');
+
+    // With nothing else allowed, the pages open to everyone signed in.
+    $user->forceFill(['role' => 'viewer'])->save();
+    $login()->assertRedirect(route('reports.index', absolute: false));
+    $this->get(route('reports.index'))->assertOk();
+});
+
+test('login still sends a user who may open the dashboard there', function () {
+    User::factory()->role('viewer')->create(['email' => 'viewer@example.test']);
+
+    $this->post('/login', ['email' => 'viewer@example.test', 'password' => 'password'])
+        ->assertRedirect(route('dashboard', absolute: false));
+});
