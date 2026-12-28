@@ -130,18 +130,26 @@ test('client and branch status come from their primary subscription', function (
         ->and($expiring->subscriptionStatus())->toBe('expiring')
         ->and($expired->subscriptionStatus())->toBe('expired')
         ->and($suspended->subscriptionStatus())->toBe('suspended')
-        ->and($none->subscriptionStatus())->toBe('expired')
+        ->and($none->subscriptionStatus())->toBe('none')
         ->and($branch->subscriptionStatus())->toBe('active');
 
     $this->get(route('clients.index'))->assertOk()
         ->assertViewHas('activeCount', 1)
         ->assertViewHas('expiringCount', 1)
-        ->assertViewHas('expiredCount', 2)
+        ->assertViewHas('expiredCount', 1) // the client with no subscription is not expired
         ->assertViewHas('suspendedCount', 1);
 
     $this->get(route('dashboard'))->assertOk();
 
     Carbon::setTestNow();
+});
+
+test('a client without a subscription is not counted or shown as expired', function () {
+    $this->actingAs(User::factory()->create());
+    $new = Client::factory()->create(['name' => 'Brand New Clinic']);
+
+    $this->get(route('clients.index'))->assertOk()->assertViewHas('expiredCount', 0);
+    $this->get(route('clients.show', $new))->assertOk()->assertSee('No subscription')->assertDontSee('Expired');
 });
 
 test('saving the subscription form stores the agreed price on the subscription and records history', function () {
