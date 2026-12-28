@@ -70,7 +70,7 @@ test('a won lead becomes a client with its contact, then a quotation starts with
     expect($client->name)->toBe('Smile Dental')
         ->and($client->contacts()->sole()->email)->toBe('rana@smile.test')
         ->and($lead->fresh()->client_id)->toBe($client->id);
-    $response->assertRedirect(route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id]));
+    $response->assertRedirect(route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id, 'lead_id' => $lead->id]));
 
     $this->get(route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id]))
         ->assertOk()->assertSee('unit_price\u0022:3000', false);
@@ -147,4 +147,20 @@ test('a lead keeps the currency it was entered in when the currency setting chan
     $this->get(route('leads.index'))->assertOk()->assertSee('3,000.00 USD')->assertSee('500.00 EUR')
         ->assertSee('500.00 EUR · 3,000.00 USD'); // both are New: the stage total keeps currencies apart
     $this->get(route('leads.edit', $usd))->assertOk()->assertSee('Expected value (USD)');
+});
+
+test('converting a lead starts the quotation with its branch count and shows its expected value', function () {
+    newLead($this, ['branches_count' => 5]);
+    $lead = Lead::sole();
+    $this->post(route('leads.stage', $lead), ['stage' => 'won']);
+
+    $response = $this->post(route('leads.convert', $lead));
+    $client = Client::sole();
+    $url = route('quotations.create', ['client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plan->id, 'quantity' => 5, 'lead_id' => $lead->id]);
+    $response->assertRedirect($url);
+
+    // The price stays the plan's; the lead's figure is a reference only.
+    $this->get($url)->assertOk()
+        ->assertSee('quantity\u0022:5', false)->assertSee('unit_price\u0022:3000', false)
+        ->assertSee('Expected value on the lead: 3,000.00 USD');
 });

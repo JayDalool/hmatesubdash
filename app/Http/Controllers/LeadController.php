@@ -152,6 +152,7 @@ class LeadController extends Controller
         if ($request->user()->can('commercial.edit')) {
             return redirect()->route('quotations.create', array_filter([
                 'client_id' => $client->id, 'product_id' => $lead->product_id, 'subscription_plan_id' => $lead->subscription_plan_id,
+                'quantity' => $lead->branches_count, 'lead_id' => $lead->id,
             ]))->with('success', "Client {$client->name} created from the lead. Now prepare the quotation.");
         }
 

@@ -12,6 +12,9 @@
             $lines[0]['subscription_plan_id'] = (string) $leadPlan->id;
             $lines[0]['unit_price'] = round((float) $leadPlan->price * 12, 2);
         }
+        if (request()->integer('quantity') > 0) {
+            $lines[0]['quantity'] = request()->integer('quantity');
+        }
     }
 @endphp
 
@@ -21,6 +24,12 @@
           x-data="quotationForm(@js(array_values($lines)), @js($plans), @js($branches), @js(old('client_id', $quotation->client_id)), @js((float) old('tax_percent', $quotation->tax_percent ?? 0)))">
         @csrf
         @if($editing) @method('PUT') @endif
+
+        @if(($lead ?? null)?->expected_value !== null)
+            <p class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                Expected value on the lead: {{ \App\Support\Money::format($lead->expected_value, $lead->currency) }}{{ $lead->branches_count ? " for {$lead->branches_count} " . \Illuminate\Support\Str::plural('branch', $lead->branches_count) : '' }}. For reference only; the prices below are the plan prices.
+            </p>
+        @endif
 
         <section class="form-card grid grid-cols-1 md:grid-cols-12 gap-4">
             <div class="md:col-span-4">
