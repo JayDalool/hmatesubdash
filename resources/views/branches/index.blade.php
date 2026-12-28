@@ -29,7 +29,9 @@
                 <p><strong>Start:</strong> {{ $branch->subscription_start_date }}</p>
                 <p><strong>End:</strong> {{ $branch->subscription_end_date ?? 'Ongoing' }}</p>
                 <p><strong>Price/mo:</strong> ${{ number_format($branch->price_per_month, 2) }}</p>
+                @can('credentials.view')
                 <p><strong>DB:</strong> {{ $branch->db_name }} @ {{ $branch->db_host }}</p>
+                @endcan
               </div>
 
               @php
