@@ -412,7 +412,7 @@
                                     @forelse($client->payments as $payment)
                                         <div class="text-sm text-slate-600 border-b border-slate-100 py-3 flex justify-between">
                                             <span>
-                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, $payment->contract?->currency ?? \App\Support\Settings::currency()) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
+                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, \App\Support\Money::paymentCurrency($payment)) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
                                                 @if($payment->contract)
                                                     <span class="text-xs text-slate-500 ml-2">· {{ $payment->contract->number }}</span>
                                                 @endif

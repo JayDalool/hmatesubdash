@@ -59,7 +59,7 @@ class Reports
                 ['Date', 'Client', 'Branch', 'Contract', 'Amount', 'Currency', 'Method', 'Transaction ref.', 'Invoice ref.'],
                 Payment::with(['client', 'branch', 'contract'])->whereBetween('paid_at', [$from, $to])->orderBy('paid_at')->get()
                     ->map(fn ($p) => [$d($p->paid_at), $p->client?->name, $p->branch?->name, $p->contract?->number, (float) $p->amount,
-                        $p->contract?->currency ?? Settings::currency(), $p->method, $p->reference, $p->invoice_reference]),
+                        Money::paymentCurrency($p), $p->method, $p->reference, $p->invoice_reference]),
             ],
             'balances' => [
                 ['Contract', 'Client', 'Status', 'Value', 'Paid', 'Balance', 'Overdue', 'Next due', 'Currency'],

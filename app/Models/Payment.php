@@ -21,6 +21,7 @@ class Payment extends Model
 
     protected $fillable = [
         'amount',
+        'currency',
         'paid_at',
         'method',
         'client_id',

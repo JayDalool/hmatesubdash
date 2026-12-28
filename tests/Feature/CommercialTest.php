@@ -616,3 +616,35 @@ test('a number another request has taken but not yet saved is not handed out aga
     expect(Quotation::sole()->number)->toBe('Q-2027-0002');
     expect(DB::table('document_counters')->where(['prefix' => 'Q', 'year' => 2027])->value('last'))->toBe(2);
 });
+
+test('a payment keeps the currency it was recorded in when the Settings currency changes', function () {
+    \App\Support\Settings::put(['currency' => 'USD']);
+    $contract = contractWith($this->client, 100, [['2027-01-01', 100]], ['currency' => 'EUR']);
+    $this->actingAs(User::factory()->create());
+
+    $this->post(route('clients.payments.store', $this->client), ['amount' => 30, 'paid_at' => '2027-01-02'])->assertSessionHasNoErrors();
+    $this->post(route('clients.payments.store', $this->client), ['amount' => 40, 'paid_at' => '2027-01-02', 'contract_id' => $contract->id]);
+    [$loose, $onContract] = Payment::orderBy('id')->get()->all();
+    expect($loose->currency)->toBe('USD')->and($onContract->currency)->toBe('EUR');
+
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $this->get(route('clients.show', $this->client))->assertSee('30.00 USD')->assertSee('40.00 EUR')->assertDontSee('30.00 JOD');
+
+    // Moved onto the contract later: it is in the contract's currency.
+    $this->put(route('payments.update', $loose), ['amount' => 30, 'paid_at' => '2027-01-02', 'contract_id' => $contract->id]);
+    expect($loose->fresh()->currency)->toBe('EUR');
+});
+
+test('existing payments get their contract currency, or the Settings currency, when the column is added', function () {
+    $migration = require base_path('database/migrations/2027_01_06_000000_add_currency_to_payments_table.php');
+    $contract = contractWith($this->client, 100, [['2027-01-01', 100]], ['currency' => 'EUR']);
+    \App\Support\Settings::put(['currency' => 'jod']);
+    $migration->down();
+    DB::table('payments')->insert([
+        ['client_id' => $this->client->id, 'contract_id' => $contract->id, 'amount' => 10, 'paid_at' => '2027-01-02'],
+        ['client_id' => $this->client->id, 'contract_id' => null, 'amount' => 20, 'paid_at' => '2027-01-02'],
+    ]);
+
+    $migration->up();
+    expect(DB::table('payments')->orderBy('id')->pluck('currency')->all())->toBe(['EUR', 'JOD']);
+});
