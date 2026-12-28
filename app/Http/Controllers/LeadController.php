@@ -123,15 +123,27 @@ class LeadController extends Controller
         }
 
         $client = DB::transaction(function () use ($lead, $request) {
-            $client = Client::create(['name' => $lead->company_name, 'location' => $lead->location]);
-            if ($lead->contact_name || $lead->email || $lead->phone) {
-                $client->contacts()->create(['name' => $lead->contact_name ?: $lead->company_name, 'email' => $lead->email, 'phone' => $lead->phone]);
+            // Two clicks (or two people) can both pass the check above. The row lock makes the
+            // second wait for the first, and then it sees the client the first one made.
+            $current = Lead::whereKey($lead->id)->lockForUpdate()->first();
+            if ($current->client_id) {
+                $lead->client_id = $current->client_id;
+
+                return null;
             }
-            $lead->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
-            $lead->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
+
+            $client = Client::create(['name' => $current->company_name, 'location' => $current->location]);
+            if ($current->contact_name || $current->email || $current->phone) {
+                $client->contacts()->create(['name' => $current->contact_name ?: $current->company_name, 'email' => $current->email, 'phone' => $current->phone]);
+            }
+            $current->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
+            $current->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
 
             return $client;
         });
+        if (! $client) {
+            return redirect()->route('clients.show', $lead->client_id);
+        }
 
         if ($request->user()->can('commercial.edit')) {
             return redirect()->route('quotations.create', array_filter([

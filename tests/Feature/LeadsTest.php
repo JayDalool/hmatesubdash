@@ -88,3 +88,23 @@ test('only sales roles see leads', function () {
     }
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('leads.show', Lead::sole()))->assertOk();
 });
+
+test('two converts of the same lead at once make one client', function () {
+    newLead($this);
+    $this->post(route('leads.stage', Lead::sole()), ['stage' => 'won']);
+
+    // Both requests loaded the lead before either had converted it.
+    $first = Lead::sole();
+    $second = Lead::sole();
+    $request = \Illuminate\Http\Request::create('/', 'POST');
+    $request->setUserResolver(fn () => $this->sales);
+    $controller = app(\App\Http\Controllers\LeadController::class);
+
+    $controller->convert($request, $first);
+    $response = $controller->convert($request, $second);
+
+    $client = Client::sole();
+    expect($response->getTargetUrl())->toBe(route('clients.show', $client))
+        ->and(Lead::sole()->client_id)->toBe($client->id)
+        ->and(Lead::sole()->activities()->where('body', 'like', 'Converted%')->count())->toBe(1);
+});
