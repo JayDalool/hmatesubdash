@@ -37,7 +37,7 @@
       @foreach($client->payments as $payment)
         <tr class="hover:bg-gray-50">
           <td class="px-6 py-4">${{ $payment->amount }}</td>
-          <td class="px-6 py-4">{{ $payment->paid_at }}</td>
+          <td class="px-6 py-4">{{ $payment->paid_at?->format('Y-m-d') }}</td>
           <td class="px-6 py-4">{{ $payment->method }}</td>
           <td class="px-6 py-4 text-right space-x-2">
             <button onclick="toggle('payment-{{ $payment->id }}')" class="btn-filled text-xs">✏️ Edit</button>
@@ -54,7 +54,7 @@
             <form method="POST" action="{{ route('payments.update', $payment) }}" class="grid gap-4 md:grid-cols-3">
               @csrf @method('PUT')
               <input name="amount" value="{{ $payment->amount }}" class="input" required />
-              <input name="paid_at" value="{{ $payment->paid_at }}" class="input" required />
+              <input name="paid_at" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required />
               <input name="method" value="{{ $payment->method }}" class="input" />
               <div class="md:col-span-3 text-right pt-2">
                 <button type="submit" class="btn-primary">Update</button>

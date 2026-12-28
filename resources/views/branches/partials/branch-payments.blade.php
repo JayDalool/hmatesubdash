@@ -47,7 +47,7 @@
       @foreach($branch->payments as $payment)
         <tr class="hover:bg-gray-50">
           <td class="px-6 py-4">${{ number_format($payment->amount, 2) }}</td>
-          <td class="px-6 py-4">{{ $payment->paid_at }}</td>
+          <td class="px-6 py-4">{{ $payment->paid_at?->format('Y-m-d') }}</td>
           <td class="px-6 py-4">{{ ucfirst($payment->method) }}</td>
           <td class="px-6 py-4 text-right space-x-2">
             @can('payments.edit')
@@ -67,7 +67,7 @@
             <form method="POST" action="{{ route('payments.update', $payment) }}" class="grid gap-4 md:grid-cols-3">
               @csrf @method('PUT')
               <input name="amount" value="{{ $payment->amount }}" class="input" required />
-              <input name="paid_at" value="{{ $payment->paid_at }}" class="input" required />
+              <input name="paid_at" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required />
               <select name="method" class="input">
                 <option value="cash" {{ $payment->method === 'cash' ? 'selected' : '' }}>Cash</option>
                 <option value="bank" {{ $payment->method === 'bank' ? 'selected' : '' }}>Bank</option>

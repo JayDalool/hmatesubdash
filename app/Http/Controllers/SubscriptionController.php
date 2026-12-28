@@ -56,7 +56,7 @@ class SubscriptionController extends Controller
         [$listPrice, $finalPrice] = $this->prices($plan, $term, $discount);
 
         $start = Carbon::parse($data['subscription_start_date']);
-        $end = $term === 'annual' ? $start->copy()->addYear() : $start->copy()->addMonth();
+        $end = $term === 'annual' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
 
         // The plan decides the product. Change that product's subscription for this client or
         // branch, or start one if there is none yet.
@@ -108,7 +108,7 @@ class SubscriptionController extends Controller
         $start = $subscription->end_date && $subscription->end_date->gte($today)
             ? $subscription->end_date->copy()
             : $today->copy();
-        $end = $term === 'annual' ? $start->copy()->addYear() : $start->copy()->addMonth();
+        $end = $term === 'annual' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
 
         $oldPrice = $subscription->price ?? 0;
 

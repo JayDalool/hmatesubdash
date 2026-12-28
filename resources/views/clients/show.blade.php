@@ -72,6 +72,7 @@
                             'branches' => 'Branches',
                             'contacts' => 'Contacts',
                             'payments' => 'Payments',
+                            'commercial' => 'Contracts',
                             'comments' => 'Comments',
                             'subscription' => 'Subscription',
                             'subscription-history' => 'Sub History',
@@ -83,6 +84,9 @@
                         }
                         if (! auth()->user()->can('credentials.view')) {
                             unset($tabs['db']);
+                        }
+                        if (! auth()->user()->can('commercial.view')) {
+                            unset($tabs['commercial']);
                         }
                     @endphp
 
@@ -118,6 +122,12 @@
                                     </ul>
                                 </div>
                             </div>
+
+                            @can('commercial.view')
+                            <div id="commercial" class="tab-content hidden space-y-6 min-h-[300px]">
+                                @include('clients.partials.commercial', ['client' => $client])
+                            </div>
+                            @endcan
 
                             <div id="product-licenses" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -383,6 +393,16 @@
                                         <option value="bank">Bank</option>
                                         <option value="online">Online</option>
                                     </select>
+                                    <input name="reference" type="text" maxlength="100" placeholder="Transaction ref." class="input">
+                                    <input name="invoice_reference" type="text" maxlength="100" placeholder="Invoice ref." class="input">
+                                    @can('commercial.view')
+                                    <select name="contract_id" class="input" aria-label="Contract">
+                                        <option value="">No contract</option>
+                                        @foreach($client->contracts as $contract)
+                                            <option value="{{ $contract->id }}">{{ $contract->number }} ({{ $contract->statusLabel() }})</option>
+                                        @endforeach
+                                    </select>
+                                    @endcan
 
                                     <button type="submit" class="btn-primary">Save Payment</button>
                                 </form>
@@ -392,14 +412,23 @@
                                     @forelse($client->payments as $payment)
                                         <div class="text-sm text-slate-600 border-b border-slate-100 py-3 flex justify-between">
                                             <span>
-                                                {{ $payment->paid_at }} — <strong>${{ number_format($payment->amount, 2) }}</strong> ({{ ucfirst($payment->method) }})
+                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>${{ number_format($payment->amount, 2) }}</strong> ({{ ucfirst($payment->method) }})
+                                                @if($payment->contract)
+                                                    <span class="text-xs text-slate-500 ml-2">· {{ $payment->contract->number }}</span>
+                                                @endif
+                                                @if($payment->invoice_reference)
+                                                    <span class="text-xs text-slate-500 ml-2">· Inv. {{ $payment->invoice_reference }}</span>
+                                                @endif
                                                 @if($payment->branch)
                                                     <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif
                                             </span>
-                                            @if(!empty($payment->frequency))
-                                                <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
-                                            @endif
+                                            <span class="flex items-start gap-3">
+                                                @if(!empty($payment->frequency))
+                                                    <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
+                                                @endif
+                                                @include('payments.manage')
+                                            </span>
                                         </div>
                                     @empty
                                         <p class="text-sm text-slate-400">No payments found for this client.</p>

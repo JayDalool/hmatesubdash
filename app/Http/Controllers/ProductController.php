@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\QuotationItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -82,6 +83,12 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
+        // Subscriptions would be deleted with the product, and quotation lines block the delete.
+        if ($product->clientSubscriptions()->exists() || QuotationItem::where('product_id', $product->id)->exists()) {
+            return redirect()->route('products.index')
+                ->with('error', "{$product->name} is used by subscriptions or quotations, so it cannot be deleted. Mark it inactive instead.");
+        }
+
         $product->delete();
 
         return redirect()

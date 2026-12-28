@@ -1,0 +1,90 @@
+@php
+    $lifecyclePlans = \App\Models\SubscriptionPlan::where('product_id', $license->product_id)->orderBy('name')->get();
+    $lifecycleLogs = $license->logs()->with('user')->limit(25)->get();
+    $currentStatus = $license->calculated_status;
+@endphp
+
+<section class="form-card w-full" x-data="{ action: @js(old('action', 'change_plan')) }">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Change subscription</h2>
+            <p class="text-sm text-slate-500">Upgrade, downgrade, suspend, reactivate, cancel or terminate. Each change is recorded with its reason and effective date.</p>
+        </div>
+        <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold {{ \App\Models\ClientProductSubscription::statusBadge($currentStatus) }}">
+            {{ \App\Models\ClientProductSubscription::statusLabel($currentStatus) }}
+        </span>
+    </div>
+
+    <form method="POST" action="{{ route('licenses.lifecycle', $license) }}" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        @csrf
+        <div class="md:col-span-3">
+            <label class="form-label" for="lifecycle-action">Action</label>
+            <select id="lifecycle-action" name="action" class="input" x-model="action">
+                @foreach(\App\Http\Controllers\SubscriptionLifecycleController::ACTIONS as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="md:col-span-3">
+            <label class="form-label" for="lifecycle-date">Effective date</label>
+            <input id="lifecycle-date" type="date" name="effective_date" value="{{ old('effective_date', today()->toDateString()) }}" class="input" required>
+        </div>
+        <div class="md:col-span-3" x-show="action === 'change_plan'">
+            <label class="form-label" for="lifecycle-plan">New plan</label>
+            <select id="lifecycle-plan" name="subscription_plan_id" class="input">
+                <option value="">Choose…</option>
+                @foreach($lifecyclePlans as $plan)
+                    <option value="{{ $plan->id }}" @selected(old('subscription_plan_id') == $plan->id) @disabled($plan->id === $license->subscription_plan_id)>
+                        {{ $plan->name }} ({{ number_format((float) $plan->price, 2) }}/mo){{ $plan->id === $license->subscription_plan_id ? ' · current' : '' }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="md:col-span-3" x-show="action === 'change_plan'">
+            <label class="form-label" for="lifecycle-price">Agreed price per {{ $license->term === 'annual' ? 'year' : 'month' }} <span class="text-slate-400 font-normal">(optional)</span></label>
+            <input id="lifecycle-price" type="number" step="0.01" min="0" name="price" value="{{ old('price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
+        </div>
+        <div class="md:col-span-12">
+            <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="action === 'change_plan' || action === 'reactivate'">(optional)</span></label>
+            <input id="lifecycle-reason" type="text" name="reason" value="{{ old('reason') }}" class="input" maxlength="1000">
+        </div>
+        <div class="md:col-span-12 flex justify-end">
+            <button type="submit" class="btn-primary"
+                x-on:click="if (action === 'terminate' && ! confirm('Terminate this subscription? Its end date becomes the effective date.')) $event.preventDefault()">
+                Save change
+            </button>
+        </div>
+    </form>
+
+    <div class="mt-8">
+        <h3 class="text-base font-semibold text-slate-900 mb-3">History</h3>
+        @if($lifecycleLogs->isEmpty())
+            <p class="text-sm text-slate-500">No changes recorded yet.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-slate-600">
+                        <tr>
+                            <th class="px-4 py-2 text-left font-semibold">When</th>
+                            <th class="px-4 py-2 text-left font-semibold">Action</th>
+                            <th class="px-4 py-2 text-left font-semibold">Effective</th>
+                            <th class="px-4 py-2 text-left font-semibold">Reason / note</th>
+                            <th class="px-4 py-2 text-left font-semibold">By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($lifecycleLogs as $log)
+                            <tr class="border-t border-slate-100 align-top">
+                                <td class="px-4 py-2 text-slate-600 whitespace-nowrap">{{ $log->created_at?->format('Y-m-d H:i') }}</td>
+                                <td class="px-4 py-2 font-medium text-slate-900">{{ ucfirst(str_replace('_', ' ', $log->action)) }}</td>
+                                <td class="px-4 py-2 text-slate-600 whitespace-nowrap">{{ $log->effective_date?->format('Y-m-d') ?? '—' }}</td>
+                                <td class="px-4 py-2 text-slate-600">{{ $log->note ?? '—' }}</td>
+                                <td class="px-4 py-2 text-slate-600">{{ $log->user?->name ?? '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+</section>

@@ -4,6 +4,18 @@
 
         <main class="flex-1 p-6 lg:p-8">
             <div class="w-full space-y-6">
+                @if(session('success'))
+                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
+                @endif
+                @if($errors->any())
+                    <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                        <ul class="list-disc pl-5 space-y-1">
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                     <p class="text-sm text-blue-100 mb-2">License Management</p>
                     <h1 class="text-3xl font-bold tracking-tight">Edit License</h1>
@@ -69,6 +81,8 @@
                                     <option value="expiring" {{ old('status', $license->status) === 'expiring' ? 'selected' : '' }}>Expiring</option>
                                     <option value="expired" {{ old('status', $license->status) === 'expired' ? 'selected' : '' }}>Expired</option>
                                     <option value="suspended" {{ old('status', $license->status) === 'suspended' ? 'selected' : '' }}>Suspended</option>
+                                    <option value="cancelled" {{ old('status', $license->status) === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                                    <option value="terminated" {{ old('status', $license->status) === 'terminated' ? 'selected' : '' }}>Terminated</option>
                                 </select>
                             </div>
 
@@ -84,6 +98,8 @@
                         </div>
                     </form>
                 </section>
+
+                @include('licenses.partials.lifecycle', ['license' => $license])
             </div>
         </main>
     </div>

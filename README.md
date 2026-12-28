@@ -224,6 +224,19 @@ Set real mail settings in `.env` (`MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL
 Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example.com`,
 `REMINDER_SEND_AT=08:00`. Check what would be sent with `php artisan reminders:send --dry-run`.
 
+### Quotations, contracts and payments
+
+- Quotations and Contracts are in the sidebar for roles with `commercial.view` (admin, staff).
+  Accepting a quotation creates the contract, one instalment for its value, and a subscription
+  per quoted line.
+- Payments are recorded against a contract and fill its instalments oldest first, so partial
+  payments and overpayments need no manual matching. Balances and overdue amounts follow.
+- HUB records invoice numbers from the accounting system; it does not issue invoices.
+- New quotations and contracts start in `DEFAULT_CURRENCY`; totals are never added across
+  currencies.
+- Attachments are stored on the `local` disk (`storage/app/private`), not in `public/`, and are
+  downloaded through the app with permission checks. Include that folder in backups.
+
 ## Core Workflow Notes
 
 After signing in, the main workflows are:
