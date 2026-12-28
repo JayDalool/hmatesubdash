@@ -1,9 +1,12 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Payment;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 test('a disabled user who is still signed in cannot change their password, and can still log out', function () {
     $user = User::factory()->role('disabled')->create(['email' => 'disabled@example.test']);
@@ -37,4 +40,21 @@ test('a payment of 0 is refused when it is added and when it is changed', functi
     $this->put(route('payments.update', $payment), ['amount' => '0.01', 'paid_at' => '2027-01-10'])
         ->assertSessionHasNoErrors();
     expect((float) $payment->fresh()->amount)->toBe(0.01);
+});
+
+test('signed-in pages are not stored by the browser, and file downloads still work', function () {
+    Storage::fake('local');
+    $client = Client::factory()->create();
+    $this->actingAs(User::factory()->create());
+
+    foreach ([route('dashboard'), route('clients.show', $client), route('profile.edit'), route('password.confirm')] as $url) {
+        expect($this->get($url)->assertOk()->headers->get('Cache-Control'))->toContain('no-store');
+    }
+
+    $this->post(route('attachments.store', ['clients', $client->id]), ['file' => UploadedFile::fake()->createWithContent('po.pdf', 'scan')])
+        ->assertSessionHasNoErrors();
+    $download = $this->get(route('attachments.download', Attachment::sole()))->assertOk()->assertDownload('po.pdf');
+    expect($download->streamedContent())->toBe('scan');
+
+    $this->get(route('reports.show', ['payments', 'format' => 'csv']))->assertOk()->assertDownload();
 });
