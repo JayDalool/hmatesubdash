@@ -47,22 +47,29 @@ class SubscriptionPriceHistoryController extends Controller
             $branch = $client->branches()->findOrFail($data['branch_id']);
         }
 
+        // The price changed is the agreed price on the subscription the client or branch screen shows.
+        $subscription = $branch
+            ? $branch->primarySubscription()
+            : $client->primarySubscription();
+
+        if (!$subscription) {
+            return back()->withErrors([
+                'new_price' => 'There is no subscription to change the price of. Set one on the Subscription tab first.',
+            ]);
+        }
+
         SubscriptionPriceHistory::create([
             'client_id' => $client->getKey(),
             'branch_id' => $branch?->id,
-            'old_price'           => $branch?->price_per_month ?? $client->price_per_month,
+            'client_product_subscription_id' => $subscription->id,
+            'old_price'           => $subscription->price ?? 0,
             'new_price'           => $data['new_price'],
-            'reason'              => $data['reason'],
+            'reason'              => $data['reason'] ?? null,
             'changed_by_user_id'  => Auth::id(),
             'changed_at'          => now(),
         ]);
 
-        // Update price on client or branch model
-        if ($branch) {
-            $branch->update(['price_per_month' => $data['new_price']]);
-        } else {
-            $client->update(['price_per_month' => $data['new_price']]);
-        }
+        $subscription->update(['price' => $data['new_price']]);
 
         return back()->with('success', 'Subscription price updated.');
     }

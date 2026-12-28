@@ -17,8 +17,6 @@ class DbCredentialController extends Controller
             'db_username' => 'required|string',
             'db_password' => 'nullable|string',
             'link' => 'nullable|url',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $client->db_password);
@@ -43,8 +41,6 @@ class DbCredentialController extends Controller
             'db_username' => 'required|string',
             'db_password' => 'nullable|string',
             'link' => 'nullable|url',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $branch->db_password);
@@ -67,8 +63,6 @@ class DbCredentialController extends Controller
             'db_username' => 'required|string',
             'db_password' => 'nullable|string',
             'link' => 'nullable|url',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $model->db_password ?? null);
@@ -97,8 +91,6 @@ class DbCredentialController extends Controller
             'db_username' => 'required|string',
             'db_password' => 'nullable|string',
             'link' => 'nullable|url',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $client->update($validated);

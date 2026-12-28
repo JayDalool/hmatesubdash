@@ -28,19 +28,14 @@ class BranchController extends Controller
         $data = $request->validate([
             'name' => 'required|string',
             'location' => 'nullable|string',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
-            'price_per_month' => 'nullable|numeric|min:0',
             'db_name' => 'nullable|string',
             'db_host' => 'nullable|string',
         ]);
 
+        // The branch's subscription is set afterwards on its Subscription tab.
         $client->branches()->create($this->withoutCredentialsUnlessAllowed([
             'name' => $data['name'],
             'location' => $data['location'] ?? null,
-            'subscription_start_date' => $data['subscription_start_date'] ?? null,
-            'subscription_end_date' => $data['subscription_end_date'] ?? null,
-            'price_per_month' => $data['price_per_month'] ?? 0,
             'db_name' => $data['db_name'] ?? null,
             'db_host' => $data['db_host'] ?? null,
         ]));
@@ -53,8 +48,8 @@ class BranchController extends Controller
     {
         abort_unless($branch->client_id === $client->id, 404);
 
-        $branch->refresh();
-        $plans = SubscriptionPlan::all();
+        $branch->refresh()->load('subscriptions.plan');
+        $plans = SubscriptionPlan::with('product')->get();
 
         return view('branches.show', compact('client', 'branch', 'plans'));
     }
@@ -73,14 +68,11 @@ class BranchController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'location' => 'nullable|string',
-            'price_per_month' => 'nullable|numeric|min:0',
             'db_host' => 'nullable|string',
             'db_port' => 'nullable|string',
             'db_name' => 'nullable|string',
             'db_username' => 'nullable|string',
             'db_password' => 'nullable|string',
-            'subscription_start_date' => 'nullable|date',
-            'subscription_end_date' => 'nullable|date|after_or_equal:subscription_start_date',
         ]);
 
         $branch->update($this->withoutCredentialsUnlessAllowed($data));

@@ -74,8 +74,8 @@
                                 @endphp
 
                                 <tr class="border-b border-slate-100">
-                                    <td class="px-6 py-4 font-medium text-slate-900">{{ $license->client->name }}</td>
-                                    <td class="px-6 py-4 text-slate-700">{{ $license->product->name }}</td>
+                                    <td class="px-6 py-4 font-medium text-slate-900">{{ $license->client->name }}{{ $license->branch ? ' · ' . $license->branch->name : '' }}</td>
+                                    <td class="px-6 py-4 text-slate-700">{{ $license->product->name }}{{ $license->plan ? ' · ' . $license->plan->name : '' }}</td>
                                     <td class="px-6 py-4 text-slate-600">{{ $license->license_key ?: '—' }}</td>
                                     <td class="px-6 py-4 text-slate-600">{{ $license->start_date?->format('Y-m-d') ?? '—' }}</td>
                                     <td class="px-6 py-4 text-slate-600">{{ $license->end_date?->format('Y-m-d') ?? '—' }}</td>
@@ -91,11 +91,13 @@
                                             <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
                                             @endcan
 
+                                            @can('subscriptions.edit')
                                             <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn-danger btn-sm">Delete</button>
                                             </form>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>

@@ -43,6 +43,8 @@
                                 @error('product_id') <p class="mt-2 text-sm text-rose-600">{{ $message }}</p> @enderror
                             </div>
 
+                            @include('licenses.partials.branch-and-plan')
+
                             <div class="xl:col-span-4">
                                 <label class="form-label">License Key</label>
                                 <input type="text" name="license_key" value="{{ old('license_key') }}" class="input" placeholder="Optional">

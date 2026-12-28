@@ -31,27 +31,13 @@ class ClientController extends Controller
             });
         }
 
-        $clients = $query->get();
+        $clients = $query->with('clientSubscriptions')->get();
 
-        $activeCount = $clients->filter(function ($c) use ($now) {
-            if ($c->is_suspended) return false;
-            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
-            return $end && $now->lte($end) && $now->diffInMonths($end) > 3;
-        })->count();
-
-        $expiringCount = $clients->filter(function ($c) use ($now) {
-            if ($c->is_suspended) return false;
-            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
-            return $end && $now->lte($end) && $now->diffInMonths($end) <= 3;
-        })->count();
-
-        $expiredCount = $clients->filter(function ($c) use ($now) {
-            if ($c->is_suspended) return false;
-            $end = $c->subscription_end_date ? \Carbon\Carbon::parse($c->subscription_end_date) : null;
-            return !$end || $now->gt($end);
-        })->count();
-
-        $suspendedCount = $clients->filter(fn($c) => (bool) $c->is_suspended)->count();
+        $statusCounts = $clients->countBy(fn (Client $c) => $c->subscriptionStatus());
+        $activeCount = $statusCounts->get('active', 0);
+        $expiringCount = $statusCounts->get('expiring', 0);
+        $expiredCount = $statusCounts->get('expired', 0);
+        $suspendedCount = $statusCounts->get('suspended', 0);
 
         return view('clients.index', compact(
             'clients', 'search', 'activeCount', 'expiringCount', 'expiredCount', 'suspendedCount'
@@ -106,19 +92,21 @@ class ClientController extends Controller
     public function show(Client $client)
     {
         $client->load([
-            'subscriptionPlan.features',
-            'branches',
+            'clientSubscriptions.plan.features',
+            'branches.subscriptions',
             'contacts',
             'payments.branch',
             'notes.user',
             'productSubscriptions.product',
+            'productSubscriptions.branch',
+            'productSubscriptions.plan',
             'productSubscriptions.logs.user',
         ]);
 
-        $plans = SubscriptionPlan::all();
+        $plans = SubscriptionPlan::with('product')->get();
         $features = Feature::all();
         $products = Product::where('is_active', true)->orderBy('name')->get();
-        $planFeatures = $client->subscriptionPlan?->features ?? collect();
+        $planFeatures = $client->primarySubscription()?->plan?->features ?? collect();
 
         return view('clients.show', compact(
             'client',

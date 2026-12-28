@@ -18,11 +18,8 @@ class BranchControllerTest extends TestCase
             'client_id' => $client->id,
             'name' => 'Main Branch',
             'location' => 'Doha',
-            'price_per_month' => 45.00,
             'db_host' => '127.0.0.1',
             'db_name' => 'branch_db',
-            'subscription_start_date' => '2026-04-01',
-            'subscription_end_date' => '2026-06-01',
         ], $overrides));
     }
 
@@ -46,9 +43,6 @@ class BranchControllerTest extends TestCase
         $response = $this->actingAs($user)->post(route('branches.store', $client), [
             'name' => 'New Branch',
             'location' => 'Downtown',
-            'price_per_month' => 90.00,
-            'subscription_start_date' => '2026-04-01',
-            'subscription_end_date' => '2026-07-01',
             'db_name' => 'new_branch_db',
             'db_host' => '10.0.0.10',
         ]);
@@ -81,14 +75,11 @@ class BranchControllerTest extends TestCase
         $response = $this->actingAs($user)->put(route('branches.update', [$client, $branch]), [
             'name' => 'Updated Branch',
             'location' => 'Updated Location',
-            'price_per_month' => 120.00,
             'db_host' => '10.0.0.20',
             'db_port' => '3306',
             'db_name' => 'updated_db',
             'db_username' => 'updated_user',
             'db_password' => 'updated_pass',
-            'subscription_start_date' => '2026-04-01',
-            'subscription_end_date' => '2026-08-01',
         ]);
 
         $response->assertSessionHasNoErrors();

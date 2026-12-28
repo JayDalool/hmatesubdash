@@ -86,8 +86,10 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/clients/{client}/licenses/create', function (\App\Models\Client $client) {
             $products = \App\Models\Product::where('is_active', true)->orderBy('name')->get();
+            $branches = $client->branches()->orderBy('name')->get();
+            $plans = \App\Models\SubscriptionPlan::with('product')->orderBy('name')->get();
 
-            return view('licenses.create-for-client', compact('client', 'products'));
+            return view('licenses.create-for-client', compact('client', 'products', 'branches', 'plans'));
         })->name('clients.licenses.create');
     });
 

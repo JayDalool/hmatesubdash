@@ -1,9 +1,7 @@
 @props(['entity', 'type'])
 
 @php
-  $now = now();
-  $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
-  $status = $entity->is_suspended ? 'Suspended' : (!$end || $now->gt($end) ? 'Expired' : ($now->diffInMonths($end) <= 3 ? 'Expiring Soon' : 'Active'));
+  $status = \App\Models\ClientProductSubscription::statusLabel($entity->subscriptionStatus());
 @endphp
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-800">

@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 class Feature extends Model
 {
-    protected $fillable = ['name', 'description'];
+    protected $fillable = ['product_id', 'name', 'description'];
 
     public function plans()
     {

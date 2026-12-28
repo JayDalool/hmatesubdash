@@ -8,6 +8,7 @@
   <div class="max-w-6xl mx-auto py-8 px-4 space-y-8">
     <div><a href="{{ route('clients.show', $client) }}" class="btn-secondary inline-block">⬅ Back to Client</a></div>
 
+    @can('subscriptions.edit')
     <div class="bg-white p-6 rounded-xl shadow-md space-y-4">
       <h3 class="text-lg font-semibold text-indigo-800">Add New Price Change</h3>
       <form action="{{ route('subscription-history.store', $client) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
@@ -42,6 +43,7 @@
         </div>
       </form>
     </div>
+    @endcan
 
     @if(session('success'))
       <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">

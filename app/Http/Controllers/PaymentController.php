@@ -26,6 +26,7 @@ class PaymentController extends Controller
             'paid_at' => $data['paid_at'],
             'method' => $data['method'] ?? null,
             'branch_id' => $data['branch_id'] ?? null,
+            'client_product_subscription_id' => $this->onlySubscriptionId($client, $data['branch_id'] ?? null),
         ]);
 
         return isset($data['branch_id'])
@@ -49,5 +50,16 @@ class PaymentController extends Controller
     {
         $payment->delete();
         return back()->with('success', 'Payment deleted.');
+    }
+
+    // Link the payment to a subscription only when there is no doubt which one it pays for.
+    // With several, it stays unlinked until payments are matched to contract instalments.
+    private function onlySubscriptionId(Client $client, ?int $branchId): ?int
+    {
+        $ids = $client->productSubscriptions()
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId), fn ($q) => $q->whereNull('branch_id'))
+            ->pluck('id');
+
+        return $ids->count() === 1 ? $ids->first() : null;
     }
 }

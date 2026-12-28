@@ -1,21 +1,9 @@
 <x-app-layout>
     @php
-        $getStatusAndBadge = function ($entity) {
-            $now = now();
-            $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
-
-            if (!empty($entity->is_suspended)) {
-                return ['Suspended', 'bg-blue-100 text-blue-700'];
-            } elseif (!$end || $now->gt($end)) {
-                return ['Expired', 'bg-rose-100 text-rose-700'];
-            } elseif ($now->diffInMonths($end) <= 3) {
-                return ['Expiring Soon', 'bg-amber-100 text-amber-700'];
-            } else {
-                return ['Active', 'bg-emerald-100 text-emerald-700'];
-            }
-        };
-
-        [$status, $badge] = $getStatusAndBadge($client);
+        $subscription = $client->primarySubscription();
+        $statusKey = $client->subscriptionStatus();
+        $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
+        $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
@@ -49,7 +37,7 @@
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                     <p class="text-sm text-slate-500">Subscription Plan</p>
                     <h3 class="mt-2 text-lg font-bold text-slate-900">
-                        {{ $plans->find($client->subscription_plan_id)?->name ?? 'N/A' }}
+                        {{ $subscription?->plan?->name ?? 'N/A' }}
                     </h3>
                     <p class="mt-2 text-xs text-slate-400">Current assigned plan</p>
                 </div>
@@ -120,9 +108,9 @@
                                 <div class="bg-slate-50 border border-slate-200 p-5 rounded-2xl text-sm text-slate-700">
                                     <h5 class="text-base font-semibold mb-3 text-slate-900">Subscription Overview</h5>
                                     <ul class="list-disc pl-5 space-y-1">
-                                        <li><strong>Plan:</strong> {{ $plans->find($client->subscription_plan_id)?->name ?? 'N/A' }}</li>
-                                        <li><strong>Monthly Price:</strong> ${{ $client->price_per_month }}</li>
-                                        <li><strong>Discount:</strong> {{ $client->discount_percent }}%</li>
+                                        <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
+                                        <li><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+                                        <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
                                         @can('payments.view')
                                         <li><strong>Amount Paid:</strong> ${{ number_format($client->payments->sum('amount'), 2) }}</li>
                                         @endcan
@@ -168,8 +156,8 @@
                                         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
                                             <div class="flex items-start justify-between gap-3">
                                                 <div>
-                                                    <h5 class="text-lg font-semibold text-slate-900">{{ $license->product->name }}</h5>
-                                                    <p class="text-xs text-slate-500">{{ $license->license_key ?: 'No license key' }}</p>
+                                                    <h5 class="text-lg font-semibold text-slate-900">{{ $license->product->name }}{{ $license->plan ? ' · ' . $license->plan->name : '' }}</h5>
+                                                    <p class="text-xs text-slate-500">{{ $license->branch ? 'Branch: ' . $license->branch->name : 'Whole client' }} · {{ $license->license_key ?: 'No license key' }}</p>
                                                 </div>
 
                                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $licenseBadge }}">
@@ -281,6 +269,7 @@
                                                 </a>
                                                 @endcan
 
+                                                @can('subscriptions.edit')
                                                 <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                     @csrf
                                                     @method('DELETE')
@@ -288,6 +277,7 @@
                                                         Delete
                                                     </button>
                                                 </form>
+                                                @endcan
                                             </div>
                                         </div>
                                     @empty
@@ -335,19 +325,15 @@
                                                 </div>
 
                                                 <div class="text-xs text-slate-600 space-y-1">
-                                                    <p><strong>Start:</strong> {{ $branch->subscription_start_date }}</p>
-                                                    <p><strong>End:</strong> {{ $branch->subscription_end_date ?? 'N/A' }}</p>
-                                                    <p><strong>Price/mo:</strong> ${{ $branch->price_per_month }}</p>
+                                                    @php $branchSubscription = $branch->primarySubscription(); @endphp
+                                                    <p><strong>Start:</strong> {{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
+                                                    <p><strong>End:</strong> {{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
+                                                    <p><strong>Price:</strong> ${{ $branchSubscription?->price ?? '0.00' }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                                 </div>
 
                                                 @php
-                                                    $now = now();
-                                                    $end = $branch->subscription_end_date ? \Carbon\Carbon::parse($branch->subscription_end_date) : null;
-                                                    $branchStatus = !$end || $now->gt($end)
-                                                        ? ['Expired','bg-rose-100 text-rose-700']
-                                                        : ($now->diffInMonths($end) <= 3
-                                                            ? ['Expiring','bg-amber-100 text-amber-700']
-                                                            : ['Active','bg-emerald-100 text-emerald-700']);
+                                                    $branchStatusKey = $branch->subscriptionStatus();
+                                                    $branchStatus = [\App\Models\ClientProductSubscription::statusLabel($branchStatusKey), \App\Models\ClientProductSubscription::statusBadge($branchStatusKey)];
                                                 @endphp
 
                                                 <span class="inline-block px-2.5 py-1 text-[11px] font-semibold rounded-full {{ $branchStatus[1] }}">
@@ -543,11 +529,15 @@
                             <div id="subscription" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Client Subscription</h4>
 
+                                @can('subscriptions.edit')
                                 <x-subscription-form
                                     :entity="$client"
                                     :plans="$plans"
                                     :action="route('subscriptions.update', ['type' => 'client', 'id' => $client->id])"
                                 />
+                                @else
+                                <p class="text-sm text-slate-500">Your role can view this subscription but not change it.</p>
+                                @endcan
                             </div>
 
                             @can('credentials.view')

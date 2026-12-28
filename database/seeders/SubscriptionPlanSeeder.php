@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use App\Models\Product;
 use App\Models\SubscriptionPlan;
 
 class SubscriptionPlanSeeder extends Seeder
@@ -63,8 +64,11 @@ class SubscriptionPlanSeeder extends Seeder
             ],
         ];
 
+        // These are the H-Mate plans.
+        $hmate = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+
         foreach ($plans as $plan) {
-            SubscriptionPlan::create($plan);
+            SubscriptionPlan::create($plan + ['product_id' => $hmate->id]);
         }
     }
 }

@@ -12,36 +12,24 @@ class Client extends Model
 
     protected $fillable = [
         'name',
-        'subscription_plan_id',
         'location',
         'db_host',
         'db_port',
         'db_name',
         'db_username',
         'db_password',
-        'subscription_start_date',
-        'subscription_end_date',
-        'renewal_date',
-        'price_per_month',
         'amount_paid',
         'status',
-        'suspended_features',
-        'is_suspended',
-        'discount_percent',
-        'term',
         'link',
     ];
 
+    // The subscription columns still on this table (subscription_plan_id, dates, price_per_month,
+    // discount_percent, term, is_suspended, suspended_features) are no longer read or written.
+    // Subscriptions live in client_product_subscriptions; the columns go in a later migration.
+
     protected $casts = [
         'db_password' => 'encrypted',
-        'subscription_start_date' => 'date',
-        'subscription_end_date' => 'date',
-        'renewal_date' => 'date',
-        'price_per_month' => 'decimal:2',
         'amount_paid' => 'decimal:2',
-        'discount_percent' => 'decimal:2',
-        'is_suspended' => 'boolean',
-        'suspended_features' => 'array',
     ];
 
     public function contacts()
@@ -71,14 +59,27 @@ class Client extends Model
             ->orderByDesc('id');
     }
 
-    public function subscriptionPlan()
-    {
-        return $this->belongsTo(SubscriptionPlan::class);
-    }
 
+    // Every subscription of this client, its branches' included.
     public function productSubscriptions()
     {
         return $this->hasMany(ClientProductSubscription::class);
+    }
+
+    // Subscriptions that cover the whole client rather than one branch.
+    public function clientSubscriptions()
+    {
+        return $this->hasMany(ClientProductSubscription::class)->whereNull('branch_id');
+    }
+
+    public function primarySubscription(): ?ClientProductSubscription
+    {
+        return ClientProductSubscription::primaryOf($this->clientSubscriptions);
+    }
+
+    public function subscriptionStatus(): string
+    {
+        return ClientProductSubscription::statusOf($this->primarySubscription());
     }
 
     public function products()

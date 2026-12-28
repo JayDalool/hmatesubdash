@@ -4,20 +4,12 @@
   @method('PUT')
 
   @php
-      $now = now();
-      $end = $entity->subscription_end_date ? \Carbon\Carbon::parse($entity->subscription_end_date) : null;
-      $price = $entity->subscriptionPlan->price ?? 0;
-      $discount = $entity->discount_percent ?? 0;
-
-      if (old('is_suspended', $entity->is_suspended)) {
-          $status = 'Suspended'; $badge = 'bg-blue-100 text-blue-700';
-      } elseif (!$end || $now->gt($end)) {
-          $status = 'Expired'; $badge = 'bg-rose-100 text-rose-700';
-      } elseif ($now->diffInMonths($end) <= 3) {
-          $status = 'Expiring Soon'; $badge = 'bg-amber-100 text-amber-700';
-      } else {
-          $status = 'Active'; $badge = 'bg-emerald-100 text-emerald-700';
-      }
+      // Reads the subscription the client or branch screen shows (see primarySubscription()).
+      $subscription = $subscription ?? $entity->primarySubscription();
+      $statusKey = old('is_suspended') ? 'suspended' : \App\Models\ClientProductSubscription::statusOf($subscription);
+      $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
+      $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
+      $planId = old('subscription_plan_id', $subscription?->subscription_plan_id);
   @endphp
 
   <div class="flex items-center justify-between mb-4">
@@ -26,7 +18,7 @@
   </div>
 
   <div x-data="subscriptionForm()"
-       x-init="init({{ old('subscription_plan_id', $entity->subscription_plan_id ?? 0) }}, {{ $plans->find(old('subscription_plan_id', $entity->subscription_plan_id))?->price ?? 0 }}, '{{ old('subscription_start_date', optional($entity->subscription_start_date)->format('Y-m-d') ?? now()->toDateString()) }}', {{ old('discount_percent', $entity->discount_percent ?? 0) }}, '{{ old('term', $entity->term ?? 'monthly') }}', {{ old('is_suspended', $entity->is_suspended) ? 'true' : 'false' }})"
+       x-init="start(@js((int) $planId), @js((float) ($plans->find($planId)?->price ?? 0)), @js(old('subscription_start_date', $subscription?->start_date?->format('Y-m-d') ?? now()->toDateString())), @js((float) old('discount_percent', $subscription?->discount_percent ?? 0)), @js(old('term', $subscription?->term ?? 'monthly')), @js((bool) old('is_suspended', $subscription?->status === 'suspended')))"
        class="space-y-4">
 
     {{-- Plan Selection --}}
@@ -103,7 +95,7 @@ function subscriptionForm() {
   return {
     plans: @json($plans->map(fn($p) => [
       'id' => $p->id,
-      'label' => $p->name . ' - $' . $p->price . '/mo',
+      'label' => ($p->product ? $p->product->name . ' · ' : '') . $p->name . ' - $' . $p->price . '/mo',
       'price' => $p->price
     ])),
     selectedPlan: null,
@@ -116,7 +108,8 @@ function subscriptionForm() {
     renewalDate: '',
     endDate: '',
 
-    init(planId, price, start, discount, term, suspended) {
+    // Not named init(): Alpine calls a component's init() by itself, before x-init passes the values.
+    start(planId, price, start, discount, term, suspended) {
       this.selectedPlan = planId;
       this.basePrice = price;
       this.startDate = start;

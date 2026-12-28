@@ -15,6 +15,7 @@ class Payment extends Model
         'method',
         'client_id',
         'branch_id',
+        'client_product_subscription_id',
     ];
 
 
@@ -26,6 +27,11 @@ class Payment extends Model
     public function branch()
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function subscription()
+    {
+        return $this->belongsTo(ClientProductSubscription::class, 'client_product_subscription_id');
     }
 
 }
