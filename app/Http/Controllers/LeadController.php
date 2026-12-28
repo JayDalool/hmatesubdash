@@ -31,8 +31,10 @@ class LeadController extends Controller
             ->orderByRaw('next_follow_up_on is null')->orderBy('next_follow_up_on')->latest('id')
             ->paginate(30)->withQueryString();
 
-        $pipeline = Lead::select('stage', DB::raw('count(*) as leads'), DB::raw('coalesce(sum(expected_value), 0) as value'))
-            ->groupBy('stage')->get()->keyBy('stage');
+        // Totals per currency, so values entered under different currency settings are not added up.
+        $pipeline = Lead::select('stage', 'currency', DB::raw('count(*) as leads'), DB::raw('coalesce(sum(expected_value), 0) as value'))
+            ->groupBy('stage', 'currency')->get()->groupBy('stage')
+            ->map(fn ($rows) => (object) ['leads' => $rows->sum('leads'), 'value' => $rows->mapWithKeys(fn ($r) => [$r->currency => (float) $r->value])->sortKeys()->all()]);
         $due = Lead::open()->whereDate('next_follow_up_on', '<=', today())->count();
 
         return view('leads.index', ['leads' => $leads, 'pipeline' => $pipeline, 'due' => $due, 'stage' => $stage, 'search' => $search, 'staff' => $this->staff()]);
@@ -150,6 +152,7 @@ class LeadController extends Controller
         if ($request->user()->can('commercial.edit')) {
             return redirect()->route('quotations.create', array_filter([
                 'client_id' => $client->id, 'product_id' => $lead->product_id, 'subscription_plan_id' => $lead->subscription_plan_id,
+                'quantity' => $lead->branches_count, 'lead_id' => $lead->id,
             ]))->with('success', "Client {$client->name} created from the lead. Now prepare the quotation.");
         }
 
