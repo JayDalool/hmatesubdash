@@ -43,6 +43,12 @@
       </form>
     </div>
 
+    @if(session('success'))
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        {{ session('success') }}
+      </div>
+    @endif
+
     <div class="bg-white p-6 rounded-xl shadow-md">
       <h3 class="text-lg font-semibold text-indigo-800 mb-4">Change Log</h3>
       <div class="overflow-x-auto">
@@ -54,6 +60,9 @@
               <th class="px-4 py-2 font-medium">New Price</th>
               <th class="px-4 py-2 font-medium">Reason</th>
               <th class="px-4 py-2 font-medium">Changed At</th>
+              @can('history.delete')
+                <th class="px-4 py-2 font-medium"><span class="sr-only">Actions</span></th>
+              @endcan
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-200">
@@ -68,9 +77,19 @@
                 <td class="px-4 py-2 text-gray-500">
                   {{ \Carbon\Carbon::parse($entry->changed_at)->format('M d, Y H:i') }}
                 </td>
+                @can('history.delete')
+                  <td class="px-4 py-2 text-right">
+                    <form method="POST" action="{{ route('subscription-history.destroy', [$client, $entry]) }}"
+                          onsubmit="return confirm('Delete this price change? The current price is not changed.')">
+                      @csrf
+                      @method('DELETE')
+                      <button type="submit" class="btn-danger btn-sm">Delete</button>
+                    </form>
+                  </td>
+                @endcan
               </tr>
             @empty
-              <tr><td colspan="5" class="text-center py-4 text-gray-400">No changes recorded yet.</td></tr>
+              <tr><td colspan="{{ auth()->user()->can('history.delete') ? 6 : 5 }}" class="text-center py-4 text-gray-400">No changes recorded yet.</td></tr>
             @endforelse
           </tbody>
         </table>

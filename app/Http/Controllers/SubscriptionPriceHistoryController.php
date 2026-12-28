@@ -67,8 +67,21 @@ class SubscriptionPriceHistoryController extends Controller
         return back()->with('success', 'Subscription price updated.');
     }
 
-    public function destroy(SubscriptionPriceHistory $subscriptionHistory)
+    // The route is /clients/{client}/subscription-history/{subscriptionHistory}. Laravel passes
+    // route parameters in order, so $client must be declared or it lands in $subscriptionHistory.
+    public function destroy(Client $client, SubscriptionPriceHistory $subscriptionHistory)
     {
+        abort_unless($subscriptionHistory->client()->is($client), 404);
+
+        // Deleting removes part of the price record, so keep what was deleted.
+        activity('subscription-history')
+            ->causedBy(Auth::user())
+            ->performedOn($client)
+            ->withProperties(['deleted' => $subscriptionHistory->only([
+                'id', 'branch_id', 'old_price', 'new_price', 'reason', 'changed_by_user_id', 'changed_at',
+            ])])
+            ->log('deleted price history entry');
+
         $subscriptionHistory->delete();
 
         return back()->with('success', 'Price history entry deleted.');

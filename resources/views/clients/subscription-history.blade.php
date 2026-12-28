@@ -153,9 +153,15 @@
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200">
-            <h5 class="text-lg font-semibold text-slate-900">Subscription Change History</h5>
-            <p class="text-sm text-slate-500">Historical plan and price updates for the client and its branches.</p>
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div>
+                <h5 class="text-lg font-semibold text-slate-900">Subscription Change History</h5>
+                <p class="text-sm text-slate-500">Historical plan and price updates for the client and its branches.</p>
+            </div>
+            {{-- Manual price changes are kept in a separate log (subscription_price_histories). --}}
+            <a href="{{ route('subscription-history.index', $client) }}" class="btn-secondary btn-sm whitespace-nowrap">
+                Price History
+            </a>
         </div>
 
         @if($historyRows->count())
