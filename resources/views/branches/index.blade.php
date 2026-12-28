@@ -7,6 +7,7 @@
 
   <div class="py-8 bg-gray-50 min-h-screen">
     <div class="max-w-6xl mx-auto px-4 space-y-6">
+      <x-flash />
       <div class="flex justify-between items-center">
         @can('clients.edit')
         <a href="{{ route('branches.create', $client) }}"

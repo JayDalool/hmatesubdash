@@ -10,6 +10,8 @@
         @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
+            {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}
+            <x-flash />
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                     <div>
@@ -145,12 +147,6 @@
                                     </a>
                                     @endcan
                                 </div>
-
-                                @if(session('success'))
-                                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                                        {{ session('success') }}
-                                    </div>
-                                @endif
 
                                 <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
                                     @forelse($client->productSubscriptions as $license)

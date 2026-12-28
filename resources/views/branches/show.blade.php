@@ -17,6 +17,12 @@
     </aside>
 
     <div class="flex-1 min-w-0 bg-white rounded-lg shadow p-6 space-y-6">
+      <x-flash />
+      @if($errors->any())
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
+          <ul class="list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+      @endif
       @php
         $tabs = ['info'=>'Info','contacts'=>'Contacts','payments'=>'Payments','subscription'=>'Subscription','subscription-history'=>'Sub History','db'=>'DB Info'];
         if (! auth()->user()->can('payments.view')) unset($tabs['payments']);
