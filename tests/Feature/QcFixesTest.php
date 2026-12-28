@@ -198,3 +198,25 @@ test('login still sends a user who may open the dashboard there', function () {
     $this->post('/login', ['email' => 'viewer@example.test', 'password' => 'password'])
         ->assertRedirect(route('dashboard', absolute: false));
 });
+
+test('the client timeline lists only the types the user may see', function () {
+    $client = Client::factory()->create();
+    $link = fn (string $type) => route('clients.timeline', [$client, 'type' => $type]);
+
+    $this->actingAs(User::factory()->role('viewer')->create());
+    $page = $this->get(route('clients.timeline', $client))->assertOk();
+    foreach (['subscription', 'note', 'reminder'] as $type) {
+        $page->assertSee($link($type));
+    }
+    foreach (['quotation', 'contract', 'payment', 'ticket', 'backup', 'access', 'lead'] as $type) {
+        $page->assertDontSee($link($type));
+    }
+    $this->get($link('payment'))->assertOk();
+
+    $this->actingAs(User::factory()->role('staff')->create());
+    $page = $this->get(route('clients.timeline', $client))->assertOk();
+    foreach (['subscription', 'quotation', 'contract', 'payment', 'ticket', 'lead'] as $type) {
+        $page->assertSee($link($type));
+    }
+    $page->assertDontSee($link('backup'))->assertDontSee($link('access'));
+});

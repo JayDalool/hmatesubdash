@@ -10,10 +10,12 @@ class ClientTimelineController extends Controller
 {
     public function __invoke(Request $request, Client $client)
     {
-        $type = array_key_exists($request->query('type'), ClientTimeline::LABELS) ? $request->query('type') : null;
+        $types = ClientTimeline::types($request->user());
+        $type = array_key_exists($request->query('type'), $types) ? $request->query('type') : null;
 
         return view('clients.timeline', [
             'client' => $client,
+            'types' => $types,
             'type' => $type,
             'events' => ClientTimeline::for($client, $request->user(), $type),
         ]);
