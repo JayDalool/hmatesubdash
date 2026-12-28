@@ -26,6 +26,7 @@ class Lead extends Model
         'expected_value' => 'decimal:2',
         'next_follow_up_on' => 'date',
         'converted_at' => 'datetime',
+        'won_at' => 'datetime',
     ];
 
     public function product()

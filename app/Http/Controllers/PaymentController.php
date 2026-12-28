@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Payment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
@@ -79,7 +81,17 @@ class PaymentController extends Controller
 
     public function destroy(Payment $payment)
     {
-        $payment->delete();
+        // The scan belongs to the payment; left behind it would be an invoice nobody can reach
+        // from the UI. Files go only after the rows are gone, so a failed delete keeps both.
+        $paths = $payment->attachments()->pluck('path');
+
+        DB::transaction(function () use ($payment) {
+            $payment->attachments()->delete();
+            $payment->delete();
+        });
+
+        Storage::disk(config('commercial.attachments_disk'))->delete($paths->all());
+
         return back()->with('success', 'Payment deleted.');
     }
 
