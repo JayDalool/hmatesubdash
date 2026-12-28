@@ -86,6 +86,26 @@ test('a ticket from H-Mate is linked to the client, branch and subscription, and
     Mail::assertSent(NewTicketNotification::class, 1);
 });
 
+test('a client with tickets cannot be deleted, and a ticket number taken at the same moment moves on', function () {
+    // Another request stores T-<year>-0001 right after this one read the last number.
+    $raced = false;
+    DB::listen(function ($query) use (&$raced) {
+        if (! $raced && str_contains($query->sql, 'from "tickets"') && str_contains($query->sql, 'like')) {
+            $raced = true;
+            DB::table('tickets')->insert([
+                'client_id' => $this->client->id, 'number' => 'T-' . now()->year . '-0001', 'source' => 'manual',
+                'subject' => 'Other', 'status' => 'new', 'priority' => 'medium',
+            ]);
+        }
+    });
+    postTicket($this)->assertCreated();
+    expect(Ticket::where('external_id', 'HM-1001')->sole()->number)->toBe('T-' . now()->year . '-0002');
+
+    $this->actingAs(User::factory()->create());
+    $this->delete(route('clients.destroy', $this->client))->assertSessionHas('error', fn ($m) => str_contains($m, '2 tickets'));
+    expect(Client::find($this->client->id))->not->toBeNull();
+});
+
 test('invalid API input gets a JSON 422', function () {
     $this->withToken($this->key)->post('/api/v1/tickets', ['body' => 'no subject'])
         ->assertStatus(422)->assertJsonValidationErrors(['subject', 'external_id']);

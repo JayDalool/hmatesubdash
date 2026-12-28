@@ -30,6 +30,7 @@ class SendSubscriptionReminders extends Command
         $today = Carbon::today();
         $dryRun = (bool) $this->option('dry-run');
         $sent = 0;
+        $failed = 0;
 
         $subscriptions = ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
             ->whereNotIn('status', ClientProductSubscription::MANUAL_STATUSES)
@@ -68,17 +69,28 @@ class SendSubscriptionReminders extends Command
                 continue;
             }
 
-            $mail = Mail::to($recipients->all());
-            if ($copyTo = config('reminders.copy_to')) {
-                $mail->bcc($copyTo);
+            // One bad address or a mail server hiccup must not stop the reminders after it. Nothing
+            // is logged, so this one is tried again on the next run.
+            try {
+                $mail = Mail::to($recipients->all());
+                if ($copyTo = config('reminders.copy_to')) {
+                    $mail->bcc($copyTo);
+                }
+                $mail->send(new SubscriptionEndingReminder($subscription, $daysLeft));
+            } catch (\Throwable $e) {
+                report($e);
+                $this->error("Not sent {$kind}: {$label}: {$e->getMessage()}");
+                $failed++;
+
+                continue;
             }
-            $mail->send(new SubscriptionEndingReminder($subscription, $daysLeft));
 
             ReminderLog::create([
                 'client_id' => $subscription->client_id,
                 'remindable_type' => $subscription->getMorphClass(),
                 'remindable_id' => $subscription->id,
                 'kind' => $kind,
+                'end_date' => $subscription->end_date->toDateString(),
                 'recipients' => $recipients->values()->all(),
                 'sent_at' => now(),
             ]);
@@ -89,7 +101,7 @@ class SendSubscriptionReminders extends Command
 
         $this->info($dryRun ? 'Dry run: nothing sent.' : "Reminders sent: {$sent}");
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 
     private function alreadySent(ClientProductSubscription $subscription, string $kind): bool
@@ -97,10 +109,12 @@ class SendSubscriptionReminders extends Command
         return ReminderLog::where('remindable_type', $subscription->getMorphClass())
             ->where('remindable_id', $subscription->id)
             ->where('kind', $kind)
+            ->whereDate('end_date', $subscription->end_date->toDateString())
             ->exists();
     }
 
-    // A renewal entered as a new row runs past this one, so this one needs no reminder.
+    // A renewal entered as a new row starts after this one and runs past it, so this one needs no
+    // reminder. Two rows that start together are separate subscriptions, not a renewal.
     private function isRenewed(ClientProductSubscription $subscription): bool
     {
         return ClientProductSubscription::where('client_id', $subscription->client_id)
@@ -109,6 +123,8 @@ class SendSubscriptionReminders extends Command
                 ? $q->where('branch_id', $subscription->branch_id)
                 : $q->whereNull('branch_id'))
             ->where('id', '!=', $subscription->id)
+            ->whereNotIn('status', ['cancelled', 'terminated'])
+            ->whereDate('start_date', '>', $subscription->start_date?->toDateString() ?? '0000-01-01')
             ->whereDate('end_date', '>', $subscription->end_date->toDateString())
             ->exists();
     }
