@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class BackupTarget extends Model
@@ -102,7 +103,11 @@ class BackupTarget extends Model
     // Records a result and keeps it in the history.
     public function record(string $status, ?\DateTimeInterface $lastSuccessAt, ?string $note, string $source, ?User $user): BackupCheck
     {
-        $lastSuccess = $lastSuccessAt ?? ($status === 'successful' ? now() : null);
+        // Eloquent stores a date's wall-clock time as if it were in the app timezone, so a time
+        // reported with another offset (e.g. +14:00) would be stored hours off. Convert it first.
+        $lastSuccess = $lastSuccessAt
+            ? Carbon::instance($lastSuccessAt)->setTimezone(config('app.timezone'))
+            : ($status === 'successful' ? now() : null);
 
         $this->status = $status;
         $this->last_checked_at = now();

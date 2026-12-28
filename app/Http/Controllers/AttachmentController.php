@@ -78,11 +78,15 @@ class AttachmentController extends Controller
         return back()->with('success', 'File removed.');
     }
 
-    // Client files follow the client permissions; quotation and contract files the commercial ones.
+    // Files on a ticket follow the ticket permissions. Every other attachment is a commercial
+    // document (signed contracts, purchase orders, quotes), so the commercial permissions decide,
+    // on a client too: clients.view alone does not show the commercial tab the files are listed
+    // on. A file whose record is gone is no one's to open.
     private function permission($model, bool $edit): string
     {
+        abort_if($model === null, 404);
+
         $area = match (true) {
-            $model instanceof Client => 'clients',
             $model instanceof \App\Models\TicketMessage => 'tickets',
             $model instanceof \App\Models\Payment => 'payments',
             default => 'commercial',

@@ -46,17 +46,18 @@ class PaymentInstalmentController extends Controller
             'every' => 'required|in:1,3,6,12',
         ]);
 
-        $total = (float) $contract->value;
+        // In whole cents: float division can leave the last instalment a cent off.
+        $totalCents = (int) round((float) $contract->value * 100);
         $count = (int) $data['count'];
-        $each = floor($total / $count * 100) / 100;
+        $eachCents = intdiv($totalCents, $count);
         $first = Carbon::parse($data['first_due_date']);
 
-        DB::transaction(function () use ($contract, $count, $each, $total, $first, $data) {
+        DB::transaction(function () use ($contract, $count, $eachCents, $totalCents, $first, $data) {
             $contract->instalments()->delete();
             for ($i = 0; $i < $count; $i++) {
                 $contract->instalments()->create([
                     'due_date' => $first->copy()->addMonthsNoOverflow($i * (int) $data['every']),
-                    'amount' => $i === $count - 1 ? round($total - $each * ($count - 1), 2) : $each,
+                    'amount' => ($i === $count - 1 ? $totalCents - $eachCents * ($count - 1) : $eachCents) / 100,
                     'description' => 'Instalment ' . ($i + 1) . " of {$count}",
                 ]);
             }

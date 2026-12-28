@@ -141,9 +141,14 @@
                             <li class="flex items-center justify-between gap-2">
                                 <span>{{ $delivery->event }} · {{ $delivery->created_at->format('m-d H:i') }}</span>
                                 <span class="{{ $delivery->status === 'delivered' ? 'text-emerald-700' : ($delivery->status === 'failed' ? 'text-rose-700 font-semibold' : 'text-amber-700') }}">
-                                    {{ ucfirst($delivery->status) }}{{ $delivery->status !== 'delivered' && $delivery->attempts ? " ({$delivery->attempts} tries)" : '' }}
+                                    {{ ucfirst($delivery->status) }}{{ $delivery->status !== 'delivered' && $delivery->attempts ? " ({$delivery->attempts} " . Str::plural('try', $delivery->attempts) . ')' : '' }}
                                 </span>
                             </li>
+                            @if($canEdit && $delivery->status !== 'delivered')
+                                <li class="text-right">
+                                    <form method="POST" action="{{ route('tickets.deliveries.retry', [$ticket, $delivery]) }}">@csrf <button class="text-indigo-700 hover:underline">Retry now</button></form>
+                                </li>
+                            @endif
                         @endforeach
                     </ul>
                 </section>

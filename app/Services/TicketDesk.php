@@ -4,15 +4,19 @@ namespace App\Services;
 
 use App\Mail\NewTicketNotification;
 use App\Models\ClientProductSubscription;
+use App\Models\DocumentNumber;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 // Every change to a ticket goes through here, so history, timestamps and webhooks stay consistent.
 class TicketDesk
@@ -23,12 +27,9 @@ class TicketDesk
      */
     public static function fromHmate(Installation $installation, array $data): array
     {
-        $existing = Ticket::where('installation_id', $installation->id)->where('external_id', $data['external_id'])->first();
-        if ($existing) {
-            return [$existing, false];
-        }
+        $find = fn () => Ticket::where('installation_id', $installation->id)->where('external_id', $data['external_id'])->first();
 
-        $ticket = DB::transaction(function () use ($installation, $data) {
+        [$ticket, $created] = self::createOnce($find, function () use ($installation, $data) {
             $ticket = new Ticket([
                 'client_id' => $installation->client_id,
                 'branch_id' => $installation->branch_id,
@@ -43,9 +44,8 @@ class TicketDesk
                 'reporter_name' => $data['reporter']['name'] ?? null,
                 'reporter_email' => $data['reporter']['email'] ?? null,
             ]);
-            $ticket->number = Ticket::nextNumber();
             $ticket->last_activity_at = now();
-            $ticket->save();
+            DocumentNumber::save($ticket, 'T');
 
             $message = $ticket->messages()->create([
                 'author_type' => 'customer',
@@ -58,10 +58,20 @@ class TicketDesk
             return $ticket;
         });
 
+        if (! $created) {
+            return [$ticket, false];
+        }
+
         self::log($ticket, 'Ticket received from H-Mate', ['installation' => $installation->instance_id]);
 
         if ($to = \App\Support\Settings::ticketNotify()) {
-            Mail::to($to)->send(new NewTicketNotification($ticket));
+            try {
+                Mail::to($to)->send(new NewTicketNotification($ticket));
+            } catch (Throwable $e) {
+                // The ticket is stored. An error here would make H-Mate retry, get the stored
+                // ticket back, and the email would never be sent; so report it and answer.
+                report($e);
+            }
         }
 
         return [$ticket, true];
@@ -73,14 +83,9 @@ class TicketDesk
      */
     public static function customerMessage(Ticket $ticket, array $data): array
     {
-        if (! empty($data['external_id'])) {
-            $existing = $ticket->messages()->where('external_id', $data['external_id'])->first();
-            if ($existing) {
-                return [$existing, false];
-            }
-        }
+        $find = fn () => empty($data['external_id']) ? null : $ticket->messages()->where('external_id', $data['external_id'])->first();
 
-        $message = DB::transaction(function () use ($ticket, $data) {
+        return self::createOnce($find, function () use ($ticket, $data) {
             $message = $ticket->messages()->create([
                 'author_type' => 'customer',
                 'author_name' => $data['author_name'] ?? $ticket->reporter_name,
@@ -104,8 +109,6 @@ class TicketDesk
 
             return $message;
         });
-
-        return [$message, true];
     }
 
     /**
@@ -114,6 +117,7 @@ class TicketDesk
      */
     public static function staffReply(Ticket $ticket, User $user, string $body, bool $internal, ?string $statusAfter, array $files = []): array
     {
+        $wasStatus = $ticket->status;
         $message = DB::transaction(function () use ($ticket, $user, $body, $internal, $files) {
             $message = $ticket->messages()->create([
                 'author_type' => 'staff',
@@ -138,6 +142,11 @@ class TicketDesk
         });
 
         self::log($ticket, $internal ? 'Internal note added' : 'Reply sent', ['message_id' => $message->id], $user);
+        if ($ticket->status !== $wasStatus) {
+            // The first public reply moves a new ticket on; record it like any other status change.
+            $change = ['from' => $wasStatus, 'to' => $ticket->status];
+            self::log($ticket, self::describe('status', $change), $change + ['field' => 'status'], $user);
+        }
 
         $delivery = $internal ? null : TicketWebhooks::message($ticket, $message->load('attachments', 'user'));
 
@@ -187,6 +196,29 @@ class TicketDesk
         }
     }
 
+    /**
+     * H-Mate resends a request it got no answer to, so the same ticket or message can arrive
+     * twice at once and both pass the "already stored?" check. The unique index stops the second
+     * insert; that request then returns the row the first one stored. Returns [row, created].
+     */
+    private static function createOnce(Closure $find, Closure $create): array
+    {
+        if ($existing = $find()) {
+            return [$existing, false];
+        }
+
+        try {
+            return [DB::transaction($create), true];
+        } catch (UniqueConstraintViolationException $e) {
+            // Something else, such as a ticket number taken, is still an error.
+            if ($existing = $find()) {
+                return [$existing, false];
+            }
+
+            throw $e;
+        }
+    }
+
     // The client's subscription to the installation's product: the branch's own if it has one.
     private static function subscriptionFor(Installation $installation): ?int
     {
@@ -210,7 +242,8 @@ class TicketDesk
         $disk = config('commercial.attachments_disk');
         foreach ($attachments as $file) {
             $bytes = base64_decode($file['content_base64'], true);
-            $name = mb_substr(basename($file['name']), 0, 255);
+            // H-Mate on Windows can send a full path; keep only the file name.
+            $name = mb_substr(basename(str_replace('\\', '/', $file['name'])), 0, 255);
             $path = "attachments/tickets/{$message->ticket_id}/" . Str::random(40) . '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));
             Storage::disk($disk)->put($path, $bytes);
             $message->attachments()->create([
