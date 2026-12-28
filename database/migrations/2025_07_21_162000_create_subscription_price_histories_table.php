@@ -14,7 +14,8 @@ return new class extends Migration
         Schema::create('subscription_price_histories', function (Blueprint $table) {
             $table->id();
             $table->foreignId('client_id')->constrained()->onDelete('cascade');
-            $table->foreignId('branch_id')->nullable()->constrained()->onDelete('cascade');
+            // Linked in 2025_07_31_062300, once the branches table exists.
+            $table->foreignId('branch_id')->nullable();
             $table->decimal('old_price', 8, 2);
             $table->decimal('new_price', 8, 2);
             $table->text('reason')->nullable();

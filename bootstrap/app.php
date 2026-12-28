@@ -14,5 +14,6 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Keep customer database passwords out of the session when a form fails validation.
+        $exceptions->dontFlash(['db_password']);
     })->create();

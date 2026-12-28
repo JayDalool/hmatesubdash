@@ -7,14 +7,14 @@ return new class extends Migration {
     public function up(): void
     {
         Schema::table('payments', function (Blueprint $table) {
-            $table->foreignId('branch_id')->nullable()->constrained()->onDelete('cascade');
+            // Linked in 2025_07_31_062300, once the branches table exists.
+            $table->foreignId('branch_id')->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::table('payments', function (Blueprint $table) {
-            $table->dropForeign(['branch_id']);
             $table->dropColumn('branch_id');
         });
     }

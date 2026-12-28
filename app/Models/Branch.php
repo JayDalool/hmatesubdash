@@ -30,6 +30,7 @@ class Branch extends Model
     ];
 
     protected $casts = [
+        'db_password' => 'encrypted',
         'subscription_start_date' => 'date',
         'subscription_end_date' => 'date',
         'renewal_date' => 'date',

@@ -13,7 +13,8 @@ return new class extends Migration
 
             $table->foreignId('client_product_subscription_id')
                 ->nullable()
-                ->constrained('client_product_subscriptions')
+                // The generated name is longer than MySQL's 64-character limit.
+                ->constrained('client_product_subscriptions', 'id', 'cps_logs_subscription_id_foreign')
                 ->nullOnDelete();
 
             $table->foreignId('client_id')
