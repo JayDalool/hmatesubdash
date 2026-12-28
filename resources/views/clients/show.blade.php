@@ -301,10 +301,14 @@
                             <div id="branches" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Branches</h4>
+                                    @can('clients.edit')
                                     <button onclick="toggle('branch-form')" class="btn-primary">
                                         + Add Branch
                                     </button>
+                                    @endcan
                                 </div>
+
+                                @can('clients.edit')
 
                                 <form id="branch-form" method="POST" action="{{ route('branches.store', $client) }}" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                                     @csrf
@@ -314,6 +318,7 @@
                                         <button type="submit" class="btn-primary">Save Branch</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                     @forelse($client->branches as $branch)
@@ -420,8 +425,12 @@
                             <div id="contacts" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Contacts Directory</h4>
+                                    @can('clients.edit')
                                     <button onclick="toggle('contact-form')" class="btn-primary">+ Add Contact</button>
+                                    @endcan
                                 </div>
+
+                                @can('clients.edit')
 
                                 <form id="contact-form" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end"
                                     method="POST" action="{{ route('clients.contacts.store', $client) }}">
@@ -434,6 +443,7 @@
                                         <button type="submit" class="btn-primary w-full">Save</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                     @foreach($client->contacts as $c)
@@ -447,13 +457,17 @@
                                                 <a href="tel:{{ $c->phone }}" class="btn-secondary btn-sm">Call</a>
                                                 <a href="mailto:{{ $c->email }}" class="btn-secondary btn-sm">Email</a>
                                                 <button onclick="navigator.share && navigator.share({ title: '{{ $c->name }}', text: 'Contact info:', url: window.location.href })" class="btn-secondary btn-sm">Share</button>
+                                                @can('clients.edit')
                                                 <button onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Edit</button>
                                                 <form method="POST" action="{{ route('contacts.destroy', $c) }}" class="inline">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button onclick="return confirm('Delete this contact?')" class="btn-danger btn-sm">Delete</button>
                                                 </form>
+                                                @endcan
                                             </div>
+
+                                            @can('clients.edit')
 
                                             <form id="contact-{{ $c->id }}" class="hidden mt-4 bg-slate-50 p-3 rounded-xl border border-slate-200" method="POST" action="{{ route('contacts.update', $c) }}">
                                                 @csrf
@@ -469,6 +483,7 @@
                                                     <button type="button" onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Cancel</button>
                                                 </div>
                                             </form>
+                                            @endcan
                                         </div>
                                     @endforeach
                                 </div>
@@ -477,6 +492,7 @@
                             <div id="comments" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Comments</h4>
 
+                                @can('clients.edit')
                                 <form method="POST" action="{{ route('clients.notes.store', $client) }}?tab=comments" class="space-y-3">
                                     @csrf
                                     <textarea name="note" rows="2" placeholder="Write a comment..." class="input w-full"></textarea>
@@ -484,6 +500,7 @@
                                         <button type="submit" class="btn-primary">Add Comment</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="space-y-4">
                                     @foreach($client->notes()->latest()->with('user')->get() as $n)
@@ -500,11 +517,14 @@
                                                         <p class="text-xs text-slate-400">{{ $n->created_at->diffForHumans() }}</p>
                                                     </div>
                                                 </div>
+                                                @can('clients.edit')
                                                 <button onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Edit</button>
+                                                @endcan
                                             </div>
 
                                             <p class="text-sm text-slate-700">{{ $n->note }}</p>
 
+                                            @can('clients.edit')
                                             <form id="edit-note-{{ $n->id }}" class="hidden mt-2 space-y-2" method="POST" action="{{ route('notes.update', $n) }}?tab=comments">
                                                 @csrf
                                                 @method('PUT')
@@ -514,6 +534,7 @@
                                                     <button type="button" onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Cancel</button>
                                                 </div>
                                             </form>
+                                            @endcan
                                         </div>
                                     @endforeach
                                 </div>

@@ -20,13 +20,15 @@ public function run()
 {
     DB::table('users')->truncate(); // Clears all existing users
 
-    User::create([
+    // New accounts default to viewer; the seeded account has to be able to set up the rest.
+    (new User)->forceFill([
         'name' => 'Test User',
         'email' => 'test@example.com',
         'email_verified_at' => now(),
         'password' => bcrypt('password'), // Or use Hash::make()
         'remember_token' => Str::random(10),
-    ]);
+        'role' => 'admin',
+    ])->save();
         $this->call([
             SubscriptionPlanSeeder::class,
             //FeatureSeeder::class,
