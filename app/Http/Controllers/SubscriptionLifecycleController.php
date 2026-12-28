@@ -18,8 +18,8 @@ use Illuminate\Validation\Rule;
  * or reactivation cannot be dated after today: staff record it on the day it happens.
  * Cancelled means the subscription runs to its end date and is not renewed. Terminated means
  * it ends on the effective date, or on its current end date if that is sooner; that becomes the
- * end date. A termination that ends after today moves the end date and is not renewed: an active one is saved as cancelled until then, and a
- * suspended or cancelled one keeps its status.
+ * end date. If that date is after today, it is not renewed and runs until then: an active one
+ * is saved as cancelled, and a suspended or cancelled one keeps its status.
  */
 class SubscriptionLifecycleController extends Controller
 {
