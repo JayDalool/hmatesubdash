@@ -182,6 +182,9 @@ http://127.0.0.1:8000
 
 ## Production / Internal Deployment Checklist
 
+The full runbook for an office server (scheduler, mail, publishing the API, backups, upgrades,
+checks after deploy) is in [docs/deployment.md](docs/deployment.md).
+
 Use these commands for a production-style deployment:
 
 ```bash
