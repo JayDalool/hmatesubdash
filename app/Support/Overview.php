@@ -47,9 +47,16 @@ class Overview
         }
 
         if ($user->can('payments.view')) {
+            // Per currency, like the contracts card: a payment is in its contract's currency, or the
+            // Settings currency when it has no contract.
+            $received = fn ($from, $to) => Money::byCurrency(
+                Payment::with('contract:id,currency')->whereBetween('paid_at', [$from, $to])->get(['id', 'amount', 'contract_id']),
+                fn ($p) => $p->amount,
+                fn ($p) => $p->contract?->currency ?? Settings::currency(),
+            );
             $blocks['payments'] = [
-                'this_month' => (float) Payment::whereBetween('paid_at', [today()->startOfMonth(), today()->endOfMonth()])->sum('amount'),
-                'last_month' => (float) Payment::whereBetween('paid_at', [today()->subMonthNoOverflow()->startOfMonth(), today()->subMonthNoOverflow()->endOfMonth()])->sum('amount'),
+                'this_month' => $received(today()->startOfMonth(), today()->endOfMonth()),
+                'last_month' => $received(today()->subMonthNoOverflow()->startOfMonth(), today()->subMonthNoOverflow()->endOfMonth()),
             ];
         }
 

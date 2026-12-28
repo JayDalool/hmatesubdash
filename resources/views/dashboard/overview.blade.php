@@ -63,8 +63,8 @@
             <div class="{{ $card }}">
                 <h3 class="font-semibold text-slate-900 mb-2">Payments received</h3>
                 <p class="text-sm text-slate-500">This month</p>
-                <p class="text-xl font-bold text-slate-900">{{ \App\Support\Money::format($overview['payments']['this_month'], \App\Support\Settings::currency()) }}</p>
-                <p class="text-xs text-slate-500">Last month {{ \App\Support\Money::format($overview['payments']['last_month'], \App\Support\Settings::currency()) }}</p>
+                <p class="text-xl font-bold text-slate-900">{{ \App\Support\Money::formatTotals($overview['payments']['this_month']) }}</p>
+                <p class="text-xs text-slate-500">Last month {{ \App\Support\Money::formatTotals($overview['payments']['last_month']) }}</p>
             </div>
         @endisset
         @isset($overview['tickets'])

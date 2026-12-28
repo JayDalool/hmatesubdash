@@ -142,3 +142,16 @@ test('won this month counts leads won this month, not won leads edited this mont
     $this->actingAs(User::factory()->create(['role' => 'admin']));
     expect(\App\Support\Overview::for(auth()->user())['leads']['won_this_month'])->toBe(1);
 });
+
+test('payments received are totalled per currency: the contract\'s, or the Settings currency without one', function () {
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $eur = new Contract(['client_id' => $this->client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 500, 'currency' => 'EUR']);
+    $eur->number = Contract::nextNumber();
+    $eur->save();
+    Payment::create(['client_id' => $this->client->id, 'contract_id' => $eur->id, 'amount' => 200, 'paid_at' => '2027-01-08']);
+    Payment::create(['client_id' => $this->client->id, 'amount' => 50, 'paid_at' => '2027-01-09']);
+    Payment::create(['client_id' => $this->client->id, 'contract_id' => $eur->id, 'amount' => 80, 'paid_at' => '2026-12-15']);
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('200.00 EUR · 50.00 JOD · 300.00 USD')->assertSee('Last month 80.00 EUR');
+});
