@@ -23,18 +23,28 @@ return new class extends Migration
         foreach (self::LINKS as [$table, $column, $target]) {
             // Installs from before this migration already have the links.
             if (! $this->isLinked($table, $column)) {
-                Schema::table($table, function (Blueprint $blueprint) use ($column, $target) {
-                    $blueprint->foreign($column)->references('id')->on($target)->onDelete('cascade');
+                Schema::table($table, function (Blueprint $blueprint) use ($table, $column, $target) {
+                    $blueprint->foreign($column, self::keyName($table, $column))->references('id')->on($target)->onDelete('cascade');
                 });
             }
         }
     }
 
-    // Nothing to undo. On existing installs these links came from the original migrations, and
-    // removing them here would drop keys this migration never added. On new installs they go away
-    // with their tables when the earlier migrations are rolled back.
+    // Drops only the keys this migration added, found by their own name. On existing installs
+    // the links came from the original migrations (default names) and stay.
     public function down(): void
     {
+        foreach (self::LINKS as [$table, $column]) {
+            $name = self::keyName($table, $column);
+            if (collect(Schema::getForeignKeys($table))->contains(fn (array $key) => $key['name'] === $name)) {
+                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropForeign($name));
+            }
+        }
+    }
+
+    private static function keyName(string $table, string $column): string
+    {
+        return "{$table}_{$column}_linked_foreign";
     }
 
     private function isLinked(string $table, string $column): bool
