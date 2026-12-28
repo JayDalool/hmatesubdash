@@ -279,6 +279,7 @@
                                                 </a>
                                                 @endcan
 
+                                                @can('subscriptions.edit')
                                                 <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                     @csrf
                                                     @method('DELETE')
@@ -286,6 +287,7 @@
                                                         Delete
                                                     </button>
                                                 </form>
+                                                @endcan
                                             </div>
                                         </div>
                                     @empty
@@ -532,11 +534,15 @@
                             <div id="subscription" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Client Subscription</h4>
 
+                                @can('subscriptions.edit')
                                 <x-subscription-form
                                     :entity="$client"
                                     :plans="$plans"
                                     :action="route('subscriptions.update', ['type' => 'client', 'id' => $client->id])"
                                 />
+                                @else
+                                <p class="text-sm text-slate-500">Your role can view this subscription but not change it.</p>
+                                @endcan
                             </div>
 
                             @can('credentials.view')
