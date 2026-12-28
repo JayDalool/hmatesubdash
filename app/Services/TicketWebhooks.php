@@ -8,6 +8,8 @@ use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\WebhookDelivery;
 use GuzzleHttp\Psr7\Uri;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Throwable;
@@ -64,8 +66,30 @@ class TicketWebhooks
     }
 
     // Returns false when this call did not make the try: another sender (the scheduled retry, a
-    // retry by hand, a double click) already took it, or the delivery is no longer pending.
+    // retry by hand, a double click) is sending it or already took it, or it is no longer pending.
     public static function attempt(WebhookDelivery $delivery): bool
+    {
+        $lock = self::sendLock($delivery);
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            return self::attemptHoldingLock($delivery);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    // One try at a time per delivery, across processes (web requests and webhooks:retry): a try
+    // still waiting for H-Mate holds it, so a second sender skips instead of sending again.
+    // It outlasts the longest try (connect plus response timeout), so it cannot lapse mid-try.
+    private static function sendLock(WebhookDelivery $delivery): Lock
+    {
+        return Cache::lock("webhook-delivery:{$delivery->id}", (int) config('tickets.webhook_timeout_seconds') + 30);
+    }
+
+    private static function attemptHoldingLock(WebhookDelivery $delivery): bool
     {
         $installation = $delivery->installation;
         if (! $installation?->sendsWebhooks()) {
@@ -75,8 +99,8 @@ class TicketWebhooks
             return true;
         }
 
-        // Claim the try: the update succeeds for one sender only, since it needs the attempt
-        // count this copy was loaded with. A copy loaded before another sender's try sends nothing.
+        // Claim the try: the update needs the attempt count this copy was loaded with, so a copy
+        // loaded before another sender's (finished) try sends nothing.
         // (A delivery just created has no attempts value in memory; the column defaults to 0.)
         $attempts = (int) $delivery->attempts;
         $claimed = WebhookDelivery::whereKey($delivery->id)
@@ -143,21 +167,30 @@ class TicketWebhooks
      */
     public static function retryByHand(WebhookDelivery $delivery): array
     {
-        // Checked in the update itself: the copy shown on the page can be older than the row.
-        // Not due for a minute, so webhooks:retry leaves it alone while this try runs.
-        $reopened = WebhookDelivery::whereKey($delivery->id)->where('status', '!=', 'delivered')
-            ->update(['status' => 'pending', 'next_attempt_at' => now()->addMinute()]);
-        if (! $reopened) {
-            return ['success', 'Already delivered; not sent again.'];
+        $busy = ['success', 'Already being sent; check again in a minute.'];
+        $lock = self::sendLock($delivery);
+        if (! $lock->get()) {
+            return $busy;
         }
 
-        $delivery->refresh();
-        if (! self::attempt($delivery)) {
-            return ['success', 'Already being sent; check again in a minute.'];
-        }
-        $delivery->refresh();
+        try {
+            // Checked in the update itself: the copy shown on the page can be older than the row.
+            $reopened = WebhookDelivery::whereKey($delivery->id)->where('status', '!=', 'delivered')
+                ->update(['status' => 'pending', 'next_attempt_at' => now()->addMinute()]);
+            if (! $reopened) {
+                return ['success', 'Already delivered; not sent again.'];
+            }
 
-        return $delivery->status === 'delivered' ? ['success', 'Delivered.'] : ['error', 'Still failing: ' . $delivery->last_error];
+            $delivery->refresh();
+            if (! self::attemptHoldingLock($delivery)) {
+                return $busy;
+            }
+            $delivery->refresh();
+
+            return $delivery->status === 'delivered' ? ['success', 'Delivered.'] : ['error', 'Still failing: ' . $delivery->last_error];
+        } finally {
+            $lock->release();
+        }
     }
 
     public static function allowsUrl(string $url): bool
@@ -181,7 +214,10 @@ class TicketWebhooks
             return null;
         }
 
-        $host = rtrim(trim($uri->getHost(), '[]'), '.');
+        // The host as curl will connect to it, and the same name without a final dot for the
+        // checks ("localhost." is localhost).
+        $requestHost = trim($uri->getHost(), '[]');
+        $host = rtrim($requestHost, '.');
         if ($host === '') {
             return null;
         }
@@ -206,8 +242,10 @@ class TicketWebhooks
         }
         if ($addresses) {
             // Connect to the address just checked, so DNS cannot change between check and connect.
+            // The pin must name the host exactly as requested: curl does not match "example.com"
+            // to a request for "example.com." and would look that up again itself.
             $port = $uri->getPort() ?? ($uri->getScheme() === 'http' ? 80 : 443);
-            $options[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$addresses[0]}"];
+            $options[CURLOPT_RESOLVE] = ["{$requestHost}:{$port}:{$addresses[0]}"];
         }
 
         return $options;

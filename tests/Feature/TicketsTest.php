@@ -734,3 +734,42 @@ test('a delivery sent by hand while the scheduled retry has it in its list is no
     Http::assertSentCount(2);
     expect(WebhookDelivery::sole())->status->toBe('delivered')->attempts->toBe(2);
 });
+
+test('a second click, or Retry now during a scheduled try, does not send while the first try is still waiting', function () {
+    $up = false;
+    $during = null;
+    $sends = 0;
+    Http::fake(function () use (&$up, &$during, &$sends) {
+        $sends++;
+        if ($up && $during) {
+            // Runs while this try is still waiting for H-Mate's answer.
+            [$run, $during] = [$during, null];
+            $run();
+        }
+
+        return $up ? Http::response('ok', 200) : Http::response('down', 503);
+    });
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+    expect($sends)->toBe(1);
+    $up = true;
+
+    $second = null;
+    $during = function () use (&$second) { $second = TicketWebhooks::retryByHand(WebhookDelivery::sole()); };
+    expect(TicketWebhooks::retryByHand(WebhookDelivery::sole()))->toBe(['success', 'Delivered.'])
+        ->and($second)->toBe(['success', 'Already being sent; check again in a minute.'])
+        ->and($sends)->toBe(2);
+
+    // The scheduled retry is sending; staff press Retry now.
+    WebhookDelivery::query()->update(['status' => 'pending', 'next_attempt_at' => now()->subMinute()]);
+    $during = function () use (&$second) { $second = TicketWebhooks::retryByHand(WebhookDelivery::sole()); };
+    expect(TicketWebhooks::retryDue())->toBe(1)
+        ->and($second)->toBe(['success', 'Already being sent; check again in a minute.'])
+        ->and($sends)->toBe(3);
+});
+
+test('a webhook host written with a final dot is pinned under that exact name', function () {
+    TicketWebhooks::$resolver = fn () => ['93.184.215.14'];
+    $options = (new ReflectionMethod(TicketWebhooks::class, 'curlOptions'))->invoke(null, 'https://north.example.test./hook');
+    expect($options[CURLOPT_RESOLVE])->toBe(['north.example.test.:443:93.184.215.14']);
+});
