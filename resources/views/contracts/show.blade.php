@@ -128,7 +128,7 @@
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
         <h2 class="text-lg font-semibold text-slate-900">Payments received</h2>
         @if($canPay)
-            <form method="POST" action="{{ route('clients.payments.store', $contract->client) }}" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
+            <form method="POST" action="{{ route('clients.payments.store', $contract->client) }}" enctype="multipart/form-data" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end">
                 @csrf
                 <input type="hidden" name="contract_id" value="{{ $contract->id }}">
                 <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
@@ -138,6 +138,7 @@
                 </div>
                 <div><label class="form-label" for="pay-ref">Transaction ref.</label><input id="pay-ref" type="text" name="reference" class="input" maxlength="100"></div>
                 <div><label class="form-label" for="pay-invoice">Invoice ref.</label><input id="pay-invoice" type="text" name="invoice_reference" class="input" maxlength="100"></div>
+                <div><label class="form-label" for="pay-scan">Invoice scan</label><input id="pay-scan" type="file" name="invoice_scan" accept=".pdf,.jpg,.jpeg,.png" class="block w-full text-sm"></div>
                 <div><label class="form-label" for="pay-branch">Branch</label>
                     <select id="pay-branch" name="branch_id" class="input"><option value="">Whole client</option>@foreach($contract->client->branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select>
                 </div>
@@ -157,6 +158,7 @@
                             <th class="px-4 py-2 text-left font-semibold">Transaction ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Invoice ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Branch</th>
+                            <th class="px-4 py-2 text-left font-semibold">Scan</th>
                             @if($canPay)<th class="px-4 py-2"><span class="sr-only">Actions</span></th>@endif
                         </tr>
                     </thead>
@@ -169,6 +171,17 @@
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->reference ?? '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->invoice_reference ?? '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->branch?->name ?? 'Whole client' }}</td>
+                                <td class="px-4 py-2">
+                                    @foreach($payment->attachments as $scan)
+                                        <a href="{{ route('attachments.download', $scan) }}" class="text-indigo-700 hover:underline">View</a>
+                                    @endforeach
+                                    @if($canPay && $payment->attachments->isEmpty())
+                                        <form method="POST" action="{{ route('attachments.store', ['type' => 'payments', 'id' => $payment->id]) }}" enctype="multipart/form-data">
+                                            @csrf
+                                            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" class="text-xs w-40" onchange="this.form.submit()" aria-label="Attach invoice scan">
+                                        </form>
+                                    @endif
+                                </td>
                                 @if($canPay)<td class="px-4 py-2">@include('payments.manage')</td>@endif
                             </tr>
                         @endforeach

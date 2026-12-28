@@ -25,7 +25,8 @@ use App\Http\Controllers\{
     TicketController,
     InstallationController,
     VaultController,
-    BackupController
+    BackupController,
+    SettingsController
 };
 
 // The app has no public page: the address on its own opens the dashboard (or the login).
@@ -163,6 +164,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('webhook-deliveries/{delivery}/retry', [InstallationController::class, 'retry'])->name('webhook-deliveries.retry');
     });
 
+    Route::middleware('can:settings.manage')->group(function () {
+        Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+
     // Credential vault
     Route::get('vault', [VaultController::class, 'index'])->middleware('can:credentials.view')->name('vault.index');
     Route::middleware('can:credentials.edit')->group(function () {
@@ -191,7 +197,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Attachments: the controller checks client or commercial permissions for the record.
     Route::post('attachments/{type}/{id}', [AttachmentController::class, 'store'])
-        ->whereIn('type', ['clients', 'contracts', 'quotations'])->whereNumber('id')->name('attachments.store');
+        ->whereIn('type', ['clients', 'contracts', 'quotations', 'payments'])->whereNumber('id')->name('attachments.store');
     Route::get('attachments/{attachment}', [AttachmentController::class, 'download'])->name('attachments.download');
     Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->name('attachments.destroy');
 

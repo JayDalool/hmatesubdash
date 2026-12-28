@@ -115,6 +115,7 @@ class ClientController extends Controller
             'contacts',
             'payments.branch',
             'payments.contract',
+            'payments.attachments',
             'quotations.items',
             'contracts.instalments',
             'contracts.payments',

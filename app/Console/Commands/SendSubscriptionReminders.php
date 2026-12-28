@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Mail\SubscriptionEndingReminder;
+use App\Support\Settings;
 use App\Models\ClientProductSubscription;
 use App\Models\Contact;
 use App\Models\ReminderLog;
@@ -15,11 +16,11 @@ class SendSubscriptionReminders extends Command
 {
     protected $signature = 'reminders:send {--dry-run : List what would be sent without sending or recording anything}';
 
-    protected $description = 'Email clients whose subscriptions end soon (see config/reminders.php)';
+    protected $description = 'Email reminders for subscriptions that end soon (recipients and days on the Settings page)';
 
     public function handle(): int
     {
-        $thresholds = collect(config('reminders.days_before_end'))->filter(fn ($d) => $d >= 0)->unique()->sort()->values();
+        $thresholds = collect(Settings::reminderDays())->filter(fn ($d) => $d >= 0)->unique()->sort()->values();
 
         if ($thresholds->isEmpty()) {
             $this->warn('No reminder days configured.');
@@ -52,13 +53,17 @@ class SendSubscriptionReminders extends Command
                 continue;
             }
 
-            $recipients = $this->recipients($subscription);
+            // Reminders go to JCT's own addresses (Settings). Customer contacts get them only when
+            // that is switched on; JCT's addresses then get a copy.
+            $internal = collect(Settings::reminderRecipients());
+            $customers = Settings::remindCustomers() ? $this->recipients($subscription) : collect();
+            $recipients = $customers->merge($internal)->unique()->values();
             $label = "{$subscription->client->name} · {$subscription->product?->name}"
                 . ($subscription->branch ? " · {$subscription->branch->name}" : '')
                 . " · ends {$subscription->end_date->toDateString()} ({$daysLeft}d)";
 
             if ($recipients->isEmpty()) {
-                $this->warn("No contact with an email address: {$label}");
+                $this->warn("No reminder address set on the Settings page" . (Settings::remindCustomers() ? ' and no customer contact with an email' : '') . ": {$label}");
 
                 continue;
             }
@@ -72,11 +77,15 @@ class SendSubscriptionReminders extends Command
             // One bad address or a mail server hiccup must not stop the reminders after it. Nothing
             // is logged, so this one is tried again on the next run.
             try {
-                $mail = Mail::to($recipients->all());
-                if ($copyTo = config('reminders.copy_to')) {
-                    $mail->bcc($copyTo);
+                if ($customers->isNotEmpty()) {
+                    $mail = Mail::to($customers->all());
+                    if ($internal->diff($customers)->isNotEmpty()) {
+                        $mail->bcc($internal->diff($customers)->values()->all());
+                    }
+                    $mail->send(new SubscriptionEndingReminder($subscription, $daysLeft, forCustomer: true));
+                } else {
+                    Mail::to($internal->all())->send(new SubscriptionEndingReminder($subscription, $daysLeft, forCustomer: false));
                 }
-                $mail->send(new SubscriptionEndingReminder($subscription, $daysLeft));
             } catch (\Throwable $e) {
                 report($e);
                 $this->error("Not sent {$kind}: {$label}: {$e->getMessage()}");

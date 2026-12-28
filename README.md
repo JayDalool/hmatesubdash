@@ -212,8 +212,11 @@ Also verify:
 
 ### Renewal reminders
 
-`php artisan reminders:send` emails clients whose subscriptions end in 30, 14 or 3 days (each
-reminder once). It runs daily from the scheduler, which needs this cron entry on the server:
+`php artisan reminders:send` emails a reminder for each subscription that ends in one of the
+reminder days (each reminder once). The recipients and the days are set on the **Settings** page
+(admin). By default reminders go only to the addresses set there; "Also email the customer's
+contacts" sends them to the customer as well, with the Settings addresses copied. The command runs
+daily from the scheduler, which needs this cron entry on the server:
 
 ```cron
 * * * * * cd /path/to/hmatesubdash && php artisan schedule:run >> /dev/null 2>&1
@@ -221,8 +224,9 @@ reminder once). It runs daily from the scheduler, which needs this cron entry on
 
 Set real mail settings in `.env` (`MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`,
 `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`); the default `log` mailer only writes emails to the log.
-Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example.com`,
-`REMINDER_SEND_AT=08:00`. Check what would be sent with `php artisan reminders:send --dry-run`.
+`REMINDER_RECIPIENTS`, `REMINDER_DAYS_BEFORE_END` and `REMINDER_EMAIL_CUSTOMERS` are only the
+starting values until the Settings page is saved. `REMINDER_SEND_AT=08:00` sets the time. Check
+what would be sent with `php artisan reminders:send --dry-run`.
 
 ### Quotations, contracts and payments
 
@@ -231,9 +235,11 @@ Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example
   per quoted line.
 - Payments are recorded against a contract and fill its instalments oldest first, so partial
   payments and overpayments need no manual matching. Balances and overdue amounts follow.
-- HUB records invoice numbers from the accounting system; it does not issue invoices.
-- New quotations and contracts start in `DEFAULT_CURRENCY`; totals are never added across
-  currencies.
+- HUB records invoice numbers from the accounting system; it does not issue invoices. A scan of
+  the invoice can be attached to the payment (PDF, JPG or PNG), when it is recorded or later from
+  the contract page.
+- One currency, set on the Settings page (starting value `DEFAULT_CURRENCY`). New quotations and
+  contracts take it; existing ones keep the currency they were made in.
 - Attachments are stored on the `local` disk (`storage/app/private`), not in `public/`, and are
   downloaded through the app with permission checks. Include that folder in backups.
 
@@ -244,7 +250,10 @@ Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example
   status changes go back to H-Mate as signed webhooks. The full contract for the H-Mate side is in
   [docs/hmate-ticket-api.md](docs/hmate-ticket-api.md).
 - The API must be reachable from customer sites over HTTPS, and HUB must reach each customer's
-  tunnel address.
+  tunnel address. HUB is planned to run on a local server: publish it with a Cloudflare Tunnel
+  (as the customer servers already are) so customer sites can reach `https://<hub host>/api/v1`
+  without opening ports. Only `/api/v1/*` needs to be public; the staff screens can stay on the
+  local network or behind Cloudflare Access.
 - Webhook URLs must point to a public address: HUB refuses hosts that are, or resolve to,
   localhost, private or reserved addresses, and does not follow redirects. To test against an
   H-Mate on your own machine or LAN, set `TICKETS_WEBHOOK_ALLOW_PRIVATE=true` locally; never in

@@ -28,6 +28,7 @@ return [
         'backups.edit' => 'Record backup results, change backup details and follow-ups',
         'history.delete' => 'Delete subscription price history entries',
         'users.manage' => 'Manage users, roles and permissions',
+        'settings.manage' => 'Change settings: notification emails, reminder days, currency',
     ],
 
     'roles' => [

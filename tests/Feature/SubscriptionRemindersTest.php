@@ -6,6 +6,8 @@ use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\Contact;
 use App\Models\ReminderLog;
+use App\Models\User;
+use App\Support\Settings;
 use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Mail;
@@ -13,7 +15,9 @@ use Illuminate\Support\Facades\Mail;
 beforeEach(function () {
     Mail::fake();
     Carbon::setTestNow('2026-12-28 08:00:00');
-    config(['reminders.days_before_end' => [30, 14, 3], 'reminders.copy_to' => null]);
+    // Most tests here cover the customer emails, so they are switched on; the default (JCT's own
+    // address only) is tested at the end.
+    config(['reminders.days_before_end' => [30, 14, 3], 'reminders.recipients' => null, 'reminders.email_customers' => true]);
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -150,7 +154,7 @@ test('no contact email means no send and no log, so it is retried once a contact
     $client = Client::factory()->create();
     ClientProductSubscription::factory()->for($client)->create(['end_date' => '2027-01-05']);
 
-    $this->artisan('reminders:send')->expectsOutputToContain('No contact with an email address')->assertSuccessful();
+    $this->artisan('reminders:send')->expectsOutputToContain('no customer contact with an email')->assertSuccessful();
     Mail::assertNothingSent();
 
     $client->contacts()->create(['name' => 'Billing', 'email' => 'late@clinic.test']);
@@ -166,9 +170,67 @@ test('dry run lists reminders without sending or recording them, and the copy ad
     Mail::assertNothingSent();
     expect(ReminderLog::count())->toBe(0);
 
-    config(['reminders.copy_to' => 'accounts@jct.test']);
+    config(['reminders.recipients' => 'accounts@jct.test']);
     $this->artisan('reminders:send');
-    Mail::assertSent(SubscriptionEndingReminder::class, fn ($mail) => $mail->hasBcc('accounts@jct.test'));
+    Mail::assertSent(SubscriptionEndingReminder::class, fn ($mail) => $mail->hasTo('billing@clinic.test') && $mail->hasBcc('accounts@jct.test') && $mail->forCustomer);
+});
+
+test('by default reminders go only to the address on the Settings page', function () {
+    config(['reminders.email_customers' => false, 'reminders.recipients' => 'from-env@jct.test']);
+    $client = clientWithContact();
+    ClientProductSubscription::factory()->for($client)->create(['end_date' => '2027-01-27']); // 30 days
+
+    Settings::put(['reminders.recipients' => 'manager@jct.test', 'reminders.days' => '30, 7', 'reminders.email_customers' => '0']);
+    $this->artisan('reminders:send')->assertSuccessful();
+
+    Mail::assertSent(SubscriptionEndingReminder::class, fn ($mail) => $mail->hasTo('manager@jct.test')
+        && ! $mail->hasTo('billing@clinic.test') && ! $mail->hasTo('from-env@jct.test') && ! $mail->forCustomer
+        && str_contains($mail->envelope()->subject, $mail->subscription->client->name));
+    Mail::assertSent(SubscriptionEndingReminder::class, 1);
+
+    // The days come from Settings too: 14 days left is not a reminder day any more, 7 is.
+    Carbon::setTestNow('2027-01-13 08:00:00');
+    $this->artisan('reminders:send');
+    Mail::assertSent(SubscriptionEndingReminder::class, 1);
+    Carbon::setTestNow('2027-01-20 08:00:00');
+    $this->artisan('reminders:send');
+    Mail::assertSent(SubscriptionEndingReminder::class, 2);
+
+    // No address set and customers off: nothing is sent and the run says why.
+    Settings::put(['reminders.recipients' => '']);
+    ClientProductSubscription::factory()->for(clientWithContact('other@clinic.test'))->create(['end_date' => '2027-01-21']);
+    $this->artisan('reminders:send')->expectsOutputToContain('No reminder address set on the Settings page');
+});
+
+test('admins change settings, every address is checked, and changes are logged', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin);
+
+    $this->get(route('settings.edit'))->assertOk()->assertSee('Send reminders to');
+
+    $this->put(route('settings.update'), ['currency' => 'usd', 'reminder_recipients' => 'manager@jct.test, nope', 'reminder_days' => '30, 7'])
+        ->assertSessionHasErrors('reminder_recipients');
+    $this->put(route('settings.update'), ['currency' => 'usd', 'reminder_recipients' => 'manager@jct.test', 'reminder_days' => 'soon'])
+        ->assertSessionHasErrors('reminder_days');
+
+    $this->put(route('settings.update'), [
+        'currency' => 'jod', 'reminder_recipients' => ' manager@jct.test , accounts@jct.test', 'reminder_days' => '7, 30, 7',
+        'remind_customers' => '1', 'ticket_notify' => 'support@jct.test', 'backup_notify' => '',
+    ])->assertSessionHasNoErrors();
+
+    expect(Settings::currency())->toBe('JOD')
+        ->and(Settings::reminderRecipients())->toBe(['manager@jct.test', 'accounts@jct.test'])
+        ->and(Settings::reminderDays())->toBe([30, 7])
+        ->and(Settings::remindCustomers())->toBeTrue()
+        ->and(Settings::ticketNotify())->toBe(['support@jct.test'])
+        ->and(Settings::backupNotify())->toBe([]);
+
+    $log = \Spatie\Activitylog\Models\Activity::where('log_name', 'settings')->sole();
+    expect($log->causer_id)->toBe($admin->id)->and($log->properties['new']['currency'])->toBe('JOD');
+
+    foreach (['staff', 'technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]))->get(route('settings.edit'))->assertForbidden();
+    }
 });
 
 test('the reminder email renders and the scheduler runs the command daily', function () {

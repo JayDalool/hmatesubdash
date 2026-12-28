@@ -18,7 +18,7 @@ class ReportBackups extends Command
         $atRisk = BackupTarget::with(['client', 'branch'])->get()->filter->atRisk()->values();
         $this->info("Backups at risk: {$atRisk->count()}");
 
-        if ($atRisk->isNotEmpty() && ($to = config('backups.notify'))) {
+        if ($atRisk->isNotEmpty() && ($to = \App\Support\Settings::backupNotify())) {
             Mail::to($to)->send(new BackupsAtRisk($atRisk));
             $this->info('Report emailed.');
         }

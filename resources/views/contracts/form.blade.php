@@ -28,7 +28,7 @@
             </div>
             <div class="md:col-span-2">
                 <label class="form-label" for="currency">Currency</label>
-                <input id="currency" type="text" name="currency" maxlength="3" value="{{ old('currency', $contract->currency) }}" class="input uppercase" required>
+                <input id="currency" type="text" value="{{ $contract->currency }}" class="input bg-slate-50 text-slate-500" readonly>
             </div>
             <div class="md:col-span-4">
                 <label class="form-label" for="issue_date">Issue date</label>

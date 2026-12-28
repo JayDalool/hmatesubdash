@@ -491,3 +491,84 @@ test('the commercial screens render', function () {
     $this->get(route('clients.show', $this->client))->assertOk()->assertSee($contract->number)->assertSee($quotation->number);
     $this->get(route('licenses.edit', $sub))->assertOk()->assertSee('Change subscription');
 });
+
+test('one currency: new quotations and contracts take the Settings currency, existing ones keep theirs', function () {
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $client = Client::factory()->create();
+    $plan = SubscriptionPlan::first();
+
+    $this->post(route('quotations.store'), quotationPayload($client, [[
+        'product_id' => $plan->product_id, 'subscription_plan_id' => $plan->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => 100,
+    ]], ['currency' => 'EUR']))->assertSessionHasNoErrors();
+    expect(Quotation::sole()->currency)->toBe('JOD');
+
+    $this->post(route('contracts.store'), [
+        'client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 500, 'currency' => 'EUR',
+    ])->assertSessionHasNoErrors();
+    $contract = Contract::sole();
+    expect($contract->currency)->toBe('JOD');
+
+    \App\Support\Settings::put(['currency' => 'USD']);
+    $this->put(route('contracts.update', $contract), [
+        'client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 600,
+    ])->assertSessionHasNoErrors();
+    expect($contract->fresh()->currency)->toBe('JOD')->and((float) $contract->fresh()->value)->toBe(600.0);
+
+    $this->get(route('contracts.create'))->assertOk()->assertSee('value="USD"', false);
+});
+
+test('a payment can carry an invoice number and a scan, added now or later', function () {
+    $client = Client::factory()->create();
+    $contract = contractWith($client, 1000, [['2027-01-10', 1000]]);
+
+    $this->post(route('clients.payments.store', $client), [
+        'amount' => 400, 'paid_at' => '2027-01-05', 'contract_id' => $contract->id, 'invoice_reference' => 'INV-77',
+        'invoice_scan' => UploadedFile::fake()->create('inv-77.pdf', 50, 'application/pdf'),
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $payment = Payment::sole();
+    $scan = $payment->attachments()->sole();
+    expect($payment->invoice_reference)->toBe('INV-77')->and($scan->original_name)->toBe('inv-77.pdf');
+    Storage::disk('local')->assertExists($scan->path);
+
+    $this->post(route('clients.payments.store', $client), [
+        'amount' => 1, 'paid_at' => '2027-01-05', 'invoice_scan' => UploadedFile::fake()->create('virus.exe', 5),
+    ])->assertSessionHasErrors('invoice_scan');
+
+    $this->get(route('contracts.show', $contract))->assertOk()->assertSee('INV-77')->assertSee(route('attachments.download', $scan));
+    $this->get(route('clients.show', $client))->assertOk()->assertSee(route('attachments.download', $scan));
+    $this->get(route('attachments.download', $scan))->assertOk()->assertDownload('inv-77.pdf');
+
+    // A scan that arrives later is attached from the contract page.
+    $this->post(route('clients.payments.store', $client), ['amount' => 100, 'paid_at' => '2027-01-06', 'contract_id' => $contract->id]);
+    $later = Payment::latest('id')->first();
+    $this->post(route('attachments.store', ['type' => 'payments', 'id' => $later->id]), ['file' => UploadedFile::fake()->create('inv-78.jpg', 20, 'image/jpeg')])
+        ->assertSessionHasNoErrors();
+    expect($later->attachments()->count())->toBe(1);
+
+    // Read-only users can see payments but cannot add scans.
+    $this->actingAs(User::factory()->create(['role' => 'viewer']))
+        ->post(route('attachments.store', ['type' => 'payments', 'id' => $later->id]), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])
+        ->assertForbidden();
+});
+
+test('deleting a payment removes its invoice scan rows and files', function () {
+    Storage::fake('local');
+    $client = Client::factory()->create();
+
+    $this->post(route('clients.payments.store', $client), [
+        'amount' => 400, 'paid_at' => '2027-01-05',
+        'invoice_scan' => UploadedFile::fake()->create('inv-90.pdf', 50, 'application/pdf'),
+    ])->assertSessionHasNoErrors();
+    $payment = Payment::sole();
+    $this->post(route('attachments.store', ['type' => 'payments', 'id' => $payment->id]), ['file' => UploadedFile::fake()->create('inv-90b.jpg', 20, 'image/jpeg')])
+        ->assertSessionHasNoErrors();
+    $paths = $payment->attachments()->pluck('path');
+    expect($paths)->toHaveCount(2);
+
+    $this->delete(route('payments.destroy', $payment))->assertRedirect();
+
+    expect(Payment::count())->toBe(0)->and(\App\Models\Attachment::count())->toBe(0);
+    foreach ($paths as $path) {
+        Storage::disk('local')->assertMissing($path);
+    }
+});
