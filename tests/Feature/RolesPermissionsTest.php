@@ -78,10 +78,13 @@ test('a viewer sees no comment, contact or branch controls', function () {
         ->assertSee(route('contacts.destroy', $contact));
 });
 
-test('the seeded account is an admin', function () {
+test('the seeded account is an admin, and seeding keeps other accounts', function () {
+    $other = User::factory()->create();
+    $this->seed(\Database\Seeders\DatabaseSeeder::class);
     $this->seed(\Database\Seeders\DatabaseSeeder::class);
 
-    expect(User::where('email', 'test@example.com')->sole()->role)->toBe('admin');
+    expect(User::where('email', 'test@example.com')->sole()->role)->toBe('admin')
+        ->and(User::where('email', $other->email)->exists())->toBeTrue(); // by email: a truncate reuses ids
 });
 
 test('staff can edit clients and payments but not delete clients or touch database details', function () {
