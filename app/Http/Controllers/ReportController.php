@@ -43,8 +43,14 @@ class ReportController extends Controller
                 fwrite($out, "\xEF\xBB\xBF"); // so Excel reads UTF-8 (Arabic names) correctly
                 fputcsv($out, $columns);
                 foreach ($rows as $row) {
-                    // A cell starting with = + - @ would run as a formula in Excel.
-                    fputcsv($out, array_map(fn ($v) => is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) ? "'{$v}" : $v, $row));
+                    fputcsv($out, array_map(fn ($v) => match (true) {
+                        // Amounts are floats (the screen formats them too): 1200.40, not 1200.4. No
+                        // thousands separator, and a negative amount is a number, not a formula.
+                        is_float($v) => number_format($v, 2, '.', ''),
+                        // A text cell starting with = + - @ would run as a formula in Excel.
+                        is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) => "'{$v}",
+                        default => $v,
+                    }, $row));
                 }
                 fclose($out);
             }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);

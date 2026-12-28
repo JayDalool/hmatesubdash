@@ -18,6 +18,18 @@ class ClientTimeline
         'access' => 'Live access', 'lead' => 'Lead',
     ];
 
+    // The permission a kind needs on top of clients.view; for() checks the same ones.
+    private const PERMISSIONS = [
+        'quotation' => 'commercial.view', 'contract' => 'commercial.view', 'payment' => 'payments.view',
+        'ticket' => 'tickets.view', 'backup' => 'backups.view', 'access' => 'access.view', 'lead' => 'leads.view',
+    ];
+
+    /** @return array<string, string> the kinds this user may see, with their labels */
+    public static function types(User $user): array
+    {
+        return array_filter(self::LABELS, fn (string $kind) => ! isset(self::PERMISSIONS[$kind]) || $user->can(self::PERMISSIONS[$kind]), ARRAY_FILTER_USE_KEY);
+    }
+
     public static function for(Client $client, User $user, ?string $type = null, int $limit = 200): Collection
     {
         $events = collect();

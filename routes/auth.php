@@ -29,7 +29,9 @@ Route::middleware('guest')->group(function () {
         ->name('password.store');
 });
 
-Route::middleware('auth')->group(function () {
+// active: an account disabled while signed in cannot change its password here either. Logout
+// can stay in the group, since the middleware signs a disabled user out and sends them to login.
+Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 
