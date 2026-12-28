@@ -39,7 +39,12 @@ test('the migration copies client and branch subscriptions and links payments an
     ]);
     $suspendedId = DB::table('clients')->insertGetId([
         'name' => 'Paused Clinic', 'location' => 'Doha', 'subscription_end_date' => '2027-12-01',
-        'price_per_month' => 50, 'is_suspended' => true, 'created_at' => now(), 'updated_at' => now(),
+        'price_per_month' => 50, 'discount_percent' => 20, 'is_suspended' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $priceOnlyId = DB::table('clients')->insertGetId(['name' => 'Price Only', 'location' => 'Doha', 'price_per_month' => 75, 'created_at' => now(), 'updated_at' => now()]);
+    $orphanBranchId = DB::table('branches')->insertGetId([
+        'client_id' => $priceOnlyId, 'name' => 'Old Plan', 'subscription_plan_id' => 999999,
+        'subscription_end_date' => '2027-03-01', 'price_per_month' => 30, 'created_at' => now(), 'updated_at' => now(),
     ]);
     $noSubscriptionId = DB::table('clients')->insertGetId(['name' => 'Lead Only', 'location' => 'Doha', 'created_at' => now(), 'updated_at' => now()]);
     $branchId = DB::table('branches')->insertGetId([
@@ -80,7 +85,12 @@ test('the migration copies client and branch subscriptions and links payments an
     expect(ClientProductSubscription::where('client_id', $suspendedId)->count())->toBe(1)
         ->and($merged->end_date->toDateString())->toBe('2027-06-01')
         ->and((float) $merged->price)->toBe(50.0)
+        ->and((float) $merged->discount_percent)->toBe(20.0)
         ->and($merged->status)->toBe('suspended');
+
+    // A price set with no plan or dates is still a subscription; a deleted plan is dropped, not fatal.
+    expect((float) ClientProductSubscription::where('client_id', $priceOnlyId)->whereNull('branch_id')->sole()->price)->toBe(75.0)
+        ->and(ClientProductSubscription::where('branch_id', $orphanBranchId)->sole()->subscription_plan_id)->toBeNull();
 
     expect(ClientProductSubscription::where('client_id', $noSubscriptionId)->count())->toBe(0);
 
@@ -209,6 +219,51 @@ test('branch subscriptions are saved on the branch and stay separate from the cl
     expect($subscription->client_id)->toBe($client->id)
         ->and($subscription->status)->toBe('suspended')
         ->and($client->clientSubscriptions()->count())->toBe(0);
+});
+
+test('with a plain license of another product, the plan subscription stays the one the screens change', function () {
+    Carbon::setTestNow('2026-12-28');
+    $this->actingAs(User::factory()->create());
+    $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
+    $client = Client::factory()->create();
+    $hmate = ClientProductSubscription::factory()->for($client)->create([
+        'subscription_plan_id' => $plus->id, 'product_id' => $plus->product_id, 'term' => 'monthly', 'price' => 100, 'end_date' => '2027-03-01',
+    ]);
+    // Runs longer, but has no plan: a license from the licenses screen.
+    $license = ClientProductSubscription::factory()->for($client)->create([
+        'subscription_plan_id' => null, 'product_id' => product('Lab Link', 'LAB')->id, 'price' => 10, 'end_date' => '2028-01-01',
+    ]);
+
+    expect($client->fresh()->primarySubscription()->id)->toBe($hmate->id);
+    $this->get(route('clients.show', $client))->assertOk()->assertSee('PLUS');
+
+    $this->post(route('subscription-history.store', $client), ['new_price' => 999])->assertSessionHasNoErrors();
+    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $client->id]))->assertSessionHasNoErrors();
+    $this->put(route('subscriptions.suspend.features', $client), ['suspended_features' => [3]])->assertSessionHasNoErrors();
+
+    expect($hmate->fresh()->end_date->toDateString())->toBe('2027-04-01')
+        ->and($hmate->fresh()->status)->toBe('suspended')
+        ->and((float) $license->fresh()->price)->toBe(10.0)
+        ->and($license->fresh()->end_date->toDateString())->toBe('2028-01-01')
+        ->and($license->fresh()->status)->not->toBe('suspended');
+
+    Carbon::setTestNow();
+});
+
+test('viewers see subscriptions without the controls they are not allowed to use', function () {
+    $client = Client::factory()->create();
+    $license = ClientProductSubscription::factory()->for($client)->create();
+
+    $this->actingAs(User::factory()->role('viewer')->create());
+    $this->get(route('clients.show', $client))->assertOk()
+        ->assertDontSee(route('licenses.destroy', $license))
+        ->assertDontSee(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]))
+        ->assertSee('can view this subscription but not change it');
+    $this->get(route('licenses.index'))->assertOk()->assertDontSee(route('licenses.destroy', $license));
+    $this->get(route('subscription-history.index', $client))->assertOk()->assertDontSee('Add New Price Change');
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('clients.show', $client))->assertOk()->assertSee(route('licenses.destroy', $license));
 });
 
 test('renew extends from the current end date and suspend marks the subscription', function () {

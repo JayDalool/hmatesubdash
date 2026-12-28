@@ -78,11 +78,15 @@
 
         {{-- Subscription Tab --}}
         <div id="subscription" class="tab-content hidden">
+          @can('subscriptions.edit')
           <x-subscription-form
               :entity="$branch"
               :plans="$plans"
               :action="route('branches.subscription.update', $branch)"
           />
+          @else
+          <p class="text-sm text-gray-500">Your role can view this subscription but not change it.</p>
+          @endcan
         </div>
 
         {{-- Subscription History Tab --}}

@@ -28,6 +28,10 @@ return new class extends Migration
     // default name for subscription_price_histories is longer than MySQL's 64-character limit.
     private const LINKED_TABLES = ['payments', 'subscription_histories', 'subscription_price_histories'];
 
+    private const ADDED_COLUMNS = ['subscription_plan_id', 'term', 'discount_percent', 'renewal_date', 'suspended_features'];
+
+    private ?array $planIds = null;
+
     public function up(): void
     {
         // Read the old subscriptions before any table changes. SQLite alters a table by rebuilding
@@ -74,6 +78,9 @@ return new class extends Migration
         $this->copyOldSubscriptions($clients, $branches);
     }
 
+    // Rolling back removes the copied rows, and with them every renewal and price change made
+    // since (the old columns are no longer written). To undo this release, restore the backup taken
+    // before it instead; this is for development only.
     public function down(): void
     {
         foreach (self::LINKED_TABLES as $tableName) {
@@ -153,13 +160,20 @@ return new class extends Migration
     {
         $query->whereNotNull('subscription_plan_id')
             ->orWhereNotNull('subscription_start_date')
-            ->orWhereNotNull('subscription_end_date');
+            ->orWhereNotNull('subscription_end_date')
+            // The price history screen could set a price with no plan or dates.
+            ->orWhere('price_per_month', '>', 0);
     }
 
     private function copyRow(object $old, int $productId, int $clientId, ?int $branchId, string $source): int
     {
+        // branches.subscription_plan_id never had a foreign key, so it can name a deleted plan.
+        // The new column has one; copying such an id would stop the whole migration.
+        $this->planIds ??= DB::table('subscription_plans')->pluck('id')->flip()->all();
+        $planId = isset($this->planIds[$old->subscription_plan_id]) ? $old->subscription_plan_id : null;
+
         $values = [
-            'subscription_plan_id' => $old->subscription_plan_id,
+            'subscription_plan_id' => $planId,
             'term' => $old->term ?: 'monthly',
             // price_per_month held the price for the whole term (12 months for annual).
             'price' => $old->price_per_month,
@@ -182,14 +196,15 @@ return new class extends Migration
         if ($existing) {
             $fill = [];
             foreach ($values as $column => $value) {
-                if ($column === 'status') {
+                if ($column === 'status' || $value === null) {
                     continue;
                 }
-                if ($existing->{$column} === null && $value !== null) {
+                // Columns this migration adds have only their defaults on the license (a 0% discount,
+                // no plan), so the client record's value is the real one.
+                if (in_array($column, self::ADDED_COLUMNS, true) || $existing->{$column} === null) {
                     $fill[$column] = $value;
                 }
             }
-            $fill['term'] = $existing->term ?? $values['term'];
             // The client record is what the screens used to show as suspended.
             if ($values['status'] === 'suspended') {
                 $fill['status'] = 'suspended';
