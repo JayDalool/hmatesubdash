@@ -14,9 +14,11 @@ use Illuminate\Validation\Rule;
  * Upgrade, downgrade, suspend, reactivate, cancel and terminate, each with an effective date,
  * a reason and the person who did it, written to client_product_subscription_logs.
  *
- * Changes apply when saved; the effective date is recorded for the history and, for a
- * termination, becomes the end date. Cancelled means the subscription runs to its end date
- * and is not renewed; terminated means it ends on the effective date.
+ * Changes apply when saved; nothing is applied later by itself. So a plan change, suspension
+ * or reactivation cannot be dated after today: staff record it on the day it happens.
+ * Cancelled means the subscription runs to its end date and is not renewed. Terminated means
+ * it ends on the effective date, which becomes the end date; a termination dated later is
+ * saved as cancelled with that end date (it runs until then and is not renewed).
  */
 class SubscriptionLifecycleController extends Controller
 {
@@ -27,6 +29,9 @@ class SubscriptionLifecycleController extends Controller
         'cancel' => 'Cancel (no renewal)',
         'terminate' => 'Terminate (end now)',
     ];
+
+    // Dated after today, these would be applied early: they take effect when saved.
+    private const NOT_AHEAD = ['change_plan', 'suspend', 'reactivate'];
 
     private const DONE = [
         'upgrade' => 'upgraded',
@@ -41,7 +46,7 @@ class SubscriptionLifecycleController extends Controller
     {
         $data = $request->validate([
             'action' => ['required', Rule::in(array_keys(self::ACTIONS))],
-            'effective_date' => 'required|date',
+            'effective_date' => ['required', 'date', Rule::when(in_array($request->input('action'), self::NOT_AHEAD, true), 'before_or_equal:today')],
             'reason' => 'nullable|required_unless:action,reactivate,change_plan|string|max:1000',
             'subscription_plan_id' => [
                 'nullable', 'required_if:action,change_plan',
@@ -52,6 +57,7 @@ class SubscriptionLifecycleController extends Controller
             'reason.required_unless' => 'Give a reason for this change.',
             'subscription_plan_id.required_if' => 'Choose the new plan.',
             'subscription_plan_id.exists' => 'The new plan must belong to the same product.',
+            'effective_date.before_or_equal' => 'This change takes effect when saved, so its date cannot be after today. Record it on the day it happens.',
         ]);
 
         $effective = Carbon::parse($data['effective_date']);
@@ -86,6 +92,10 @@ class SubscriptionLifecycleController extends Controller
             ->performedOn($license)
             ->withProperties(['action' => $action, 'effective_date' => $effective->toDateString(), 'reason' => $data['reason'] ?? null])
             ->log('Subscription ' . self::DONE[$action]);
+
+        if ($action === 'terminate' && $license->status === 'cancelled') {
+            return back()->with('success', 'Subscription ends on ' . $effective->toDateString() . '. Until then it shows as Cancelled: it runs to that date and is not renewed.');
+        }
 
         return back()->with('success', 'Subscription ' . self::DONE[$action] . '.');
     }
@@ -133,10 +143,12 @@ class SubscriptionLifecycleController extends Controller
                 return 'cancel';
 
             case 'terminate':
-                $license->status = 'terminated';
                 if (! $license->end_date || $license->end_date->gt($effective)) {
                     $license->end_date = $effective;
                 }
+                // Ending later: until then it runs and is not renewed, which is what cancelled
+                // means. Nothing changes it to terminated on the day, so it keeps that label.
+                $license->status = $effective->gt(today()) ? 'cancelled' : 'terminated';
 
                 return 'terminate';
         }

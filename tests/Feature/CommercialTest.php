@@ -236,36 +236,74 @@ test('subscription changes record the action, effective date, reason and person'
 
     $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-10'])->assertSessionHasErrors('reason');
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-15', 'subscription_plan_id' => $this->pro->id])
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-05', 'subscription_plan_id' => $this->pro->id])
         ->assertSessionHasNoErrors();
     $sub->refresh();
     expect($sub->subscription_plan_id)->toBe($this->pro->id)
         ->and((float) $sub->list_price)->toBe(3000.0)
         ->and((float) $sub->price)->toBe(2700.0);
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-02-01', 'subscription_plan_id' => $this->basic->id, 'price' => 1000]);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-08', 'subscription_plan_id' => $this->basic->id, 'price' => 1000]);
     expect((float) $sub->fresh()->price)->toBe(1000.0);
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-02-10', 'reason' => 'Unpaid invoice']);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-09', 'reason' => 'Unpaid invoice']);
     expect($sub->fresh()->calculated_status)->toBe('suspended');
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'reactivate', 'effective_date' => '2027-02-20']);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'reactivate', 'effective_date' => '2027-01-10']);
     expect($sub->fresh()->status)->toBe('active');
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-03-01', 'reason' => 'Contract ended early']);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-01-10', 'reason' => 'Contract ended early']);
     $sub->refresh();
-    expect($sub->status)->toBe('terminated')->and($sub->end_date->toDateString())->toBe('2027-03-01');
+    expect($sub->status)->toBe('terminated')->and($sub->end_date->toDateString())->toBe('2027-01-10');
 
     $logs = ClientProductSubscriptionLog::where('client_product_subscription_id', $sub->id)->orderBy('id')->get();
     expect($logs->pluck('action')->all())->toBe(['upgrade', 'downgrade', 'suspend', 'reactivate', 'terminate'])
-        ->and($logs->last()->effective_date->toDateString())->toBe('2027-03-01')
+        ->and($logs->last()->effective_date->toDateString())->toBe('2027-01-10')
         ->and($logs->last()->note)->toBe('Contract ended early')
         ->and($logs->last()->changed_by_user_id)->toBe($this->staff->id)
         ->and($logs->last()->old_values['status'])->toBe('active');
 
     // A plan from another product is refused.
     $hrPlan = SubscriptionPlan::create(['product_id' => Product::create(['name' => 'HR-Mate', 'code' => 'HR', 'is_active' => true])->id, 'name' => 'HR', 'price' => 1, 'duration_days' => 30]);
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-03-02', 'subscription_plan_id' => $hrPlan->id])
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-10', 'subscription_plan_id' => $hrPlan->id])
         ->assertSessionHasErrors('subscription_plan_id');
+});
+
+test('a plan change, suspension or reactivation cannot be dated after today; a later termination runs until then', function () {
+    $sub = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->basic->id, 'term' => 'annual',
+        'list_price' => 1200, 'price' => 1200, 'end_date' => '2027-12-31', 'status' => 'active',
+    ]);
+    $this->client->contacts()->create(['name' => 'Billing', 'email' => 'billing@clinic.test']);
+
+    foreach ([
+        ['action' => 'change_plan', 'subscription_plan_id' => $this->pro->id],
+        ['action' => 'suspend', 'reason' => 'Unpaid invoice'],
+    ] as $change) {
+        $this->post(route('licenses.lifecycle', $sub), $change + ['effective_date' => '2027-01-11'])->assertSessionHasErrors('effective_date');
+    }
+    expect($sub->fresh()->subscription_plan_id)->toBe($this->basic->id)->and($sub->fresh()->status)->toBe('active');
+
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-10', 'reason' => 'Unpaid invoice'])->assertSessionHasNoErrors();
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'reactivate', 'effective_date' => '2027-01-11'])->assertSessionHasErrors('effective_date');
+    expect($sub->fresh()->status)->toBe('suspended');
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'reactivate', 'effective_date' => '2027-01-10'])->assertSessionHasNoErrors();
+
+    // Terminating from 1 Feb: it keeps running until then, with no renewal reminders.
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-02-01', 'reason' => 'Closing the branch'])
+        ->assertSessionHas('success', 'Subscription ends on 2027-02-01. Until then it shows as Cancelled: it runs to that date and is not renewed.');
+    $sub->refresh();
+    expect($sub->status)->toBe('cancelled')
+        ->and($sub->end_date->toDateString())->toBe('2027-02-01')
+        ->and(ClientProductSubscriptionLog::where('client_product_subscription_id', $sub->id)->latest('id')->first())
+        ->action->toBe('terminate')
+        ->effective_date->toDateString()->toBe('2027-02-01');
+
+    // A recipient is set, so an active subscription ending then would be reminded about.
+    config(['reminders.recipients' => 'ops@example.test', 'reminders.email_customers' => true]);
+    \Illuminate\Support\Facades\Mail::fake();
+    Carbon::setTestNow('2027-01-29'); // 3 days before the end: a reminder day
+    $this->artisan('reminders:send');
+    \Illuminate\Support\Facades\Mail::assertNothingSent();
 });
 
 test('a cancelled subscription stays cancelled when its license is edited and gets no reminders', function () {
@@ -279,6 +317,7 @@ test('a cancelled subscription stays cancelled when its license is edited and ge
     expect($sub->fresh()->calculated_status)->toBe('cancelled');
 
     $this->client->contacts()->create(['name' => 'Billing', 'email' => 'billing@clinic.test']);
+    config(['reminders.recipients' => 'ops@example.test', 'reminders.email_customers' => true]);
     \Illuminate\Support\Facades\Mail::fake();
     $this->artisan('reminders:send');
     \Illuminate\Support\Facades\Mail::assertNothingSent();
