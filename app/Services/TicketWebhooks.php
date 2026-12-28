@@ -65,7 +65,13 @@ class TicketWebhooks
             return;
         }
 
-        $body = json_encode(['event' => $delivery->event, 'delivery_id' => $delivery->id, 'installation' => $installation->instance_id] + $delivery->payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $payload = $delivery->payload;
+        if ($delivery->ticket) {
+            // A retry can arrive after newer events, so it carries the ticket as it is now.
+            $payload['ticket'] = self::ticketPayload($delivery->ticket);
+        }
+
+        $body = json_encode(['event' => $delivery->event, 'delivery_id' => $delivery->id, 'installation' => $installation->instance_id] + $payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $timestamp = (string) now()->timestamp;
         $delivery->increment('attempts');
 
@@ -212,6 +218,8 @@ class TicketWebhooks
             'status' => $ticket->status,
             'status_label' => $ticket->statusLabel(),
             'priority' => $ticket->priority,
+            // The same value as updated_at in the API's answers, so H-Mate can compare the two.
+            'updated_at' => $ticket->last_activity_at?->toIso8601String(),
         ];
     }
 }

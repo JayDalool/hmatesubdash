@@ -410,3 +410,29 @@ test('a webhook connects to the address that was checked', function () {
         ->and($options['curl'][CURLOPT_IPRESOLVE])->toBe(CURL_IPRESOLVE_V4)
         ->and($options['allow_redirects'])->toBeFalse();
 });
+
+test('a retried delivery carries the ticket as it is now, not as it was when queued', function () {
+    Carbon::setTestNow('2027-01-10 09:00:00');
+    $up = false;
+    Http::fake(function () use (&$up) { return $up ? Http::response('ok', 200) : Http::response('down', 503); });
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->patch(route('tickets.update', $ticket), ['status' => 'resolved'])->assertSessionHasNoErrors();
+    $resolved = WebhookDelivery::sole();
+    expect($resolved->status)->toBe('pending')->and($resolved->payload['ticket']['status'])->toBe('resolved');
+
+    // The customer answers before H-Mate is back up, which opens the ticket again.
+    Carbon::setTestNow('2027-01-10 09:00:30');
+    $this->withToken($this->key)->postJson("/api/v1/tickets/{$ticket->number}/messages", ['body' => 'Still broken'])
+        ->assertCreated()->assertJsonPath('ticket.updated_at', '2027-01-10T09:00:30+00:00');
+
+    $up = true;
+    Carbon::setTestNow('2027-01-10 09:01:00');
+    $this->artisan('webhooks:retry')->assertSuccessful();
+
+    Http::assertSent(fn (HttpRequest $r) => $r['delivery_id'] === $resolved->id
+        && $r['ticket']['status'] === 'open'
+        && $r['ticket']['updated_at'] === '2027-01-10T09:00:30+00:00');
+    expect($resolved->fresh()->status)->toBe('delivered');
+    Carbon::setTestNow();
+});
