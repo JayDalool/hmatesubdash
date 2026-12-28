@@ -131,7 +131,7 @@
             <form method="POST" action="{{ route('clients.payments.store', $contract->client) }}" enctype="multipart/form-data" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end">
                 @csrf
                 <input type="hidden" name="contract_id" value="{{ $contract->id }}">
-                <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
+                <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0.01" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-date">Date</label><input id="pay-date" type="date" name="paid_at" value="{{ today()->toDateString() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-method">Method</label>
                     <select id="pay-method" name="method" class="input">@include('payments.method-options', ['blank' => '—'])</select>

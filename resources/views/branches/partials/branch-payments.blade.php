@@ -18,7 +18,7 @@
   @csrf
   <input type="hidden" name="branch_id" value="{{ $branch->id }}">
   <div class="grid gap-4 md:grid-cols-3">
-    <input name="amount" type="number" placeholder="Amount" class="input" required />
+    <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" class="input" required />
     <input name="paid_at" type="date" class="input" value="{{ now()->toDateString() }}" required />
     <select name="method" class="input">
       @include('payments.method-options')
@@ -64,7 +64,7 @@
           <td colspan="4" class="px-6 py-4">
             <form method="POST" action="{{ route('payments.update', $payment) }}" class="grid gap-4 md:grid-cols-3">
               @csrf @method('PUT')
-              <input name="amount" value="{{ $payment->amount }}" class="input" required />
+              <input name="amount" type="number" step="0.01" min="0.01" value="{{ $payment->amount }}" class="input" required />
               <input name="paid_at" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required />
               <select name="method" class="input">
                 @include('payments.method-options', ['current' => $payment->method])

@@ -16,7 +16,7 @@ class PaymentController extends Controller
     public function store(Request $request, Client $client)
     {
         $data = $request->validate([
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|gt:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:100',
@@ -67,7 +67,7 @@ class PaymentController extends Controller
     public function update(Request $request, Payment $payment)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|gt:0',
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:100',
