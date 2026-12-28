@@ -46,7 +46,7 @@
                 The schedule adds up to {{ Money::format($contract->scheduledTotal(), $contract->currency) }}, which is {{ Money::format(abs($scheduleGap)) }} {{ $scheduleGap > 0 ? 'less' : 'more' }} than the contract value.
             </div>
         @endif
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead class="bg-slate-50 text-slate-600">
                     <tr>
@@ -148,7 +148,7 @@
         @if($contract->payments->isEmpty())
             <p class="text-sm text-slate-500">No payments recorded against this contract.</p>
         @else
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
                 <table class="min-w-full text-sm">
                     <thead class="bg-slate-50 text-slate-600">
                         <tr>

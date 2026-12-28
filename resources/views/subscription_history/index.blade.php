@@ -53,7 +53,7 @@
 
     <div class="bg-white p-6 rounded-xl shadow-md">
       <h3 class="text-lg font-semibold text-indigo-800 mb-4">Change Log</h3>
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="min-w-full table-auto text-sm text-left text-gray-700">
           <thead class="bg-gray-100 text-gray-600">
             <tr>

@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-6">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             {{-- Hero Header --}}
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -176,6 +176,6 @@
                     @endforelse
                 </div>
             </section>
-        </main>
+        </div>
     </div>
 </x-app-layout>

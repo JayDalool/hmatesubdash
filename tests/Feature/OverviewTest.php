@@ -230,3 +230,18 @@ test('ticket and access reports use the labels the screens show', function () {
     ClientProductSubscription::factory()->for($this->client)->create(['term' => 'annual']);
     expect($this->get(route('reports.show', ['subscriptions', 'format' => 'csv']))->streamedContent())->toContain(',Annual,');
 });
+
+test('the narrow-screen menu lists the same pages as the sidebar, by permission', function () {
+    $viewer = User::factory()->role('viewer')->create();
+    $labels = fn () => array_column(\App\Support\Navigation::items(), 'label');
+
+    $this->actingAs($viewer);
+    expect($labels())->toContain('Clients', 'Reports', 'Profile')->not->toContain('Users', 'Settings', 'Credential Vault');
+
+    $this->actingAs(User::factory()->create());
+    expect($labels())->toContain('Users', 'Settings', 'Credential Vault');
+
+    // Both menus render on the page; CSS shows one or the other by screen width.
+    $this->actingAs($viewer)->get(route('clients.index'))->assertOk()
+        ->assertSee('id="mobile-menu"', false)->assertSee('aria-controls="mobile-menu"', false);
+});

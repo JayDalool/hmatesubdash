@@ -17,7 +17,7 @@
       </nav>
     </aside>
 
-    <main class="flex-1 px-6 py-8 space-y-6">
+    <div class="flex-1 min-w-0 px-6 py-8 space-y-6">
       <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition p-6 space-y-4">
         <h1 class="text-2xl font-semibold text-gray-800">{{ $branch->name }}</h1>
         <p class="text-sm text-gray-500"><strong>Location:</strong> {{ $branch->location ?? 'N/A' }}</p>
@@ -72,6 +72,6 @@
           @endforelse
         </div>
       </div>
-    </main>
+    </div>
   </div>
 </x-app-layout>

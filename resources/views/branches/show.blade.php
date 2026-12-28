@@ -6,8 +6,9 @@
     </div>
   </x-slot>
 
-  <div class="flex bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen">
-    <aside class="w-56 bg-white shadow py-6 px-4 space-y-4">
+  {{-- The side panel stacks above the content on narrow screens instead of squeezing it. --}}
+  <div class="flex flex-col md:flex-row bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen">
+    <aside class="w-full md:w-56 bg-white shadow py-6 px-4 space-y-4">
       <h2 class="text-lg font-bold">Branch Panel</h2>
       <nav class="space-y-2">
         <a href="{{ route('clients.show', $client) }}" class="block text-gray-600 hover:text-indigo-600 text-sm">Client Home</a>
@@ -15,7 +16,7 @@
       </nav>
     </aside>
 
-    <main class="flex-1 bg-white rounded-lg shadow p-6 space-y-6">
+    <div class="flex-1 min-w-0 bg-white rounded-lg shadow p-6 space-y-6">
       @php
         $tabs = ['info'=>'Info','contacts'=>'Contacts','payments'=>'Payments','subscription'=>'Subscription','subscription-history'=>'Sub History','db'=>'DB Info'];
         if (! auth()->user()->can('payments.view')) unset($tabs['payments']);
@@ -136,7 +137,7 @@
         </div>
         @endcan
       </div>
-    </main>
+    </div>
   </div>
 
   <script>
