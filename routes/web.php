@@ -26,7 +26,8 @@ use App\Http\Controllers\{
     InstallationController,
     VaultController,
     BackupController,
-    SettingsController
+    SettingsController,
+    LeadController
 };
 
 // The app has no public page: the address on its own opens the dashboard (or the login).
@@ -168,6 +169,19 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
     });
+
+    // Leads (CRM)
+    Route::get('leads', [LeadController::class, 'index'])->middleware('can:leads.view')->name('leads.index');
+    Route::middleware('can:leads.edit')->group(function () {
+        Route::get('leads/create', [LeadController::class, 'create'])->name('leads.create');
+        Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
+        Route::get('leads/{lead}/edit', [LeadController::class, 'edit'])->name('leads.edit');
+        Route::put('leads/{lead}', [LeadController::class, 'update'])->name('leads.update');
+        Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->name('leads.stage');
+        Route::post('leads/{lead}/activities', [LeadController::class, 'activity'])->name('leads.activities.store');
+        Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    });
+    Route::get('leads/{lead}', [LeadController::class, 'show'])->middleware('can:leads.view')->name('leads.show');
 
     // Credential vault
     Route::get('vault', [VaultController::class, 'index'])->middleware('can:credentials.view')->name('vault.index');

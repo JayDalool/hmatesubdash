@@ -9,6 +9,7 @@ use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
 use App\Models\Contract;
 use App\Models\DocumentNumber;
+use App\Models\Lead;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Support\Settings;
@@ -47,8 +48,10 @@ class QuotationController extends Controller
             'currency' => Settings::currency(),
             'tax_percent' => 0,
         ]);
+        // From a converted lead: its expected value is shown beside the form for reference.
+        $lead = $request->integer('lead_id') && $request->user()->can('leads.view') ? Lead::find($request->integer('lead_id')) : null;
 
-        return view('quotations.form', $this->formData($quotation));
+        return view('quotations.form', $this->formData($quotation) + ['lead' => $lead]);
     }
 
     public function store(Request $request)
