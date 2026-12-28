@@ -112,7 +112,7 @@ Headers:
   "event": "ticket.message",
   "delivery_id": 41,
   "installation": "hm-north-01",
-  "ticket": { "number": "T-2027-0001", "external_id": "HM-1001", "status": "in_progress", "status_label": "In Progress", "priority": "high" },
+  "ticket": { "number": "T-2027-0001", "external_id": "HM-1001", "status": "in_progress", "status_label": "In Progress", "priority": "high", "updated_at": "2027-01-10T09:20:00+00:00" },
   "message": {
     "id": 57,
     "body": "Please restart the printer service and try again.",
@@ -128,6 +128,11 @@ Headers:
 Attachment links are signed and work for 7 days without the API key.
 
 `ticket.status` has the same `ticket` object and no `message`.
+
+The `ticket` object is always the ticket's state when the request is sent, also on a retry, not
+its state when the event happened. Deliveries can arrive out of order (a retry can land after a
+newer event), so keep the `ticket.updated_at` you last applied and ignore a `ticket` object whose
+`updated_at` is older. Still store the `message` of such an event.
 
 ### Verifying the signature (PHP)
 
@@ -168,7 +173,8 @@ or `unknown`.
 2. When a customer creates a ticket or replies: call the two endpoints above with H-Mate's own
    ticket and message ids. Retry on network errors or `5xx`; the ids make retries safe.
 3. A webhook endpoint at the URL given to HUB that checks the signature, ignores repeated
-   `X-Hub-Delivery` ids, adds staff replies to the ticket conversation and updates its status.
+   `X-Hub-Delivery` ids, adds staff replies to the ticket conversation and updates its status
+   unless `ticket.updated_at` is older than the state it already has.
 4. Optional: a periodic `GET /tickets/{ticket}` for open tickets as a fallback.
 
 The HUB server must be reachable from customer sites over HTTPS for the API, and HUB must be able

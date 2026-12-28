@@ -35,4 +35,9 @@ return [
     'webhook_retry_minutes' => [1, 5, 15, 30, 60, 120, 240, 480],
     'webhook_timeout_seconds' => 5,
 
+    // Webhook URLs must point to public addresses, or a URL could reach HUB's own network
+    // (localhost, the cloud metadata address, the LAN). Turn this on only to test against an
+    // H-Mate on your own machine or LAN, never in production.
+    'webhook_allow_private' => (bool) env('TICKETS_WEBHOOK_ALLOW_PRIVATE', false),
+
 ];
