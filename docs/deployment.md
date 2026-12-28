@@ -11,7 +11,7 @@ do it in.
 | Web app (all staff screens) | Office network only | Never published to the internet. |
 | `/api/v1` (tickets and backup results from customer H-Mate servers) | Published through a Cloudflare Tunnel | Only this path. See [Publishing the API](#publishing-the-api). |
 | Scheduler | Same server, every minute | Without it, reminders, webhook retries, the backup report and the end of live-access windows do not happen. |
-| Database | MySQL 8 | What the tests run against. SQLite is fine for a trial, not for the office install. |
+| Database | MySQL 8 | The automated tests run on SQLite in memory; the office install uses MySQL 8. SQLite is fine for a trial only. |
 | Mail | Any SMTP account | Reminders, new tickets, backup report and live-access requests are sent by email. |
 
 Outbound HTTPS from the server must be allowed: replies and status changes are sent to each
@@ -60,7 +60,8 @@ customer's H-Mate webhook URL.
 
 If this database already holds the old subscription dashboard, take a full backup first. The first
 `migrate` copies the old subscription columns into `client_product_subscriptions`, and gives every
-existing payment the `DEFAULT_CURRENCY` from `.env`. Compare the number of clients and
+existing payment the `DEFAULT_CURRENCY` from `.env` (the old dashboard has no contracts whose
+currency they could take). Compare the number of clients and
 subscriptions on the dashboard before and after.
 
 ## 3. `.env` checklist
@@ -77,14 +78,15 @@ subscriptions on the dashboard before and after.
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
 | `REMINDER_SEND_AT` | Time of the daily reminders and backup report, e.g. `08:00` |
 | `TICKETS_API_PER_MINUTE` | API requests per installation per minute (default 120) |
+| `TICKETS_API_URL` | The public address of the API, the tunnel hostname, e.g. `https://hub-api.example.com`. Links to files on staff replies sent to H-Mate start with it. Without it they start with `APP_URL`, which customer servers cannot open. |
 | `BACKUP_GRACE_HOURS` | Hours after a backup is due before it counts as out of date (default 12) |
-| `DEFAULT_CURRENCY` | The currency code, e.g. `USD`. Set it before the first `migrate`: payments that already exist are given this currency (see [Moving data](#moving-data-from-the-old-dashboard)). |
+| `DEFAULT_CURRENCY` | The currency code, e.g. `USD`. Set it before the first `migrate`: payments that already exist and have no contract are given this currency (see [Moving data](#moving-data-from-the-old-dashboard)). It is also the currency until one is saved on the Settings page. |
 | `TICKETS_WEBHOOK_ALLOW_PRIVATE` | Leave unset (`false`). `true` lets webhooks go to localhost and private addresses, for testing against an H-Mate on your own machine only. |
 
 Reminder recipients and days, customer emailing, ticket and backup addresses and the currency can
 be set in `.env` (`REMINDER_*`, `TICKETS_NOTIFY`, `BACKUPS_NOTIFY`, `DEFAULT_CURRENCY`), but the
-Settings page overrides them once saved, so set them there. `DEFAULT_CURRENCY` is the exception
-above: it is read once by the migration, before Settings exists.
+Settings page overrides them once saved, so set them there. Set `DEFAULT_CURRENCY` in `.env` as
+well, before the first `migrate`, for the reason above.
 
 ## 4. Scheduler
 
@@ -128,6 +130,12 @@ office:
 
 - `https://hub-api.example.com/login` returns 404.
 - `curl -i -X POST https://hub-api.example.com/api/v1/tickets` returns 401 (`Invalid or missing API key.`).
+
+`cloudflared` passes the public hostname to the web server as the `Host` header. The web server
+must serve HUB for that hostname on port 80 (for example as the default site, or with the hostname
+in `server_name`) and must not redirect it to HTTPS: the tunnel already serves HTTPS.
+
+Set `TICKETS_API_URL` to the same public address (see the [checklist](#3-env-checklist)).
 
 Give the H-Mate side the API address and the guide in `docs/hmate-ticket-api.md`. Each
 installation's key and webhook secret come from its page in HUB.
