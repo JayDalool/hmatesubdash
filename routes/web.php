@@ -34,7 +34,8 @@ use App\Http\Controllers\{
     ClientTimelineController
 };
 
-Route::get('/', fn () => view('welcome'));
+// The app has no public page: the address on its own opens the dashboard (or the login).
+Route::redirect('/', '/dashboard');
 
 // Every route below checks a permission from config/permissions.php on the server.
 // Hiding a button in a view is only for convenience; these checks are the control.
@@ -42,7 +43,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Profile (every signed-in user)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     // Read-only pages
     Route::middleware('can:clients.view')->group(function () {
@@ -150,6 +150,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store');
         Route::post('tickets/{ticket}/reply', [TicketController::class, 'reply'])->name('tickets.reply');
         Route::patch('tickets/{ticket}', [TicketController::class, 'update'])->name('tickets.update');
+        Route::post('tickets/{ticket}/deliveries/{delivery}/retry', [TicketController::class, 'retryDelivery'])->scopeBindings()->name('tickets.deliveries.retry');
     });
     Route::get('tickets/{ticket}', [TicketController::class, 'show'])->middleware('can:tickets.view')->name('tickets.show');
 

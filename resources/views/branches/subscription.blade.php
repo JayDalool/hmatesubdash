@@ -2,7 +2,7 @@
   <div class="flex bg-gray-50 min-h-screen">
     @include('layouts.sidebar')
 
-    <main class="flex-1 p-6 space-y-6">
+    <div class="flex-1 min-w-0 p-6 space-y-6">
       <h1 class="text-2xl font-bold text-indigo-700">Subscription Management for {{ $branch->name }}</h1>
 
       @if(session('success'))
@@ -10,6 +10,6 @@
       @endif
 
       <x-subscription-form :entity="$branch" :plans="$plans" :action="route('branches.subscription.update', $branch)" />
-    </main>
+    </div>
   </div>
 </x-app-layout>

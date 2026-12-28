@@ -257,6 +257,10 @@ what would be sent with `php artisan reminders:send --dry-run`.
   (as the customer servers already are) so customer sites can reach `https://<hub host>/api/v1`
   without opening ports. Only `/api/v1/*` needs to be public; the staff screens can stay on the
   local network or behind Cloudflare Access.
+- Webhook URLs must point to a public address: HUB refuses hosts that are, or resolve to,
+  localhost, private or reserved addresses, and does not follow redirects. To test against an
+  H-Mate on your own machine or LAN, set `TICKETS_WEBHOOK_ALLOW_PRIVATE=true` locally; never in
+  production.
 - The scheduler (same cron line as reminders) retries failed webhooks every minute.
 - `TICKETS_NOTIFY=support@example.com` emails new tickets to the support inbox. Response and
   resolution targets per priority are in `config/tickets.php`.

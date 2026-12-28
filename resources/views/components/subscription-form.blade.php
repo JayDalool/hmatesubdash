@@ -35,7 +35,7 @@
     <div class="text-gray-700">
       <span class="font-medium">Price:</span>
       <span class="text-lg font-semibold">
-        $<span x-text="formattedPrice"></span>
+        <span x-text="formattedPrice"></span> {{ \App\Support\Settings::currency() }}
         <span x-show="term==='annual'">/yr</span>
         <span x-show="term==='monthly'">/mo</span>
       </span>
@@ -95,7 +95,7 @@ function subscriptionForm() {
   return {
     plans: @json($plans->map(fn($p) => [
       'id' => $p->id,
-      'label' => ($p->product ? $p->product->name . ' · ' : '') . $p->name . ' - $' . $p->price . '/mo',
+      'label' => ($p->product ? $p->product->name . ' · ' : '') . $p->name . ' - ' . \App\Support\Money::price($p->price) . '/mo',
       'price' => $p->price
     ])),
     selectedPlan: null,

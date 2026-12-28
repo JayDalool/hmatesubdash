@@ -48,7 +48,7 @@ class BranchController extends Controller
     {
         abort_unless($branch->client_id === $client->id, 404);
 
-        $branch->refresh()->load('subscriptions.plan');
+        $branch->refresh()->load(['subscriptions.plan', 'payments.contract:id,currency']);
         $plans = SubscriptionPlan::with('product')->get();
 
         return view('branches.show', compact('client', 'branch', 'plans'));
@@ -83,6 +83,13 @@ class BranchController extends Controller
     public function destroy(Client $client, Branch $branch)
     {
         abort_unless($branch->client_id === $client->id, 404);
+
+        // The database would delete its payments with it (cascade), leaving their invoice scans
+        // behind. Payments have their own delete rules; the branch goes only once they are gone.
+        $payments = $branch->payments()->count();
+        if ($payments) {
+            return back()->with('error', "{$branch->name} has {$payments} " . \Illuminate\Support\Str::plural('payment', $payments) . '. They would be deleted with the branch, so it cannot be deleted while they exist.');
+        }
 
         $branch->delete();
 

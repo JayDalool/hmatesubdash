@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 
 class Lead extends Model
@@ -26,7 +27,17 @@ class Lead extends Model
         'expected_value' => 'decimal:2',
         'next_follow_up_on' => 'date',
         'converted_at' => 'datetime',
+        'won_at' => 'datetime',
     ];
+
+    // The expected value is in the currency of the day the lead was added; a later change of the
+    // currency setting must not relabel it.
+    protected static function booted(): void
+    {
+        static::creating(function (Lead $lead) {
+            $lead->currency ??= Settings::currency();
+        });
+    }
 
     public function product()
     {

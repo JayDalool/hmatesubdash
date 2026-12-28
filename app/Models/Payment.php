@@ -9,8 +9,19 @@ class Payment extends Model
 {
     use HasFactory;
 
+    // The methods every payment form offers (value => label).
+    public const METHODS = [
+        'bank transfer' => 'Bank transfer',
+        'cash' => 'Cash',
+        'cheque' => 'Cheque',
+        'card' => 'Card',
+        'online' => 'Online',
+        'other' => 'Other',
+    ];
+
     protected $fillable = [
         'amount',
+        'currency',
         'paid_at',
         'method',
         'client_id',

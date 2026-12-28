@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\Contract;
 use App\Models\Payment;
+use App\Support\Settings;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
@@ -30,6 +34,8 @@ class PaymentController extends Controller
 
         $payment = $client->payments()->create([
             'amount' => $data['amount'],
+            // Kept with the payment, so a later change of the Settings currency does not relabel it.
+            'currency' => isset($data['contract_id']) ? Contract::whereKey($data['contract_id'])->value('currency') : Settings::currency(),
             'paid_at' => $data['paid_at'],
             'method' => $data['method'] ?? null,
             'branch_id' => $data['branch_id'] ?? null,
@@ -72,14 +78,28 @@ class PaymentController extends Controller
             ],
         ]);
 
-        $payment->update($request->only(['amount', 'paid_at', 'method', 'reference', 'invoice_reference'])
-            + ($request->has('contract_id') ? ['contract_id' => $request->input('contract_id') ?: null] : []));
+        $contract = $request->has('contract_id') ? ['contract_id' => $request->input('contract_id') ?: null] : [];
+        if ($contract['contract_id'] ?? null) {
+            // Moved onto a contract: it is in that contract's currency.
+            $contract['currency'] = Contract::whereKey($contract['contract_id'])->value('currency');
+        }
+        $payment->update($request->only(['amount', 'paid_at', 'method', 'reference', 'invoice_reference']) + $contract);
         return back()->with('success', 'Payment updated.');
     }
 
     public function destroy(Payment $payment)
     {
-        $payment->delete();
+        // The scan belongs to the payment; left behind it would be an invoice nobody can reach
+        // from the UI. Files go only after the rows are gone, so a failed delete keeps both.
+        $paths = $payment->attachments()->pluck('path');
+
+        DB::transaction(function () use ($payment) {
+            $payment->attachments()->delete();
+            $payment->delete();
+        });
+
+        Storage::disk(config('commercial.attachments_disk'))->delete($paths->all());
+
         return back()->with('success', 'Payment deleted.');
     }
 

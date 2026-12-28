@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-6">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                     <div>
@@ -26,6 +26,11 @@
             @if(session('success'))
                 <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
                     {{ session('success') }}
+                </div>
+            @endif
+            @if(session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {{ session('error') }}
                 </div>
             @endif
 
@@ -87,6 +92,6 @@
                     </div>
                 @endforelse
             </section>
-        </main>
+        </div>
     </div>
 </x-app-layout>

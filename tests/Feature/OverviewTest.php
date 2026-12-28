@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\VaultCredential;
@@ -40,13 +41,13 @@ test('the dashboard shows each area only to roles that may see it', function () 
     $this->actingAs($admin)->get(route('dashboard'))->assertOk()
         ->assertSee('Open balance')->assertSee('700.00 USD')->assertSee('Overdue: 700.00 USD')
         ->assertSee('1 open')->assertSee('1 past target')
-        ->assertSee('1 need attention')
-        ->assertSee('1 follow-ups due')
+        ->assertSee('1 needs attention')
+        ->assertSee('1 follow-up due')
         ->assertSee('0 waiting for approval');
 
     $support = User::factory()->create(['role' => 'support']);
     $this->actingAs($support)->get(route('dashboard'))->assertOk()
-        ->assertSee('Support tickets')->assertSee('need attention')
+        ->assertSee('Support tickets')->assertSee('needs attention')
         ->assertDontSee('Open balance')->assertDontSee('Sales pipeline')->assertDontSee('Payments received');
 
     $staff = User::factory()->create(['role' => 'staff']);
@@ -108,7 +109,10 @@ test('reports respect permissions and export CSV safely', function () {
     $this->actingAs($admin);
     $this->get(route('reports.index'))->assertOk()->assertSee('Contract balances')->assertSee('Live access log');
     $this->get(route('reports.show', 'balances'))->assertOk()->assertSee($this->contract->number)->assertSee('700.00');
-    $this->get(route('reports.show', 'payments', ['from' => '2027-01-01', 'to' => '2027-01-31']))->assertOk()->assertSee('INV-5501');
+    $this->get(route('reports.show', ['payments', 'from' => '2027-01-01', 'to' => '2027-01-31']))->assertOk()->assertSee('INV-5501');
+    Payment::create(['client_id' => $this->client->id, 'amount' => 90, 'paid_at' => '2026-12-20', 'invoice_reference' => 'INV-4400']);
+    $this->get(route('reports.show', ['payments', 'from' => '2026-12-01', 'to' => '2026-12-31']))->assertOk()
+        ->assertSee('INV-4400')->assertDontSee('INV-5501');
 
     // A formula-looking value is neutralised in the CSV.
     Payment::create(['client_id' => $this->client->id, 'amount' => 1, 'paid_at' => '2027-01-07', 'reference' => '=HYPERLINK("x")']);
@@ -128,4 +132,127 @@ test('reports respect permissions and export CSV safely', function () {
     $this->actingAs($support)->get(route('reports.index'))->assertOk()->assertSee('Support tickets')->assertDontSee('Contract balances');
     $this->get(route('reports.show', ['balances', 'format' => 'csv']))->assertForbidden();
     $this->get(route('reports.show', 'leads'))->assertForbidden();
+});
+
+test('won this month counts leads won this month, not won leads edited this month', function () {
+    $earlier = new Lead(['company_name' => 'Won in December']);
+    $earlier->forceFill(['stage' => 'won', 'won_at' => '2026-12-20 10:00:00'])->save();
+    $now = new Lead(['company_name' => 'Won in January']);
+    $now->forceFill(['stage' => 'won', 'won_at' => '2027-01-03 10:00:00'])->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    expect(\App\Support\Overview::for(auth()->user())['leads']['won_this_month'])->toBe(1);
+});
+
+test('payments received are totalled per currency: the contract\'s, or the Settings currency without one', function () {
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $eur = new Contract(['client_id' => $this->client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 500, 'currency' => 'EUR']);
+    $eur->number = Contract::nextNumber();
+    $eur->save();
+    Payment::create(['client_id' => $this->client->id, 'contract_id' => $eur->id, 'amount' => 200, 'paid_at' => '2027-01-08']);
+    Payment::create(['client_id' => $this->client->id, 'amount' => 50, 'paid_at' => '2027-01-09']);
+    Payment::create(['client_id' => $this->client->id, 'contract_id' => $eur->id, 'amount' => 80, 'paid_at' => '2026-12-15']);
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('200.00 EUR · 50.00 JOD · 300.00 USD')->assertSee('Last month 80.00 EUR');
+});
+
+test('subscription figures keep their meaning without loading every subscription', function () {
+    $hmate = Product::create(['name' => 'H-Mate', 'code' => 'HM', 'is_active' => true]);
+    $basic = SubscriptionPlan::create(['product_id' => $hmate->id, 'name' => 'Basic', 'price' => 1, 'duration_days' => 30]);
+    $branch = $this->client->branches()->create(['name' => 'Downtown']);
+    $make = fn (array $a) => ClientProductSubscription::factory()->for($this->client)->create($a + ['product_id' => $hmate->id, 'subscription_plan_id' => $basic->id]);
+    // Today is 2027-01-10: either side of today, of 30 days (renewals) and of 90 days (expiring).
+    foreach (['2027-01-09', '2027-01-10', '2027-02-09', '2027-02-10', '2027-04-10', '2027-04-11', null] as $end) {
+        $make(['end_date' => $end]);
+    }
+    $make(['end_date' => '2027-01-15', 'status' => 'suspended']);
+    $make(['end_date' => '2027-01-12', 'subscription_plan_id' => null]);
+    foreach (range(20, 28) as $day) {
+        $make(['end_date' => "2027-01-{$day}", 'branch_id' => $branch->id]);
+    }
+
+    $loaded = 0;
+    ClientProductSubscription::retrieved(function () use (&$loaded) {
+        $loaded++;
+    });
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $subscriptions = \App\Support\Overview::for(auth()->user())['subscriptions'];
+
+    expect($loaded)->toBe(8) // the renewals shown, nothing more
+        ->and($subscriptions['by_status'])->toEqualCanonicalizing(['expired' => 2, 'expiring' => 14, 'active' => 1, 'suspended' => 1])
+        ->and($subscriptions['by_product'])->toBe(['H-Mate' => 18])
+        ->and($subscriptions['by_plan'])->toBe(['H-Mate · Basic' => 17, 'H-Mate · No plan' => 1])
+        ->and($subscriptions['renewals']->map(fn ($s) => $s->end_date->toDateString())->all())
+        ->toBe(['2027-01-10', '2027-01-12', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24', '2027-01-25'])
+        ->and($subscriptions['renewals'][2]->relationLoaded('branch'))->toBeTrue();
+
+    $this->get(route('dashboard'))->assertOk()
+        ->assertViewHas('totalLicenseCount', 18)->assertViewHas('expiringLicenseCount', 14)->assertViewHas('expiredLicenseCount', 2)
+        ->assertSee('Downtown');
+});
+
+test('counts of one read in the singular', function () {
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('(1 contract)')->assertDontSee('1 contracts')
+        ->assertSee('1 open lead<', false)->assertSee('1 follow-up due')->assertSee('1 needs attention')
+        ->assertSee('0 work summaries missing');
+    $this->get(route('reports.show', 'balances'))->assertOk()->assertSee('1 row')->assertDontSee('1 rows');
+});
+
+test('the pipeline value on the dashboard is totalled per lead currency', function () {
+    \App\Support\Settings::put(['currency' => 'EUR']);
+    (new Lead(['company_name' => 'Euro Dental', 'expected_value' => 500]))->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('Expected 500.00 EUR · 2,000.00 USD');
+    $csv = $this->get(route('reports.show', ['leads', 'format' => 'csv']))->streamedContent();
+    expect($csv)->toContain('"Pearl Dental",,New,,2000,USD,')->toContain('"Euro Dental",,New,,500,EUR,');
+});
+
+test('ticket and access reports use the labels the screens show', function () {
+    $this->ticket->forceFill(['status' => 'in_progress'])->save();
+    $hmate = new Ticket(['client_id' => $this->client->id, 'source' => 'hmate', 'subject' => 'Sync stopped', 'priority' => 'high', 'status' => 'pending_customer']);
+    $hmate->forceFill(['number' => Ticket::nextNumber(), 'client_id' => $this->client->id])->save();
+    $tech = User::factory()->create(['role' => 'technical']);
+    $access = new AccessRequest(['client_id' => $this->client->id, 'environment' => 'training', 'reason' => 'Check printer', 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]);
+    $access->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id])->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $tickets = $this->get(route('reports.show', ['tickets', 'format' => 'csv']))->streamedContent();
+    expect($tickets)->toContain('"Printer offline",Staff,Critical,"In Progress",')
+        ->toContain('"Sync stopped",H-Mate,High,"Pending Customer",');
+    $this->get(route('reports.show', 'tickets'))->assertSee('H-Mate')->assertDontSee('>hmate<', false);
+
+    $log = $this->get(route('reports.show', ['access', 'format' => 'csv']))->streamedContent();
+    expect($log)->toContain('Training')->not->toContain(',training,');
+
+    ClientProductSubscription::factory()->for($this->client)->create(['term' => 'annual']);
+    expect($this->get(route('reports.show', ['subscriptions', 'format' => 'csv']))->streamedContent())->toContain(',Annual,');
+});
+
+test('the narrow-screen menu lists the same pages as the sidebar, by permission', function () {
+    $viewer = User::factory()->role('viewer')->create();
+    $labels = fn () => array_column(\App\Support\Navigation::items(), 'label');
+
+    $this->actingAs($viewer);
+    expect($labels())->toContain('Clients', 'Reports', 'Profile')->not->toContain('Users', 'Settings', 'Credential Vault');
+
+    $this->actingAs(User::factory()->create());
+    expect($labels())->toContain('Users', 'Settings', 'Credential Vault');
+
+    // Both menus render on the page; CSS shows one or the other by screen width.
+    $this->actingAs($viewer)->get(route('clients.index'))->assertOk()
+        ->assertSee('id="mobile-menu"', false)->assertSee('aria-controls="mobile-menu"', false);
+});
+
+test('prices and payments show the Settings currency, not a dollar sign', function () {
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $client = Client::factory()->create(['name' => 'Currency Clinic']);
+    ClientProductSubscription::factory()->for($client)->create(['price' => 25, 'end_date' => today()->addYear()]);
+    Payment::create(['client_id' => $client->id, 'amount' => 40, 'paid_at' => today()]);
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('clients.index'))->assertSee('25.00 JOD')->assertDontSee('$25');
+    $this->get(route('clients.show', $client))->assertSee('40.00 JOD')->assertDontSee('$40');
 });

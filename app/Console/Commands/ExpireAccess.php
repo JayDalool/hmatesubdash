@@ -14,17 +14,22 @@ class ExpireAccess extends Command
     public function handle(): int
     {
         $due = AccessRequest::whereIn('status', AccessRequest::LIVE)->where('expires_at', '<=', now())->get();
+        $expired = 0;
 
         foreach ($due as $access) {
-            $access->status = 'expired';
-            $access->ended_at = $access->expires_at;
-            $access->save();
+            // A close or revoke that landed after the read above keeps its own ending.
+            $changed = AccessRequest::whereKey($access->id)->whereIn('status', AccessRequest::LIVE)
+                ->update(['status' => 'expired', 'ended_at' => $access->expires_at]);
+            if (! $changed) {
+                continue;
+            }
+            $expired++;
             activity('access')->performedOn($access)
                 ->withProperties(['number' => $access->number, 'client_id' => $access->client_id, 'status' => 'expired'])
                 ->log('Access expired');
         }
 
-        $this->info("Expired: {$due->count()}");
+        $this->info("Expired: {$expired}");
 
         return self::SUCCESS;
     }

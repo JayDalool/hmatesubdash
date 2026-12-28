@@ -21,7 +21,9 @@ class BackupApiController extends Controller
             'note' => 'nullable|string|max:2000',
         ]);
 
-        // The first report for a name creates the backup record; staff can fill in the rest.
+        // The first report for a name creates the backup record; staff can fill in the rest. Two
+        // first reports at once: the unique index stops the second insert, and firstOrCreate
+        // (through createOrFirst) then returns the record the other one made.
         $target = BackupTarget::firstOrCreate(
             ['installation_id' => $installation->id, 'name' => $data['name']],
             ['client_id' => $installation->client_id, 'branch_id' => $installation->branch_id, 'type' => $data['type'] ?? 'other', 'expected_every_hours' => 24]

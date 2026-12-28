@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attachment;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
 use App\Models\Contract;
+use App\Models\DocumentNumber;
+use App\Models\Lead;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Support\Settings;
 use App\Models\SubscriptionPlan;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -43,8 +48,10 @@ class QuotationController extends Controller
             'currency' => Settings::currency(),
             'tax_percent' => 0,
         ]);
+        // From a converted lead: its expected value is shown beside the form for reference.
+        $lead = $request->integer('lead_id') && $request->user()->can('leads.view') ? Lead::find($request->integer('lead_id')) : null;
 
-        return view('quotations.form', $this->formData($quotation));
+        return view('quotations.form', $this->formData($quotation) + ['lead' => $lead]);
     }
 
     public function store(Request $request)
@@ -53,10 +60,9 @@ class QuotationController extends Controller
 
         $quotation = DB::transaction(function () use ($data, $request) {
             $quotation = new Quotation(collect($data)->except('items')->all());
-            $quotation->number = Quotation::nextNumber();
             $quotation->status = 'draft';
             $quotation->created_by_user_id = $request->user()->id;
-            $quotation->save();
+            DocumentNumber::save($quotation, 'Q');
             $quotation->items()->createMany($data['items']);
 
             return $quotation;
@@ -111,6 +117,7 @@ class QuotationController extends Controller
         }
 
         $this->log($quotation, 'deleted');
+        Attachment::deleteFor($quotation->getMorphClass(), [$quotation->id]);
         $quotation->delete();
 
         return redirect()->route('quotations.index')->with('success', "Quotation {$quotation->number} deleted.");
@@ -135,7 +142,23 @@ class QuotationController extends Controller
         }
 
         $data = $request->validate(['reason' => 'nullable|string|max:1000']);
-        $quotation->forceFill(['status' => 'rejected', 'decided_at' => now()])->save();
+
+        // Accept and reject can be clicked at the same moment (two users, or a double click): the
+        // row lock makes the second one see the first one's decision.
+        $decided = DB::transaction(function () use ($quotation) {
+            $current = Quotation::whereKey($quotation->id)->lockForUpdate()->firstOrFail();
+            if (! $current->isEditable()) {
+                return false;
+            }
+            $current->forceFill(['status' => 'rejected', 'decided_at' => now()])->save();
+
+            return true;
+        });
+
+        if (! $decided) {
+            return back()->with('error', 'This quotation is already decided.');
+        }
+
         $this->log($quotation, 'rejected', ['reason' => $data['reason'] ?? null]);
 
         return back()->with('success', 'Quotation marked as rejected.');
@@ -163,56 +186,21 @@ class QuotationController extends Controller
         $quotation->load('items.plan');
         $start = Carbon::parse($data['start_date']);
 
-        $contract = DB::transaction(function () use ($quotation, $start, $data, $request) {
-            $end = $quotation->items
-                ->map(fn ($item) => $this->endOf($start, $item->term, $item->periods))
-                ->max();
-
-            $contract = new Contract([
-                'client_id' => $quotation->client_id,
-                'quotation_id' => $quotation->id,
-                'status' => 'active',
-                'issue_date' => today(),
-                'start_date' => $start,
-                'end_date' => $end,
-                'value' => $quotation->total(),
-                'currency' => $quotation->currency,
-                'notes' => $quotation->notes,
-            ]);
-            $contract->number = Contract::nextNumber();
-            $contract->created_by_user_id = $request->user()->id;
-            $contract->save();
-
-            $contract->instalments()->create([
-                'due_date' => $start,
-                'amount' => $contract->value,
-                'description' => 'Full contract value',
-            ]);
-
-            if ($request->boolean('create_subscriptions', true)) {
-                foreach ($quotation->items as $item) {
-                    ClientProductSubscription::create([
-                        'client_id' => $quotation->client_id,
-                        'branch_id' => $item->branch_id,
-                        'product_id' => $item->product_id,
-                        'subscription_plan_id' => $item->subscription_plan_id,
-                        'contract_id' => $contract->id,
-                        'term' => $item->term,
-                        'start_date' => $start,
-                        'end_date' => $this->endOf($start, $item->term, $item->periods),
-                        'list_price' => round((float) $item->unit_price * $item->quantity, 2),
-                        'discount_percent' => $item->discount_percent,
-                        'price' => $item->pricePerTerm(),
-                        'status' => 'active',
-                        'notes' => "From quotation {$quotation->number}" . ($item->description ? ": {$item->description}" : ''),
-                    ]);
-                }
+        try {
+            $contract = DB::transaction(fn () => $this->createContract($quotation, $start, $request));
+        } catch (UniqueConstraintViolationException $e) {
+            // contracts.quotation_id is unique: another accept of this quotation got there first.
+            // Any other unique clash (a contract number) is a real error, not a decided quotation.
+            // (The message names quotation_id either way, as a column of the insert.)
+            if (! Contract::where('quotation_id', $quotation->id)->exists()) {
+                throw $e;
             }
+            $contract = null;
+        }
 
-            $quotation->forceFill(['status' => 'accepted', 'decided_at' => now()])->save();
-
-            return $contract;
-        });
+        if (! $contract) {
+            return back()->with('error', 'This quotation is already decided.');
+        }
 
         $this->log($quotation, 'accepted', ['contract' => $contract->number]);
 
@@ -220,14 +208,83 @@ class QuotationController extends Controller
             ->with('success', "Quotation accepted. Contract {$contract->number} created; check the payment schedule.");
     }
 
+    // Runs inside the accept transaction. Null when the quotation was decided in the meantime.
+    private function createContract(Quotation $quotation, Carbon $start, Request $request): ?Contract
+    {
+        if (! Quotation::whereKey($quotation->id)->lockForUpdate()->firstOrFail()->isEditable()) {
+            return null;
+        }
+
+        $end = $quotation->items
+            ->map(fn ($item) => $this->endOf($start, $item->term, $item->periods))
+            ->max();
+
+        $contract = new Contract([
+            'client_id' => $quotation->client_id,
+            'quotation_id' => $quotation->id,
+            'status' => 'active',
+            'issue_date' => today(),
+            'start_date' => $start,
+            'end_date' => $end,
+            'value' => $quotation->total(),
+            'currency' => $quotation->currency,
+            'notes' => $quotation->notes,
+        ]);
+        $contract->created_by_user_id = $request->user()->id;
+        DocumentNumber::save($contract, 'C');
+
+        $contract->instalments()->create([
+            'due_date' => $start,
+            'amount' => $contract->value,
+            'description' => 'Full contract value',
+        ]);
+
+        if ($request->boolean('create_subscriptions', true)) {
+            foreach ($quotation->items as $item) {
+                $subscription = ClientProductSubscription::create([
+                    'client_id' => $quotation->client_id,
+                    'branch_id' => $item->branch_id,
+                    'product_id' => $item->product_id,
+                    'subscription_plan_id' => $item->subscription_plan_id,
+                    'contract_id' => $contract->id,
+                    'term' => $item->term,
+                    'start_date' => $start,
+                    'end_date' => $this->endOf($start, $item->term, $item->periods),
+                    'list_price' => round((float) $item->unit_price * $item->quantity, 2),
+                    'discount_percent' => $item->discount_percent,
+                    'price' => $item->pricePerTerm(),
+                    'status' => 'active',
+                    'notes' => "From quotation {$quotation->number}" . ($item->description ? ": {$item->description}" : ''),
+                ]);
+
+                // Same record the licenses screen writes, so the timeline and activity log show it.
+                ClientProductSubscriptionLog::create([
+                    'client_product_subscription_id' => $subscription->id,
+                    'client_id' => $subscription->client_id,
+                    'product_id' => $subscription->product_id,
+                    'changed_by_user_id' => $request->user()->id,
+                    'action' => 'created',
+                    'effective_date' => $start,
+                    'new_values' => $subscription->only(['subscription_plan_id', 'term', 'start_date', 'end_date', 'price', 'status']),
+                    'note' => "From quotation {$quotation->number}, contract {$contract->number}",
+                ]);
+            }
+        }
+
+        $quotation->forceFill(['status' => 'accepted', 'decided_at' => now()])->save();
+
+        return $contract;
+    }
+
     private function endOf(Carbon $start, string $term, int $periods): Carbon
     {
-        return $term === 'annual' ? $start->copy()->addYears($periods) : $start->copy()->addMonths($periods);
+        // No overflow: a contract from 31 January runs to 28 February, not 3 March.
+        return $term === 'annual' ? $start->copy()->addYearsNoOverflow($periods) : $start->copy()->addMonthsNoOverflow($periods);
     }
 
     private function validated(Request $request): array
     {
-        // One currency (Omar, 2026-12): new quotations take the Settings currency, existing keep theirs.
+        // One currency (decided 2026-12): new quotations take the Settings currency, existing keep theirs.
         $request->merge(['currency' => $request->route('quotation')?->currency ?? Settings::currency()]);
 
         $validator = validator($request->all(), [

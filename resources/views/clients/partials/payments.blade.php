@@ -36,7 +36,7 @@
     <tbody class="divide-y divide-gray-100">
       @foreach($client->payments as $payment)
         <tr class="hover:bg-gray-50">
-          <td class="px-6 py-4">${{ $payment->amount }}</td>
+          <td class="px-6 py-4">{{ \App\Support\Money::format($payment->amount, \App\Support\Money::paymentCurrency($payment)) }}</td>
           <td class="px-6 py-4">{{ $payment->paid_at?->format('Y-m-d') }}</td>
           <td class="px-6 py-4">{{ $payment->method }}</td>
           <td class="px-6 py-4 text-right space-x-2">

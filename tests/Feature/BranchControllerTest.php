@@ -101,4 +101,52 @@ class BranchControllerTest extends TestCase
         $response->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('branches', ['id' => $branch->id]);
     }
+
+    public function test_a_branch_with_payments_is_not_deleted_and_the_page_says_why(): void
+    {
+        $client = Client::factory()->create();
+        $branch = $this->makeBranch($client, ['name' => 'North']);
+        \App\Models\Payment::create(['client_id' => $client->id, 'branch_id' => $branch->id, 'amount' => 10, 'paid_at' => '2027-01-02']);
+        $this->actingAs(User::factory()->create());
+
+        $this->from(route('clients.show', $client))->delete(route('branches.destroy', [$client, $branch]))
+            ->assertRedirect(route('clients.show', $client));
+        $this->get(route('clients.show', $client))->assertSee('North has 1 payment. They would be deleted with the branch');
+        $this->assertNotNull($branch->fresh());
+        $this->assertSame(1, \App\Models\Payment::count());
+
+        $empty = $this->makeBranch($client, ['name' => 'Spare']);
+        $this->from(route('branches.index', $client))->delete(route('branches.destroy', [$client, $empty]));
+        $this->get(route('branches.index', $client))->assertSee('Branch deleted.');
+        $this->assertNull($empty->fresh());
+    }
+
+    public function test_the_branch_page_shows_results_and_errors_and_loads_payment_contracts_once(): void
+    {
+        $client = Client::factory()->create();
+        $branch = $this->makeBranch($client);
+        $this->actingAs(User::factory()->create());
+
+        $this->post(route('clients.payments.store', $client), ['branch_id' => $branch->id, 'amount' => 25, 'paid_at' => '2027-01-02'])
+            ->assertRedirect(route('branches.show', [$client, $branch]));
+        $this->get(route('branches.show', [$client, $branch]))->assertSee('Branch payment recorded.');
+
+        $this->from(route('branches.show', [$client, $branch]))
+            ->post(route('clients.payments.store', $client), ['branch_id' => $branch->id, 'amount' => 'lots', 'paid_at' => '2027-01-02']);
+        $this->get(route('branches.show', [$client, $branch]))->assertSee('The amount field must be a number.');
+
+        foreach (range(1, 3) as $i) {
+            $contract = new \App\Models\Contract(['client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 100, 'currency' => 'USD']);
+            \App\Models\DocumentNumber::save($contract, 'C');
+            \App\Models\Payment::create(['client_id' => $client->id, 'branch_id' => $branch->id, 'contract_id' => $contract->id, 'amount' => 5, 'paid_at' => '2027-01-03']);
+        }
+        $contractQueries = 0;
+        \Illuminate\Support\Facades\DB::listen(function ($query) use (&$contractQueries) {
+            if (str_contains($query->sql, 'from "contracts"')) {
+                $contractQueries++;
+            }
+        });
+        $this->get(route('branches.show', [$client, $branch]))->assertOk();
+        $this->assertSame(1, $contractQueries);
+    }
 }

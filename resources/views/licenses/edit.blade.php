@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8">
+        <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
                 @if(session('success'))
                     <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
@@ -101,6 +101,6 @@
 
                 @include('licenses.partials.lifecycle', ['license' => $license])
             </div>
-        </main>
+        </div>
     </div>
 </x-app-layout>

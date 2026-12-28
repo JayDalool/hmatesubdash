@@ -31,8 +31,10 @@ class LeadController extends Controller
             ->orderByRaw('next_follow_up_on is null')->orderBy('next_follow_up_on')->latest('id')
             ->paginate(30)->withQueryString();
 
-        $pipeline = Lead::select('stage', DB::raw('count(*) as leads'), DB::raw('coalesce(sum(expected_value), 0) as value'))
-            ->groupBy('stage')->get()->keyBy('stage');
+        // Totals per currency, so values entered under different currency settings are not added up.
+        $pipeline = Lead::select('stage', 'currency', DB::raw('count(*) as leads'), DB::raw('coalesce(sum(expected_value), 0) as value'))
+            ->groupBy('stage', 'currency')->get()->groupBy('stage')
+            ->map(fn ($rows) => (object) ['leads' => $rows->sum('leads'), 'value' => $rows->mapWithKeys(fn ($r) => [$r->currency => (float) $r->value])->sortKeys()->all()]);
         $due = Lead::open()->whereDate('next_follow_up_on', '<=', today())->count();
 
         return view('leads.index', ['leads' => $leads, 'pipeline' => $pipeline, 'due' => $due, 'stage' => $stage, 'search' => $search, 'staff' => $this->staff()]);
@@ -79,18 +81,30 @@ class LeadController extends Controller
             'lost_reason' => 'nullable|required_if:stage,lost|string|max:255',
         ], ['lost_reason.required_if' => 'Say why the lead was lost.']);
 
-        abort_if($lead->client_id && $data['stage'] !== 'won', 422, 'This lead is already a client.');
+        // Checked on the locked row, not the copy loaded with the request: a convert that commits
+        // in between makes the lead a client, and a client is not moved out of Won.
+        $converted = DB::transaction(function () use ($lead, $data, $request) {
+            $current = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
+            if ($current->client_id && $data['stage'] !== 'won') {
+                return true;
+            }
 
-        if ($data['stage'] !== $lead->stage) {
-            $from = $lead->stageLabel();
-            $lead->stage = $data['stage'];
-            $lead->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
-            $lead->save();
-            $lead->activities()->create([
-                'user_id' => $request->user()->id, 'type' => 'stage',
-                'body' => "Stage: {$from} → {$lead->stageLabel()}" . ($lead->lost_reason ? " ({$lead->lost_reason})" : ''),
-            ]);
-        }
+            if ($data['stage'] !== $current->stage) {
+                $from = $current->stageLabel();
+                $current->stage = $data['stage'];
+                $current->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
+                // Its own date, because updated_at moves with every later edit of a won lead.
+                $current->won_at = $data['stage'] === 'won' ? now() : null;
+                $current->save();
+                $current->activities()->create([
+                    'user_id' => $request->user()->id, 'type' => 'stage',
+                    'body' => "Stage: {$from} → {$current->stageLabel()}" . ($current->lost_reason ? " ({$current->lost_reason})" : ''),
+                ]);
+            }
+
+            return false;
+        });
+        abort_if($converted, 422, 'This lead is already a client.');
 
         return redirect()->route('leads.show', $lead)->with('success', 'Stage updated.');
     }
@@ -123,19 +137,39 @@ class LeadController extends Controller
         }
 
         $client = DB::transaction(function () use ($lead, $request) {
-            $client = Client::create(['name' => $lead->company_name, 'location' => $lead->location]);
-            if ($lead->contact_name || $lead->email || $lead->phone) {
-                $client->contacts()->create(['name' => $lead->contact_name ?: $lead->company_name, 'email' => $lead->email, 'phone' => $lead->phone]);
+            // Two clicks (or two people) can both pass the check above. The row lock makes the
+            // second wait for the first, and then it sees the client the first one made.
+            $current = Lead::whereKey($lead->id)->lockForUpdate()->first();
+            if ($current->client_id) {
+                $lead->client_id = $current->client_id;
+
+                return null;
             }
-            $lead->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
-            $lead->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
+            // Marked lost (or moved back) after this request loaded it.
+            if ($current->stage !== 'won') {
+                return false;
+            }
+
+            $client = Client::create(['name' => $current->company_name, 'location' => $current->location]);
+            if ($current->contact_name || $current->email || $current->phone) {
+                $client->contacts()->create(['name' => $current->contact_name ?: $current->company_name, 'email' => $current->email, 'phone' => $current->phone]);
+            }
+            $current->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
+            $current->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
 
             return $client;
         });
+        if ($client === false) {
+            return back()->with('error', 'Mark the lead as Won before converting it.');
+        }
+        if (! $client) {
+            return redirect()->route('clients.show', $lead->client_id);
+        }
 
         if ($request->user()->can('commercial.edit')) {
             return redirect()->route('quotations.create', array_filter([
                 'client_id' => $client->id, 'product_id' => $lead->product_id, 'subscription_plan_id' => $lead->subscription_plan_id,
+                'quantity' => $lead->branches_count, 'lead_id' => $lead->id,
             ]))->with('success', "Client {$client->name} created from the lead. Now prepare the quotation.");
         }
 
@@ -154,7 +188,7 @@ class LeadController extends Controller
             'product_id' => 'nullable|exists:products,id',
             'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'branches_count' => 'nullable|integer|min:0|max:10000',
-            'expected_value' => 'nullable|numeric|min:0',
+            'expected_value' => 'nullable|numeric|min:0|max:9999999999.99', // decimal(12,2)
             'owner_user_id' => ['nullable', Rule::in($this->staff()->pluck('id')->all())],
             'next_follow_up_on' => 'nullable|date',
             'notes' => 'nullable|string|max:5000',

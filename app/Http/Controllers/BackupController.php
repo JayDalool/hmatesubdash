@@ -65,7 +65,7 @@ class BackupController extends Controller
 
     public function update(Request $request, BackupTarget $backup)
     {
-        $data = $this->validated($request, editing: true);
+        $data = $this->validated($request, $backup);
         $backup->update($data);
         $this->log($backup, 'Backup details changed');
 
@@ -109,22 +109,25 @@ class BackupController extends Controller
         return redirect()->route('backups.show', $followup->backup_target_id)->with('success', 'Follow-up resolved.');
     }
 
-    private function validated(Request $request, bool $editing = false): array
+    private function validated(Request $request, ?BackupTarget $editing = null): array
     {
         return $request->validate([
             'client_id' => 'required|exists:clients,id',
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
             'installation_id' => ['nullable', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
-            'name' => 'required|string|max:255',
+            // Installations report backups by name, so a name is used once per installation.
+            'name' => ['required', 'string', 'max:255', Rule::when($request->filled('installation_id'), [
+                Rule::unique('backup_targets')->where('installation_id', $request->input('installation_id'))->ignore($editing?->id),
+            ])],
             'type' => ['required', Rule::in(array_keys(config('backups.types')))],
             'schedule' => 'nullable|string|max:255',
             'expected_every_hours' => 'required|integer|min:1|max:8760',
             'location' => 'nullable|string|max:255',
-            'capacity_gb' => 'nullable|integer|min:0',
+            'capacity_gb' => 'nullable|integer|min:0|max:4294967295', // unsigned int column
             'configuration' => 'nullable|string|max:5000',
             'notes' => 'nullable|string|max:5000',
             'status' => [$editing ? 'exclude' : 'required', Rule::in(array_keys(config('backups.statuses')))],
-        ]);
+        ], ['name.unique' => 'This installation already has a backup with this name.']);
     }
 
     private function formData(BackupTarget $target): array

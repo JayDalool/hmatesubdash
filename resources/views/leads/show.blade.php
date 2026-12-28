@@ -51,7 +51,7 @@
                 <dl class="grid grid-cols-2 gap-y-1">
                     <dt class="text-slate-500">Interested in</dt><dd>{{ $lead->product?->name ?? '—' }}{{ $lead->plan ? ' · ' . $lead->plan->name : '' }}</dd>
                     <dt class="text-slate-500">Branches</dt><dd>{{ $lead->branches_count ?? '—' }}</dd>
-                    <dt class="text-slate-500">Expected value</dt><dd>{{ $lead->expected_value !== null ? \App\Support\Money::format($lead->expected_value, \App\Support\Settings::currency()) : '—' }}</dd>
+                    <dt class="text-slate-500">Expected value</dt><dd>{{ $lead->expected_value !== null ? \App\Support\Money::format($lead->expected_value, $lead->currency) : '—' }}</dd>
                     <dt class="text-slate-500">Source</dt><dd>{{ $lead->source ?? '—' }}</dd>
                     <dt class="text-slate-500">Owner</dt><dd>{{ $lead->owner?->name ?? '—' }}</dd>
                     <dt class="text-slate-500">Next follow-up</dt><dd class="{{ $lead->isFollowUpDue() ? 'text-rose-600 font-semibold' : '' }}">{{ $lead->next_follow_up_on?->format('Y-m-d') ?? '—' }}</dd>

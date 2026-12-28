@@ -58,8 +58,15 @@ class InstallationController extends Controller
 
     public function update(Request $request, Installation $installation)
     {
+        $wasRetired = $installation->status === 'retired';
         $installation->update($this->validated($request, $installation));
         $this->log($installation, 'Installation updated');
+
+        if (! $wasRetired && $installation->status === 'retired') {
+            // Nothing more is sent to a retired installation, so stop what is waiting for a retry.
+            WebhookDelivery::where('installation_id', $installation->id)->where('status', 'pending')
+                ->update(['status' => 'failed', 'next_attempt_at' => null, 'last_error' => 'Installation retired.']);
+        }
 
         return redirect()->route('installations.show', $installation)->with('success', 'Installation updated.');
     }
@@ -82,24 +89,25 @@ class InstallationController extends Controller
 
     public function ping(Installation $installation)
     {
+        if ($installation->status === 'retired') {
+            return redirect()->route('installations.show', $installation)->with('error', 'This installation is retired, so nothing is sent to it.');
+        }
+
         $delivery = TicketWebhooks::ping($installation);
 
         return redirect()->route('installations.show', $installation)->with(
             $delivery->status === 'delivered' ? 'success' : 'error',
             $delivery->status === 'delivered'
                 ? "Test delivered (HTTP {$delivery->last_response_code})."
-                : 'Test failed: ' . ($delivery->last_error ?? 'no response') . '. It will be retried.'
+                : 'Test failed: ' . rtrim($delivery->last_error ?? 'no response', '.') . ($delivery->status === 'pending' ? '. It will be retried.' : '.')
         );
     }
 
     public function retry(WebhookDelivery $delivery)
     {
-        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()])->save();
-        TicketWebhooks::attempt($delivery);
-        $delivery->refresh();
+        [$level, $message] = TicketWebhooks::retryByHand($delivery);
 
-        return back()->with($delivery->status === 'delivered' ? 'success' : 'error',
-            $delivery->status === 'delivered' ? 'Delivered.' : 'Still failing: ' . $delivery->last_error);
+        return back()->with($level, $message);
     }
 
     private function validated(Request $request, ?Installation $installation = null): array
@@ -110,8 +118,12 @@ class InstallationController extends Controller
             'product_id' => 'nullable|exists:products,id',
             'name' => 'required|string|max:255',
             'instance_id' => ['required', 'string', 'max:100', Rule::unique('installations', 'instance_id')->ignore($installation?->id)],
-            // Replies are sent here, so only HTTPS outside local testing.
-            'webhook_url' => ['nullable', 'url:https' . (app()->environment('local', 'testing') ? ',http' : ''), 'max:255'],
+            // Replies are sent here, so only HTTPS outside local testing, and only to public hosts.
+            'webhook_url' => ['bail', 'nullable', 'url:https' . (app()->environment('local', 'testing') ? ',http' : ''), 'max:255', function ($attribute, $value, $fail) {
+                if (! TicketWebhooks::allowsUrl($value)) {
+                    $fail('The webhook URL must point to a host that resolves to a public address, not localhost or a private network.');
+                }
+            }],
             'status' => 'required|in:active,retired',
             'notes' => 'nullable|string|max:5000',
             // Server profile. No passwords here: those go in the credential vault.

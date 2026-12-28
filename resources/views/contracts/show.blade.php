@@ -46,7 +46,7 @@
                 The schedule adds up to {{ Money::format($contract->scheduledTotal(), $contract->currency) }}, which is {{ Money::format(abs($scheduleGap)) }} {{ $scheduleGap > 0 ? 'less' : 'more' }} than the contract value.
             </div>
         @endif
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead class="bg-slate-50 text-slate-600">
                     <tr>
@@ -134,7 +134,7 @@
                 <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-date">Date</label><input id="pay-date" type="date" name="paid_at" value="{{ today()->toDateString() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-method">Method</label>
-                    <select id="pay-method" name="method" class="input"><option value="">—</option><option value="bank transfer">Bank transfer</option><option value="cash">Cash</option><option value="cheque">Cheque</option><option value="card">Card</option><option value="other">Other</option></select>
+                    <select id="pay-method" name="method" class="input">@include('payments.method-options', ['blank' => '—'])</select>
                 </div>
                 <div><label class="form-label" for="pay-ref">Transaction ref.</label><input id="pay-ref" type="text" name="reference" class="input" maxlength="100"></div>
                 <div><label class="form-label" for="pay-invoice">Invoice ref.</label><input id="pay-invoice" type="text" name="invoice_reference" class="input" maxlength="100"></div>
@@ -148,7 +148,7 @@
         @if($contract->payments->isEmpty())
             <p class="text-sm text-slate-500">No payments recorded against this contract.</p>
         @else
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
                 <table class="min-w-full text-sm">
                     <thead class="bg-slate-50 text-slate-600">
                         <tr>
@@ -159,6 +159,7 @@
                             <th class="px-4 py-2 text-left font-semibold">Invoice ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Branch</th>
                             <th class="px-4 py-2 text-left font-semibold">Scan</th>
+                            @if($canPay)<th class="px-4 py-2"><span class="sr-only">Actions</span></th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -181,6 +182,7 @@
                                         </form>
                                     @endif
                                 </td>
+                                @if($canPay)<td class="px-4 py-2">@include('payments.manage')</td>@endif
                             </tr>
                         @endforeach
                     </tbody>

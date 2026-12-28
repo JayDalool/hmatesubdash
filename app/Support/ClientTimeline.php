@@ -50,7 +50,7 @@ class ClientTimeline
         }
         if ($user->can('payments.view')) {
             foreach ($client->payments()->with('contract')->get() as $p) {
-                $add('payment', $p->paid_at?->copy()->setTimeFrom($p->created_at), 'Payment ' . Money::format($p->amount, $p->contract?->currency ?? Settings::currency()),
+                $add('payment', $p->paid_at?->copy()->setTimeFrom($p->created_at), 'Payment ' . Money::format($p->amount, Money::paymentCurrency($p)),
                     collect([$p->contract?->number, $p->invoice_reference ? "Inv. {$p->invoice_reference}" : null, $p->method])->filter()->implode(' · '),
                     $p->contract && $user->can('commercial.view') ? route('contracts.show', $p->contract) : null);
             }

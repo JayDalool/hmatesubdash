@@ -35,7 +35,12 @@ class AccessRequest extends Model
 
     protected $fillable = ['client_id', 'branch_id', 'installation_id', 'ticket_id', 'environment', 'reason', 'scope', 'requested_minutes', 'technician_user_id'];
 
+    // Integer casts so `===` against a user id holds whatever the driver or the form returned.
     protected $casts = [
+        'requested_by_user_id' => 'integer',
+        'technician_user_id' => 'integer',
+        'approver_user_id' => 'integer',
+        'ended_by_user_id' => 'integer',
         'decided_at' => 'datetime',
         'expires_at' => 'datetime',
         'started_at' => 'datetime',

@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-6">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                     <div>
@@ -84,18 +84,20 @@
                                             {{ ucfirst($license->calculated_status) }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 text-slate-600">${{ number_format((float) $license->price, 2) }}</td>
+                                    <td class="px-6 py-4 text-slate-600">{{ \App\Support\Money::price($license->price) }}</td>
                                     <td class="px-6 py-4">
                                         <div class="flex justify-end gap-2">
                                             @can('subscriptions.edit')
                                             <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
                                             @endcan
 
+                                            @can('subscriptions.edit')
                                             <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn-danger btn-sm">Delete</button>
                                             </form>
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>
@@ -110,6 +112,6 @@
                     </table>
                 </div>
             </section>
-        </main>
+        </div>
     </div>
 </x-app-layout>

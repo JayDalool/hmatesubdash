@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8">
+        <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
                 <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -45,7 +45,7 @@
 
                             <div>
                                 <label for="location" class="form-label">Location</label>
-                                <input type="text" name="location" id="location" value="{{ old('location') }}" class="input" placeholder="City or region">
+                                <input type="text" name="location" id="location" value="{{ old('location') }}" class="input" required placeholder="City or region">
                                 @error('location')
                                     <p class="mt-1 text-sm text-rose-600">{{ $message }}</p>
                                 @enderror
@@ -59,6 +59,6 @@
                     </form>
                 </section>
             </div>
-        </main>
+        </div>
     </div>
 </x-app-layout>

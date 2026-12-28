@@ -43,7 +43,7 @@ class Reports
                 ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
                     ->when($product, fn ($q) => $q->where('product_id', $product))->orderBy('end_date')->get()
                     ->when($request->query('status'), fn ($rows, $status) => $rows->where('calculated_status', $status))
-                    ->map(fn ($s) => [$s->client?->name, $s->branch?->name, $s->product?->name, $s->plan?->name, $s->term,
+                    ->map(fn ($s) => [$s->client?->name, $s->branch?->name, $s->product?->name, $s->plan?->name, ucfirst((string) $s->term),
                         ClientProductSubscription::statusLabel($s->calculated_status), $d($s->start_date), $d($s->end_date), $s->price]),
             ],
             'renewals' => [
@@ -59,7 +59,7 @@ class Reports
                 ['Date', 'Client', 'Branch', 'Contract', 'Amount', 'Currency', 'Method', 'Transaction ref.', 'Invoice ref.'],
                 Payment::with(['client', 'branch', 'contract'])->whereBetween('paid_at', [$from, $to])->orderBy('paid_at')->get()
                     ->map(fn ($p) => [$d($p->paid_at), $p->client?->name, $p->branch?->name, $p->contract?->number, (float) $p->amount,
-                        $p->contract?->currency ?? Settings::currency(), $p->method, $p->reference, $p->invoice_reference]),
+                        Money::paymentCurrency($p), $p->method, $p->reference, $p->invoice_reference]),
             ],
             'balances' => [
                 ['Contract', 'Client', 'Status', 'Value', 'Paid', 'Balance', 'Overdue', 'Next due', 'Currency'],
@@ -70,7 +70,7 @@ class Reports
             'tickets' => [
                 ['Ticket', 'Client', 'Subject', 'Source', 'Priority', 'Status', 'Assigned to', 'Opened', 'First reply', 'Resolved', 'Reply on time', 'Resolved on time'],
                 Ticket::with(['client', 'assignee'])->whereBetween('created_at', [$from, $to])->orderBy('created_at')->get()
-                    ->map(fn ($t) => [$t->number, $t->client?->name, $t->subject, $t->source, $t->priority, $t->status, $t->assignee?->name,
+                    ->map(fn ($t) => [$t->number, $t->client?->name, $t->subject, $t->source === 'hmate' ? 'H-Mate' : 'Staff', $t->priorityLabel(), $t->statusLabel(), $t->assignee?->name,
                         $t->created_at?->format('Y-m-d H:i'), $t->first_response_at?->format('Y-m-d H:i'), $t->resolved_at?->format('Y-m-d H:i'),
                         $t->first_response_at ? ($t->respondedLate() ? 'No' : 'Yes') : ($t->isResponseOverdue() ? 'No' : ''),
                         $t->resolved_at ? ($t->resolved_at->lte($t->resolutionDue()) ? 'Yes' : 'No') : ($t->isResolutionOverdue() ? 'No' : '')]),
@@ -82,15 +82,15 @@ class Reports
                         $b->last_success_at?->format('Y-m-d H:i'), $b->last_checked_at?->format('Y-m-d H:i'), $b->open_followups_count]),
             ],
             'leads' => [
-                ['Company', 'Contact', 'Stage', 'Product', 'Expected value', 'Owner', 'Next follow-up', 'Source', 'Created'],
+                ['Company', 'Contact', 'Stage', 'Product', 'Expected value', 'Currency', 'Owner', 'Next follow-up', 'Source', 'Created'],
                 Lead::with(['product', 'owner'])->orderBy('stage')->get()
                     ->map(fn ($l) => [$l->company_name, $l->contact_name, $l->stageLabel(), $l->product?->name, $l->expected_value !== null ? (float) $l->expected_value : null,
-                        $l->owner?->name, $d($l->next_follow_up_on), $l->source, $d($l->created_at)]),
+                        $l->currency, $l->owner?->name, $d($l->next_follow_up_on), $l->source, $d($l->created_at)]),
             ],
             'access' => [
                 ['Request', 'Client', 'Environment', 'Requested by', 'Technician', 'Approver', 'Status', 'Minutes approved', 'Started', 'Ended', 'Minutes used', 'Outcome', 'Reason'],
                 AccessRequest::with(['client', 'requester', 'technician', 'approver'])->whereBetween('created_at', [$from, $to])->orderBy('id')->get()
-                    ->map(fn ($a) => [$a->number, $a->client?->name, $a->environment, $a->requester?->name, $a->technician?->name, $a->approver?->name,
+                    ->map(fn ($a) => [$a->number, $a->client?->name, ucfirst($a->environment), $a->requester?->name, $a->technician?->name, $a->approver?->name,
                         $a->statusLabel(), $a->approved_minutes, $a->started_at?->format('Y-m-d H:i'), $a->ended_at?->format('Y-m-d H:i'), $a->durationMinutes(),
                         AccessRequest::OUTCOMES[$a->outcome] ?? null, $a->reason]),
             ],

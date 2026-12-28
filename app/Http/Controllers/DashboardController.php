@@ -28,17 +28,10 @@ class DashboardController extends Controller
 
         $clients = $query->with('clientSubscriptions')->latest()->get();
 
-        $licenseAlerts = ClientProductSubscription::with(['client', 'product'])->get();
-
-        $expiredLicenseCount = $licenseAlerts
-            ->filter(fn ($license) => $license->calculated_status === 'expired')
-            ->count();
-
-        $expiringLicenseCount = $licenseAlerts
-            ->filter(fn ($license) => $license->calculated_status === 'expiring')
-            ->count();
-
-        $totalLicenseCount = $licenseAlerts->count();
+        $licenseCounts = \App\Support\Overview::countByStatus(ClientProductSubscription::query());
+        $expiredLicenseCount = $licenseCounts['expired'] ?? 0;
+        $expiringLicenseCount = $licenseCounts['expiring'] ?? 0;
+        $totalLicenseCount = array_sum($licenseCounts);
 
         $overview = \App\Support\Overview::for($request->user(), $request->integer('product_id') ?: null);
 
