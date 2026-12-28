@@ -291,7 +291,9 @@ test('an existing subscription is shown with a link to its license page, not a f
         // The form stays for the other product only.
         ->assertSee('Start a subscription for another product')
         ->assertDontSee($offers($plus), false)
-        ->assertSee($offers($hrBasic), false);
+        ->assertSee($offers($hrBasic), false)
+        // ...and starts on it, so a save without touching the select sends that plan.
+        ->assertSee('start(' . $hrBasic->id . ', 30', false);
 
     // A save sent anyway (an old open tab) changes nothing, and says why on the page it came from.
     $this->from(route('clients.show', $client))->followingRedirects()

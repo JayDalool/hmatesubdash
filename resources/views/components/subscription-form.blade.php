@@ -43,7 +43,9 @@
       $statusKey = old('is_suspended') ? 'suspended' : \App\Models\ClientProductSubscription::statusOf(null);
       $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
       $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
-      $planId = old('subscription_plan_id');
+      // Start on the first plan the select shows: with no change event (one plan left, picked
+      // again) Alpine would otherwise send 0, which is refused.
+      $planId = old('subscription_plan_id', $plans->first()?->id);
   @endphp
 
   <div class="flex items-center justify-between mb-4">
