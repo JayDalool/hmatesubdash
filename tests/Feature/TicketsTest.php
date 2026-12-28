@@ -659,3 +659,15 @@ test('the automatic change to In Progress on the first reply is in the history',
     $this->post(route('tickets.reply', $ticket), ['body' => 'Again', 'internal' => 0]);
     expect(Activity::where('log_name', 'tickets')->where('description', 'like', 'Status:%')->count())->toBe(1);
 });
+
+test('delivery tries on the ticket page agree with the number', function () {
+    Http::fake(['north.example.test/*' => Http::response('down', 503)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
+    $this->get(route('tickets.show', $ticket))->assertSee('Pending (1 try)')->assertDontSee('1 tries');
+
+    $this->travel(2)->minutes();
+    $this->artisan('webhooks:retry');
+    $this->get(route('tickets.show', $ticket))->assertSee('Pending (2 tries)');
+});
