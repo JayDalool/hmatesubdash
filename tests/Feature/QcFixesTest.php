@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Attachment;
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
@@ -226,4 +227,21 @@ test('the client timeline lists only the types the user may see', function () {
         $page->assertSee($link($type));
     }
     $page->assertDontSee($link('backup'))->assertDontSee($link('access'));
+});
+
+test('a refused form on the client, branch or subscription page says why, once', function () {
+    $this->actingAs(User::factory()->create());
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $refused = fn (string $from, string $method, string $url, array $data) => $this->from($from)->followingRedirects()
+        ->call($method, $url, $data)->assertOk()->getContent();
+
+    foreach ([route('clients.show', $client), route('branches.show', [$client, $branch])] as $from) {
+        $page = $refused($from, 'POST', route('clients.payments.store', $client), ['amount' => '0', 'paid_at' => '2027-01-10']);
+        expect(substr_count($page, 'The amount field must be at least 0.01.'))->toBe(1);
+    }
+
+    $page = $refused(route('subscriptions.show', ['type' => 'client', 'id' => $client->id]), 'PUT',
+        route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), ['is_suspended' => 0]);
+    expect(substr_count($page, 'The subscription plan id field is required.'))->toBe(1);
 });
