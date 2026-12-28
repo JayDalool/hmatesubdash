@@ -132,3 +132,19 @@ test('the won date is set on winning, kept through later edits and cleared on le
     $this->post(route('leads.stage', $lead), ['stage' => 'negotiation']);
     expect($lead->fresh()->won_at)->toBeNull();
 });
+
+test('a lead keeps the currency it was entered in when the currency setting changes', function () {
+    \App\Support\Settings::put(['currency' => 'USD']);
+    newLead($this)->assertSessionHasNoErrors();
+    $usd = Lead::sole();
+
+    \App\Support\Settings::put(['currency' => 'EUR']);
+    newLead($this, ['company_name' => 'Pearl Dental', 'expected_value' => 500])->assertSessionHasNoErrors();
+    $this->put(route('leads.update', $usd), ['company_name' => 'Smile Dental', 'expected_value' => 3000])->assertSessionHasNoErrors();
+
+    expect($usd->fresh()->currency)->toBe('USD')->and(Lead::latest('id')->first()->currency)->toBe('EUR');
+    $this->get(route('leads.show', $usd))->assertOk()->assertSee('3,000.00 USD')->assertDontSee('3,000.00 EUR');
+    $this->get(route('leads.index'))->assertOk()->assertSee('3,000.00 USD')->assertSee('500.00 EUR')
+        ->assertSee('500.00 EUR · 3,000.00 USD'); // both are New: the stage total keeps currencies apart
+    $this->get(route('leads.edit', $usd))->assertOk()->assertSee('Expected value (USD)');
+});

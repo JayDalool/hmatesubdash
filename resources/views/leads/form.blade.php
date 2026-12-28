@@ -36,7 +36,7 @@
             <input id="branches_count" type="number" min="0" name="branches_count" value="{{ old('branches_count', $lead->branches_count) }}" class="input">
         </div>
         <div class="md:col-span-2">
-            <label class="form-label" for="expected_value">Expected value</label>
+            <label class="form-label" for="expected_value">Expected value ({{ $lead->currency ?? \App\Support\Settings::currency() }})</label>
             <input id="expected_value" type="number" min="0" step="0.01" name="expected_value" value="{{ old('expected_value', $lead->expected_value) }}" class="input">
         </div>
         <div class="md:col-span-4">
