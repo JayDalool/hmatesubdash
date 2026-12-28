@@ -12,7 +12,7 @@ return [
     ],
 
     // Targets in calendar hours from when the ticket arrived. A ticket past a target is shown as
-    // overdue. Change them here until Somar confirms the real ones.
+    // overdue. Change them here until the real ones are confirmed.
     'priorities' => [
         'low' => ['label' => 'Low', 'first_response_hours' => 24, 'resolution_hours' => 120],
         'medium' => ['label' => 'Medium', 'first_response_hours' => 8, 'resolution_hours' => 72],

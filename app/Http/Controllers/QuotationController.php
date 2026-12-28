@@ -279,7 +279,7 @@ class QuotationController extends Controller
 
     private function validated(Request $request): array
     {
-        // One currency (Omar, 2026-12): new quotations take the Settings currency, existing keep theirs.
+        // One currency (decided 2026-12): new quotations take the Settings currency, existing keep theirs.
         $request->merge(['currency' => $request->route('quotation')?->currency ?? Settings::currency()]);
 
         $validator = validator($request->all(), [

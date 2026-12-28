@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
+use App\Models\AccessRequest;
 use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Feature;
@@ -83,6 +84,12 @@ class ClientController extends Controller
 
     public function destroy(Client $client)
     {
+        // Live-access requests are the audit trail of who worked on the client's servers; the
+        // foreign key keeps them, so the client stays too.
+        if (AccessRequest::where('client_id', $client->id)->exists()) {
+            return back()->with('error', 'This client has live-access requests on record, which are kept for the audit trail, so it cannot be deleted.');
+        }
+
         // The database would delete these with the client (cascade), and with them the money
         // history. They have their own delete rules; the client goes only once they are gone.
         $records = array_filter([

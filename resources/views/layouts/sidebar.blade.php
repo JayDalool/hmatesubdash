@@ -59,6 +59,12 @@
             'can' => 'backups.view',
         ],
         [
+            'label' => 'Live Access',
+            'route' => 'access.index',
+            'active' => str_starts_with($currentRoute, 'access.'),
+            'can' => 'access.view',
+        ],
+        [
             'label' => 'Credential Vault',
             'route' => 'vault.index',
             'active' => str_starts_with($currentRoute, 'vault.'),

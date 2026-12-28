@@ -23,3 +23,5 @@ Schedule::command('backups:report')
     ->dailyAt(config('reminders.send_at'))
     ->withoutOverlapping()
     ->onOneServer();
+
+Schedule::command('access:expire')->everyMinute()->withoutOverlapping();

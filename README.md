@@ -263,6 +263,14 @@ what would be sent with `php artisan reminders:send --dry-run`.
   resolution targets per priority are in `config/tickets.php`.
 - Roles: `support` works tickets; `technical` also manages installations.
 
+### Live access to customer environments
+
+- **Live Access** (`/access`): request → approval by a senior administrator (not the requester or
+  technician, password required) → time-limited session → close with a work summary. Approvers
+  can revoke at any time; `access:expire` ends windows every minute. Full audit trail per request.
+- HUB records and approves; the Tailscale access itself is still granted by hand. Limits and
+  options (automation, MFA, session recording) are in [docs/live-access.md](docs/live-access.md).
+
 ### Leads (CRM)
 
 - **Leads** (`/leads`, roles with `leads.view`: admin, staff) records potential customers with
