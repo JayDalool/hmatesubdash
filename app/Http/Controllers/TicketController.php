@@ -6,7 +6,9 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\WebhookDelivery;
 use App\Services\TicketDesk;
+use App\Services\TicketWebhooks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -131,6 +133,14 @@ class TicketController extends Controller
         };
 
         return redirect()->route('tickets.show', $ticket)->with($level, $note);
+    }
+
+    // Support cannot open the installation page, so failed replies can be retried from here too.
+    public function retryDelivery(Ticket $ticket, WebhookDelivery $delivery)
+    {
+        [$level, $message] = TicketWebhooks::retryByHand($delivery);
+
+        return redirect()->route('tickets.show', $ticket)->with($level, $message);
     }
 
     public function update(Request $request, Ticket $ticket)

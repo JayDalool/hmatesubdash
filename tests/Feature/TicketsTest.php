@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
@@ -591,4 +592,82 @@ test('a Windows path in an attachment name keeps only the file name, and the fil
     expect($attachment->original_name)->toBe('error.txt');
 
     $this->actingAs($this->agent)->get(route('attachments.download', $attachment))->assertOk()->assertDownload('error.txt');
+});
+
+test('support can retry a reply delivery from the ticket page', function () {
+    $up = false;
+    Http::fake(function () use (&$up) {
+        if (! $up) {
+            return Http::response('down', 503);
+        }
+        TicketWebhooks::retryDue(); // the scheduler runs while this retry is being sent
+
+        return Http::response('ok', 200);
+    });
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
+    $delivery = WebhookDelivery::sole();
+    $retry = route('tickets.deliveries.retry', [$ticket, $delivery]);
+
+    $this->get(route('tickets.show', $ticket))->assertOk()->assertSee($retry, false);
+    $this->post(route('webhook-deliveries.retry', $delivery))->assertForbidden(); // support has no installation access
+
+    $up = true;
+    $this->post($retry)->assertRedirect(route('tickets.show', $ticket))->assertSessionHas('success', 'Delivered.');
+    Http::assertSentCount(2);
+    expect($delivery->fresh()->status)->toBe('delivered');
+    $this->get(route('tickets.show', $ticket))->assertDontSee($retry, false);
+    $this->post($retry)->assertSessionHas('success', 'Already delivered; not sent again.');
+    Http::assertSentCount(2);
+
+    // Only a delivery of this ticket, and only for users who work tickets.
+    postTicket($this, ['external_id' => 'HM-2002']);
+    $this->post(route('tickets.deliveries.retry', [Ticket::where('external_id', 'HM-2002')->sole(), $delivery]))->assertNotFound();
+    $this->actingAs(User::factory()->create(['role' => 'viewer']))->post($retry)->assertForbidden();
+});
+
+test('H-Mate reading a ticket gets each attachment\'s type and a signed download link', function () {
+    Http::fake(['north.example.test/*' => Http::response('ok', 200)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), [
+        'body' => 'Steps attached', 'internal' => 0,
+        'files' => [\Illuminate\Http\UploadedFile::fake()->create('steps.pdf', 20, 'application/pdf')],
+    ])->assertSessionHasNoErrors();
+    auth()->logout();
+
+    $attachment = $this->withToken($this->key)->getJson("/api/v1/tickets/{$ticket->number}")->assertOk()->json('messages.1.attachments.0');
+    expect($attachment['name'])->toBe('steps.pdf')
+        ->and($attachment['mime_type'])->toBe('application/pdf')
+        ->and($attachment['url'] ?? null)->toBeString();
+    $this->get($attachment['url'])->assertOk()->assertDownload('steps.pdf');
+});
+
+test('the automatic change to In Progress on the first reply is in the history', function () {
+    Http::fake(['north.example.test/*' => Http::response('ok', 200)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'On it', 'internal' => 0]);
+
+    $entry = Activity::where('log_name', 'tickets')->where('description', 'Status: New → In Progress')->sole();
+    expect($entry->causer_id)->toBe($this->agent->id)
+        ->and($entry->properties['field'])->toBe('status')
+        ->and($entry->properties['to'])->toBe('in_progress');
+    $this->get(route('tickets.show', $ticket))->assertSee('Status: New → In Progress');
+
+    $this->post(route('tickets.reply', $ticket), ['body' => 'Again', 'internal' => 0]);
+    expect(Activity::where('log_name', 'tickets')->where('description', 'like', 'Status:%')->count())->toBe(1);
+});
+
+test('delivery tries on the ticket page agree with the number', function () {
+    Http::fake(['north.example.test/*' => Http::response('down', 503)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
+    $this->get(route('tickets.show', $ticket))->assertSee('Pending (1 try)')->assertDontSee('1 tries');
+
+    $this->travel(2)->minutes();
+    $this->artisan('webhooks:retry');
+    $this->get(route('tickets.show', $ticket))->assertSee('Pending (2 tries)');
 });

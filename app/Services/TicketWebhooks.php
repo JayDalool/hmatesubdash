@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attachment;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
@@ -35,15 +36,21 @@ class TicketWebhooks
                 'body' => $message->body,
                 'author_name' => $message->authorLabel(),
                 'created_at' => $message->created_at?->toIso8601String(),
-                'attachments' => $message->attachments->map(fn ($a) => [
-                    'name' => $a->original_name,
-                    'size' => $a->size,
-                    'mime_type' => $a->mime_type,
-                    // H-Mate downloads the file from HUB with this link for 7 days.
-                    'url' => URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $a->id]),
-                ])->values()->all(),
+                'attachments' => $message->attachments->map(fn ($a) => self::attachmentPayload($a))->values()->all(),
             ],
         ]);
+    }
+
+    // Also used by the ticket API, so a resync after missed webhooks can fetch the same files.
+    public static function attachmentPayload(Attachment $attachment): array
+    {
+        return [
+            'name' => $attachment->original_name,
+            'size' => $attachment->size,
+            'mime_type' => $attachment->mime_type,
+            // H-Mate downloads the file from HUB with this link for 7 days.
+            'url' => URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $attachment->id]),
+        ];
     }
 
     public static function status(Ticket $ticket): ?WebhookDelivery
@@ -112,6 +119,24 @@ class TicketWebhooks
         } catch (Throwable $e) {
             self::failed($delivery, null, mb_substr($e->getMessage(), 0, 500));
         }
+    }
+
+    /**
+     * A retry by hand, from the installation page or the ticket page. A delivery that already
+     * arrived is not sent again. Returns [flash level, message].
+     */
+    public static function retryByHand(WebhookDelivery $delivery): array
+    {
+        if ($delivery->status === 'delivered') {
+            return ['success', 'Already delivered; not sent again.'];
+        }
+
+        // Not due yet, so webhooks:retry cannot send it a second time while this try runs.
+        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()->addMinute()])->save();
+        self::attempt($delivery);
+        $delivery->refresh();
+
+        return $delivery->status === 'delivered' ? ['success', 'Delivered.'] : ['error', 'Still failing: ' . $delivery->last_error];
     }
 
     public static function allowsUrl(string $url): bool

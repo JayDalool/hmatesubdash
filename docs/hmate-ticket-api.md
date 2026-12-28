@@ -90,7 +90,9 @@ subscription for the installation's product.
 ### Read a ticket
 
 `GET /tickets/{ticket}` returns the ticket and every message visible to the customer (internal
-staff notes are never included). Use this to resync if webhooks were missed.
+staff notes are never included). Use this to resync if webhooks were missed. Each message's
+`attachments` have the same `name`, `size`, `mime_type` and signed `url` as in the webhooks
+below; a new link, valid for 7 days, is issued on every read.
 
 ## Webhooks from HUB
 
