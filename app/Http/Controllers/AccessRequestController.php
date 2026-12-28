@@ -6,6 +6,7 @@ use App\Mail\AccessRequested;
 use App\Models\AccessRequest;
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\DocumentNumber;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\User;
@@ -71,9 +72,8 @@ class AccessRequestController extends Controller
         ]);
 
         $access = new AccessRequest($data);
-        $access->number = AccessRequest::nextNumber();
         $access->requested_by_user_id = $request->user()->id;
-        $access->save();
+        DocumentNumber::save($access, 'A');
         $this->log($access, 'Access requested');
 
         $approvers = $this->usersWith('access.approve')
