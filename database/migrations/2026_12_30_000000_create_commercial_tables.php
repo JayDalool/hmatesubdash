@@ -49,7 +49,8 @@ return new class extends Migration
         Schema::create('contracts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('client_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('quotation_id')->nullable()->constrained()->nullOnDelete();
+            // One contract per accepted quotation; the index stops a double accept.
+            $table->foreignId('quotation_id')->nullable()->unique()->constrained()->nullOnDelete();
             $table->string('number')->unique();
             $table->string('status')->default('active'); // draft, active, completed, cancelled, terminated
             $table->date('issue_date');
