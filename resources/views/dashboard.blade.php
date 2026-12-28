@@ -20,6 +20,10 @@
         @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-8">
+            {{-- The client cards below have a Delete button; a refused delete comes back here. --}}
+            @if(session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ session('error') }}</div>
+            @endif
             {{-- Header --}}
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
