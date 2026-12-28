@@ -266,3 +266,26 @@ test('a technician who is also an approver is not asked to approve their own wor
     expect($access->technician_user_id)->toBe($this->admin->id);
     Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('second@jct.test') && ! $m->hasTo('omar@jct.test'));
 });
+
+test('a client or a user named in access requests cannot be deleted, so the audit trail stays', function () {
+    requestAccess($this);
+
+    $this->actingAs($this->admin)->from(route('clients.index'))->delete(route('clients.destroy', $this->client))
+        ->assertRedirect(route('clients.index'))->assertSessionHas('error');
+    expect(Client::find($this->client->id))->not->toBeNull();
+    $this->get(route('clients.index'))->assertSee('kept for the audit trail, so it cannot be deleted');
+
+    $this->actingAs($this->tech)->from(route('profile.edit'))->delete(route('profile.destroy'), ['password' => 'password'])
+        ->assertRedirect(route('profile.edit'))->assertSessionHasErrorsIn('userDeletion', 'account');
+    expect(User::find($this->tech->id))->not->toBeNull();
+    $this->assertAuthenticatedAs($this->tech);
+    $this->get(route('profile.edit'))->assertSee('ask an admin to disable it');
+
+    // Without access requests, both can still be deleted.
+    $unused = Client::factory()->create();
+    $this->actingAs($this->admin)->delete(route('clients.destroy', $unused))->assertSessionHas('success');
+    expect(Client::find($unused->id))->toBeNull();
+    $viewer = User::factory()->create(['role' => 'viewer']);
+    $this->actingAs($viewer)->delete(route('profile.destroy'), ['password' => 'password'])->assertRedirect('/');
+    expect(User::find($viewer->id))->toBeNull();
+});
