@@ -30,10 +30,12 @@
             <input id="lifecycle-date" type="date" name="effective_date" value="{{ old('effective_date', today()->toDateString()) }}" class="input" required
                 aria-describedby="lifecycle-date-help"
                 :max="['change_plan', 'suspend', 'reactivate'].includes(action) ? '{{ today()->toDateString() }}' : null">
+            {{-- Shown before Alpine starts as well, for the action the form opens with. --}}
+            @php($openAction = old('action', 'change_plan'))
             <p id="lifecycle-date-help" class="mt-1 text-xs text-slate-500">
-                <span x-show="['change_plan', 'suspend', 'reactivate'].includes(action)">Takes effect when saved: today or earlier.</span>
-                <span x-show="action === 'terminate'" style="display: none">A later date: it runs until then, is not renewed, and shows as Cancelled.</span>
-                <span x-show="action === 'cancel'" style="display: none">Runs to its end date and is not renewed.</span>
+                <span x-show="['change_plan', 'suspend', 'reactivate'].includes(action)" @style(['display: none' => ! in_array($openAction, ['change_plan', 'suspend', 'reactivate'], true)])>Takes effect when saved: today or earlier.</span>
+                <span x-show="action === 'terminate'" @style(['display: none' => $openAction !== 'terminate'])>A later date: it ends then and is not renewed. Until then it shows as Cancelled, or stays Suspended.</span>
+                <span x-show="action === 'cancel'" @style(['display: none' => $openAction !== 'cancel'])>Runs to its end date and is not renewed.</span>
             </p>
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">

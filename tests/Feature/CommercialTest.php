@@ -290,7 +290,7 @@ test('a plan change, suspension or reactivation cannot be dated after today; a l
 
     // Terminating from 1 Feb: it keeps running until then, with no renewal reminders.
     $this->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-02-01', 'reason' => 'Closing the branch'])
-        ->assertSessionHas('success', 'Subscription ends on 2027-02-01. Until then it shows as Cancelled: it runs to that date and is not renewed.');
+        ->assertSessionHas('success', 'Subscription ends on 2027-02-01 and is not renewed. Until then it shows as Cancelled.');
     $sub->refresh();
     expect($sub->status)->toBe('cancelled')
         ->and($sub->end_date->toDateString())->toBe('2027-02-01')
@@ -304,6 +304,30 @@ test('a plan change, suspension or reactivation cannot be dated after today; a l
     Carbon::setTestNow('2027-01-29'); // 3 days before the end: a reminder day
     $this->artisan('reminders:send');
     \Illuminate\Support\Facades\Mail::assertNothingSent();
+});
+
+test('a later termination keeps a suspension, and reports the end date it saved', function () {
+    $sub = ClientProductSubscription::factory()->for($this->client)->create(['product_id' => $this->hmate->id, 'end_date' => '2027-06-30', 'status' => 'active']);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-10', 'reason' => 'Unpaid invoice']);
+
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-02-01', 'reason' => 'Closing'])
+        ->assertSessionHas('success', 'Subscription ends on 2027-02-01 and is not renewed. Until then it shows as Suspended.');
+    expect($sub->fresh())->status->toBe('suspended')->end_date->toDateString()->toBe('2027-02-01');
+
+    // Dated after the end date: the end date stays, and the message gives it.
+    $other = ClientProductSubscription::factory()->for($this->client)->create(['product_id' => $this->hmate->id, 'end_date' => '2027-02-01', 'status' => 'active']);
+    $this->post(route('licenses.lifecycle', $other), ['action' => 'terminate', 'effective_date' => '2027-03-01', 'reason' => 'Closing'])
+        ->assertSessionHas('success', 'Subscription ends on 2027-02-01 and is not renewed. Until then it shows as Cancelled.');
+    expect($other->fresh())->status->toBe('cancelled')->end_date->toDateString()->toBe('2027-02-01');
+
+    // The form opens with the hint for the action being retried (a terminate without a reason).
+    $this->post(route('licenses.lifecycle', $other), ['action' => 'terminate', 'effective_date' => '2027-01-20'])->assertSessionHasErrors('reason');
+    $doc = new DOMDocument();
+    @$doc->loadHTML($this->get(route('licenses.edit', $other))->getContent());
+    $hint = fn (string $starts) => (new DOMXPath($doc))->query("//p[@id='lifecycle-date-help']/span[starts-with(normalize-space(.), '{$starts}')]")->item(0)->getAttribute('style');
+    expect($hint('A later date'))->not->toContain('display: none')
+        ->and($hint('Takes effect'))->toContain('display: none')
+        ->and($hint('Runs to its end date'))->toContain('display: none');
 });
 
 test('a cancelled subscription stays cancelled when its license is edited and gets no reminders', function () {
