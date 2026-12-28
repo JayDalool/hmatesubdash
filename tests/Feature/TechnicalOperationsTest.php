@@ -7,6 +7,7 @@ use App\Models\Installation;
 use App\Models\User;
 use App\Models\VaultCredential;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
 
@@ -247,4 +248,45 @@ test('a vault form that fails validation does not keep the secret in the session
     expect(session()->getOldInput('secret'))->toBeNull()
         ->and(session()->getOldInput('username'))->toBe('administrator')
         ->and(json_encode(session()->all()))->not->toContain('S3cret-Pass!');
+});
+
+test('two reports for a new backup sent at the same time make one backup record', function () {
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $key = $installation->issueApiKey();
+
+    // The other report stores the record after this one looked for it and before it inserts.
+    $done = false;
+    DB::beforeStartingTransaction(function () use (&$done, $installation) {
+        if (! $done) {
+            $done = true;
+            DB::table('backup_targets')->insert([
+                'client_id' => $this->client->id, 'installation_id' => $installation->id, 'name' => 'Nightly', 'type' => 'nas',
+                'expected_every_hours' => 24, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    });
+
+    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'status' => 'successful'])
+        ->assertOk()->assertJsonPath('health', 'ok');
+    expect(BackupTarget::count())->toBe(1)->and(BackupTarget::sole()->checks()->count())->toBe(1);
+});
+
+test('backup names are unique per installation, and capacity fits the column', function () {
+    $this->actingAs($this->tech);
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $form = ['client_id' => $this->client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24, 'status' => 'pending'];
+
+    $this->post(route('backups.store'), $form + ['installation_id' => $installation->id])->assertSessionHasNoErrors();
+    $this->post(route('backups.store'), $form + ['installation_id' => $installation->id])->assertSessionHasErrors('name');
+    $target = BackupTarget::sole();
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'location' => 'Rack 2'])->assertSessionHasNoErrors();
+
+    // Without an installation the same name is fine, e.g. for another client.
+    $this->post(route('backups.store'), $form)->assertSessionHasNoErrors();
+    $this->post(route('backups.store'), $form)->assertSessionHasNoErrors();
+    expect(BackupTarget::count())->toBe(3);
+
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'capacity_gb' => 4294967296])->assertSessionHasErrors('capacity_gb');
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'capacity_gb' => 4294967295])->assertSessionHasNoErrors();
+    expect($target->fresh()->capacity_gb)->toBe(4294967295);
 });
