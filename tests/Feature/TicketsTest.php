@@ -171,21 +171,32 @@ test('failed deliveries are retried with growing delays, then marked failed, and
     $ticket = Ticket::sole();
     $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
 
+    $delays = config('tickets.webhook_retry_minutes');
     $delivery = WebhookDelivery::sole();
     expect($delivery->status)->toBe('pending')
         ->and($delivery->attempts)->toBe(1)
         ->and($delivery->last_response_code)->toBe(503)
-        ->and($delivery->next_attempt_at->toDateTimeString())->toBe('2027-01-10 09:01:00');
+        ->and($delivery->next_attempt_at->toDateTimeString())->toBe(now()->addMinutes($delays[0])->toDateTimeString());
 
-    $this->artisan('webhooks:retry'); // not due yet
-    expect($delivery->fresh()->attempts)->toBe(1);
-
-    foreach (range(1, 8) as $i) {
-        Carbon::setTestNow(now()->addHours(9));
+    // Each retry waits for its own delay: nothing a second early, then one try on time.
+    foreach ($delays as $i => $minutes) {
+        $due = $delivery->next_attempt_at->copy();
+        Carbon::setTestNow($due->copy()->subSecond());
         $this->artisan('webhooks:retry')->assertSuccessful();
+        expect($delivery->fresh()->attempts)->toBe($i + 1);
+
+        Carbon::setTestNow($due);
+        $this->artisan('webhooks:retry')->assertSuccessful();
+        $delivery->refresh();
+        expect($delivery->attempts)->toBe($i + 2);
+        if (isset($delays[$i + 1])) {
+            expect($delivery->status)->toBe('pending')
+                ->and($delivery->next_attempt_at->toDateTimeString())->toBe($due->copy()->addMinutes($delays[$i + 1])->toDateTimeString());
+        }
     }
-    $delivery->refresh();
-    expect($delivery->status)->toBe('failed')->and($delivery->attempts)->toBe(9)->and($delivery->next_attempt_at)->toBeNull();
+    expect($delivery->status)->toBe('failed')
+        ->and($delivery->attempts)->toBe(count($delays) + 1)
+        ->and($delivery->next_attempt_at)->toBeNull();
 
     // Failures are visible to staff who manage installations.
     $tech = User::factory()->create(['role' => 'technical']);
