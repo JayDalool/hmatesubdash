@@ -191,3 +191,13 @@ test('subscription figures keep their meaning without loading every subscription
         ->assertViewHas('totalLicenseCount', 18)->assertViewHas('expiringLicenseCount', 14)->assertViewHas('expiredLicenseCount', 2)
         ->assertSee('Downtown');
 });
+
+test('the pipeline value on the dashboard is totalled per lead currency', function () {
+    \App\Support\Settings::put(['currency' => 'EUR']);
+    (new Lead(['company_name' => 'Euro Dental', 'expected_value' => 500]))->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('Expected 500.00 EUR · 2,000.00 USD');
+    $csv = $this->get(route('reports.show', ['leads', 'format' => 'csv']))->streamedContent();
+    expect($csv)->toContain('"Pearl Dental",,New,,2000,USD,')->toContain('"Euro Dental",,New,,500,EUR,');
+});

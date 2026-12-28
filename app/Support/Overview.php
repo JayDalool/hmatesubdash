@@ -90,7 +90,9 @@ class Overview
         if ($user->can('leads.view')) {
             $blocks['leads'] = [
                 'open' => Lead::open()->count(),
-                'value' => (float) Lead::open()->sum('expected_value'),
+                // Per currency: each lead keeps the currency it was entered in.
+                'value' => Lead::open()->groupBy('currency')->selectRaw('currency, coalesce(sum(expected_value), 0) as value')
+                    ->pluck('value', 'currency')->map(fn ($v) => (float) $v)->sortKeys()->all(),
                 'due' => Lead::open()->whereDate('next_follow_up_on', '<=', today())->count(),
                 'won_this_month' => Lead::where('stage', 'won')->where('won_at', '>=', today()->startOfMonth())->count(),
             ];

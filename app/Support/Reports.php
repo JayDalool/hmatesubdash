@@ -82,10 +82,10 @@ class Reports
                         $b->last_success_at?->format('Y-m-d H:i'), $b->last_checked_at?->format('Y-m-d H:i'), $b->open_followups_count]),
             ],
             'leads' => [
-                ['Company', 'Contact', 'Stage', 'Product', 'Expected value', 'Owner', 'Next follow-up', 'Source', 'Created'],
+                ['Company', 'Contact', 'Stage', 'Product', 'Expected value', 'Currency', 'Owner', 'Next follow-up', 'Source', 'Created'],
                 Lead::with(['product', 'owner'])->orderBy('stage')->get()
                     ->map(fn ($l) => [$l->company_name, $l->contact_name, $l->stageLabel(), $l->product?->name, $l->expected_value !== null ? (float) $l->expected_value : null,
-                        $l->owner?->name, $d($l->next_follow_up_on), $l->source, $d($l->created_at)]),
+                        $l->currency, $l->owner?->name, $d($l->next_follow_up_on), $l->source, $d($l->created_at)]),
             ],
             'access' => [
                 ['Request', 'Client', 'Environment', 'Requested by', 'Technician', 'Approver', 'Status', 'Minutes approved', 'Started', 'Ended', 'Minutes used', 'Outcome', 'Reason'],

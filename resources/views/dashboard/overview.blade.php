@@ -87,7 +87,7 @@
                 <h3 class="font-semibold text-slate-900 mb-2">Sales pipeline</h3>
                 <p class="text-xl font-bold text-slate-900">{{ $overview['leads']['open'] }} open leads</p>
                 <p class="text-sm {{ $overview['leads']['due'] ? 'text-rose-600 font-semibold' : 'text-slate-500' }}">{{ $overview['leads']['due'] }} follow-ups due</p>
-                <p class="text-xs text-slate-500">Expected {{ \App\Support\Money::format($overview['leads']['value'], \App\Support\Settings::currency()) }} · {{ $overview['leads']['won_this_month'] }} won this month</p>
+                <p class="text-xs text-slate-500">Expected {{ \App\Support\Money::formatTotals($overview['leads']['value']) }} · {{ $overview['leads']['won_this_month'] }} won this month</p>
             </a>
         @endisset
         @isset($overview['access'])
