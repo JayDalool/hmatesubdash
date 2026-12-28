@@ -183,9 +183,10 @@ php artisan config:cache && php artisan route:cache && php artisan view:cache
 php artisan up
 ```
 
-Take a database backup before `migrate`. Before `config:cache`, compare `.env` with the new
-`.env.example` and add any new keys (for example `TICKETS_API_URL`): a key left out falls back to
-its default, which for `TICKETS_API_URL` is the internal `APP_URL`. Then run the checks above.
+Take a database backup before `migrate`. Also before `migrate`, compare `.env` with the new
+`.env.example` and add any new keys (for example `TICKETS_API_URL`): a migration can read a key
+(`DEFAULT_CURRENCY` does), and a key left out falls back to its default, which for
+`TICKETS_API_URL` is the internal `APP_URL`. Then run the checks above.
 
 ### Rolling back
 
