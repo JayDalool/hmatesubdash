@@ -773,3 +773,8 @@ test('a webhook host written with a final dot is pinned under that exact name', 
     $options = (new ReflectionMethod(TicketWebhooks::class, 'curlOptions'))->invoke(null, 'https://north.example.test./hook');
     expect($options[CURLOPT_RESOLVE])->toBe(['north.example.test.:443:93.184.215.14']);
 });
+
+test('an IP address written with a final dot is refused, since curl would look it up as a name', function () {
+    expect(TicketWebhooks::allowsUrl('https://93.184.215.14/hook'))->toBeTrue()
+        ->and(TicketWebhooks::allowsUrl('https://93.184.215.14./hook'))->toBeFalse();
+});
