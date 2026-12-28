@@ -64,7 +64,9 @@
       <label class="block text-sm font-medium text-gray-700">Subscription Plan</label>
       <select x-model="selectedPlan" @change="onPlanChange" class="w-full input">
         <template x-for="plan in plans" :key="plan.id">
-          <option :value="plan.id" x-text="plan.label"></option>
+          {{-- :selected as well as x-model: x-model sets the value before x-for adds the options,
+               so after a refused save the select showed the first plan, not the one sent. --}}
+          <option :value="plan.id" :selected="plan.id == selectedPlan" x-text="plan.label"></option>
         </template>
       </select>
     </div>
