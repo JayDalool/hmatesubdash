@@ -5,13 +5,20 @@ use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
 use App\Models\Contract;
+use App\Models\Installation;
 use App\Models\Payment;
 use App\Models\User;
+use App\Services\TicketWebhooks;
 use App\Support\Settings;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+
+afterEach(function () {
+    Carbon::setTestNow();
+    TicketWebhooks::$resolver = null;
+});
 
 test('a disabled user who is still signed in cannot change their password, and can still log out', function () {
     $user = User::factory()->role('disabled')->create(['email' => 'disabled@example.test']);
@@ -89,7 +96,6 @@ test('the contract page shows next due, instalment and subscription amounts with
         // Subscription prices are in the Settings currency, as on the other pages.
         ->assertSee('99.50 ' . Settings::currency() . '/mo');
 
-    Carbon::setTestNow();
 });
 
 function qcCsv($response): array
@@ -125,7 +131,6 @@ test('CSV exports write amounts with two decimals and no thousands separator', f
     expect(array_slice($balances[1], 3, 4))->toBe(['1000.00', '0.00', '1000.00', '0.00'])
         ->and(array_slice($balances[2], 3, 4))->toBe(['100.00', '150.00', '-50.00', '0.00']);
 
-    Carbon::setTestNow();
 });
 
 test('license change history saved in the same second lists the newest change first', function () {
@@ -139,4 +144,25 @@ test('license change history saved in the same second lists the newest change fi
 
     expect($license->logs()->pluck('action')->all())->toBe(['edited', 'created'])
         ->and($license->load('logs')->logs->pluck('action')->all())->toBe(['edited', 'created']);
+});
+
+test('an unchanged webhook URL whose host no longer resolves does not block saving other fields', function () {
+    $client = Client::factory()->create();
+    $installation = Installation::create(['client_id' => $client->id, 'name' => 'North', 'instance_id' => 'hm-north-01',
+        'webhook_url' => 'https://north.example.test/api/hub/webhook', 'status' => 'active']);
+    $this->actingAs(User::factory()->role('technical')->create());
+    // The tunnel is down: no host resolves.
+    TicketWebhooks::$resolver = fn (string $host) => [];
+    $form = ['client_id' => $client->id, 'name' => 'North clinic', 'instance_id' => 'hm-north-01', 'status' => 'active'];
+
+    $this->put(route('installations.update', $installation), $form + ['webhook_url' => 'https://north.example.test/api/hub/webhook'])
+        ->assertSessionHasNoErrors();
+    expect($installation->fresh()->name)->toBe('North clinic');
+
+    $this->put(route('installations.update', $installation), ['name' => 'Moved'] + $form + ['webhook_url' => 'https://moved.example.test/api/hub/webhook'])
+        ->assertSessionHasErrors('webhook_url');
+    expect($installation->fresh()->only('name', 'webhook_url'))->toBe(['name' => 'North clinic', 'webhook_url' => 'https://north.example.test/api/hub/webhook']);
+
+    $this->post(route('installations.store'), ['instance_id' => 'hm-new'] + $form + ['webhook_url' => 'https://north.example.test/api/hub/webhook'])
+        ->assertSessionHasErrors('webhook_url');
 });
