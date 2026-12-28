@@ -70,6 +70,7 @@ number of clients and subscriptions on the dashboard before and after.
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The internal address staff use, e.g. `https://hub.office.lan` |
 | `LOG_LEVEL` | `error` (or `warning`) |
+| `SESSION_ENCRYPT` | `true`. Sessions are stored in the database; encrypted, a copy of the database does not carry readable session data. |
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The MySQL database |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
 | `REMINDER_SEND_AT` | Time of the daily reminders and backup report, e.g. `08:00` |
@@ -173,3 +174,7 @@ Take a database backup before `migrate`. Then run the checks above.
 Put the previous release's code back and restore the database backup taken before the upgrade.
 `php artisan migrate:rollback` is only safe if nobody has used the new version yet: rolling back a
 migration drops its tables or columns and the data in them.
+
+The first upgrade from the old dashboard moves every subscription into one table. Its rollback
+removes the moved rows, and with them every renewal and price change made since, because the old
+columns are no longer written. To go back from that release, restore the backup.
