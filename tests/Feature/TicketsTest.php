@@ -538,3 +538,14 @@ test('a ticket is stored and acknowledged even when the notification email canno
     expect(Ticket::count())->toBe(1);
     Exceptions::assertReported(TransportException::class);
 });
+
+test('attachment fields sent as arrays get a 422, not a server error', function () {
+    postTicket($this, ['attachments' => [['name' => ['a.txt'], 'content_base64' => base64_encode('x')]]])
+        ->assertStatus(422)->assertJsonValidationErrors('attachments.0.name');
+    postTicket($this, ['attachments' => [['name' => 'a.txt', 'content_base64' => ['x']]]])
+        ->assertStatus(422)->assertJsonValidationErrors('attachments.0.content_base64');
+
+    postTicket($this)->assertCreated();
+    $this->withToken($this->key)->postJson('/api/v1/tickets/HM-1001/messages', ['body' => 'x', 'attachments' => [['name' => ['a.txt'], 'content_base64' => ['x']]]])
+        ->assertStatus(422)->assertJsonValidationErrors(['attachments.0.name', 'attachments.0.content_base64']);
+});

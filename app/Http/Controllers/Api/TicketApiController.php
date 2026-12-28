@@ -90,13 +90,14 @@ class TicketApiController extends Controller
 
         return [
             'attachments' => 'nullable|array|max:' . config('tickets.api.max_attachments'),
-            'attachments.*.name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) use ($types) {
+            // bail: the checks below assume a string and would throw on an array.
+            'attachments.*.name' => ['bail', 'required', 'string', 'max:255', function ($attribute, $value, $fail) use ($types) {
                 if (! in_array(strtolower(pathinfo($value, PATHINFO_EXTENSION)), $types, true)) {
                     $fail('Attachment type not allowed. Allowed: ' . implode(', ', $types) . '.');
                 }
             }],
             'attachments.*.mime_type' => 'nullable|string|max:100',
-            'attachments.*.content_base64' => ['required', 'string', function ($attribute, $value, $fail) use ($maxBytes) {
+            'attachments.*.content_base64' => ['bail', 'required', 'string', function ($attribute, $value, $fail) use ($maxBytes) {
                 $bytes = base64_decode($value, true);
                 if ($bytes === false || $bytes === '') {
                     $fail('Attachment content is not valid base64.');
