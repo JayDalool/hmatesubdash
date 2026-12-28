@@ -41,7 +41,10 @@ class DocumentNumber
 
         return DB::transaction(function () use ($modelClass, $prefix, $year) {
             $key = ['prefix' => $prefix, 'year' => $year];
-            DB::table('document_counters')->insertOrIgnore($key + ['last' => 0]);
+            // Creates the year's row, or locks the existing one, in one statement: it takes the
+            // exclusive lock straight away. (INSERT IGNORE takes a shared lock first; two requests
+            // both holding it and then asking for FOR UPDATE deadlock.)
+            DB::table('document_counters')->upsert([$key + ['last' => 0]], ['prefix', 'year'], ['last' => DB::raw('last')]);
             $counted = (int) DB::table('document_counters')->where($key)->lockForUpdate()->value('last');
 
             // Numbers stored before the counter existed, or added outside the app.
