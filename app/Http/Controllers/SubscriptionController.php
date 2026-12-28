@@ -91,43 +91,6 @@ class SubscriptionController extends Controller
         return redirect($this->historyUrl($entity))->with('success', 'Subscription started.');
     }
 
-    public function renew(string $type, $id)
-    {
-        $entity = $this->resolveEntity($type, $id);
-        $subscription = $this->primarySubscriptionOf($entity);
-        $plan = $subscription?->plan;
-
-        if (!$plan) {
-            return back()->withErrors([
-                'subscription' => 'Cannot renew because no subscription plan is assigned.',
-            ]);
-        }
-
-        $term = $subscription->term ?? 'monthly';
-        $discount = $subscription->discount_percent ?? 0;
-        [$listPrice, $finalPrice] = $this->prices($plan, $term, $discount);
-
-        $today = Carbon::today();
-        $start = $subscription->end_date && $subscription->end_date->gte($today)
-            ? $subscription->end_date->copy()
-            : $today->copy();
-        $end = $term === 'annual' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
-
-        $oldPrice = $subscription->price ?? 0;
-
-        $subscription->update([
-            'start_date' => $start,
-            'end_date' => $end,
-            'list_price' => $listPrice,
-            'price' => $finalPrice,
-            'status' => $this->dateStatus($end),
-        ]);
-
-        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription renewed');
-
-        return redirect($this->historyUrl($entity))->with('success', 'Subscription renewed successfully.');
-    }
-
     public function suspendFeatures(Request $request, Client $client)
     {
         $data = $request->validate([
@@ -184,11 +147,6 @@ class SubscriptionController extends Controller
         return $entity instanceof Branch
             ? $entity->subscriptions()
             : $entity->clientSubscriptions();
-    }
-
-    private function primarySubscriptionOf(Model $entity): ?ClientProductSubscription
-    {
-        return ClientProductSubscription::primaryOf($this->subscriptionsOf($entity)->get());
     }
 
     private function clientIdOf(Model $entity): int
