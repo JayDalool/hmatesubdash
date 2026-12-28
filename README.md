@@ -245,6 +245,10 @@ Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example
   [docs/hmate-ticket-api.md](docs/hmate-ticket-api.md).
 - The API must be reachable from customer sites over HTTPS, and HUB must reach each customer's
   tunnel address.
+- Webhook URLs must point to a public address: HUB refuses hosts that are, or resolve to,
+  localhost, private or reserved addresses, and does not follow redirects. To test against an
+  H-Mate on your own machine or LAN, set `TICKETS_WEBHOOK_ALLOW_PRIVATE=true` locally; never in
+  production.
 - The scheduler (same cron line as reminders) retries failed webhooks every minute.
 - `TICKETS_NOTIFY=support@example.com` emails new tickets to the support inbox. Response and
   resolution targets per priority are in `config/tickets.php`.

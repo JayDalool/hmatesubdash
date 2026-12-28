@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WebhookDelivery;
+use App\Services\TicketWebhooks;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -346,4 +347,66 @@ test('staff are told when a reply could not be delivered yet', function () {
     postTicket($this);
     $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0])
         ->assertSessionHas('error', fn ($message) => str_contains($message, 'HUB will keep retrying'));
+});
+
+test('webhook URLs on private, local or reserved addresses are refused when saved', function () {
+    $this->actingAs(User::factory()->create(['role' => 'technical']));
+    $form = ['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-main', 'status' => 'active'];
+
+    foreach ([
+        'https://127.0.0.1/hook', 'https://localhost/hook', 'https://169.254.169.254/latest/meta-data',
+        'https://10.0.0.5/hook', 'https://[::1]/hook', 'https://[::ffff:127.0.0.1]/hook', 'https://2130706433/hook',
+    ] as $url) {
+        $this->post(route('installations.store'), $form + ['webhook_url' => $url])->assertSessionHasErrors('webhook_url');
+    }
+    expect(Installation::where('instance_id', 'hm-main')->exists())->toBeFalse();
+
+    $this->put(route('installations.update', $this->installation), [
+        'client_id' => $this->client->id, 'name' => 'North H-Mate', 'instance_id' => 'hm-north-01', 'status' => 'active',
+        'webhook_url' => 'https://192.168.1.10/hook',
+    ])->assertSessionHasErrors('webhook_url');
+    expect($this->installation->fresh()->webhook_url)->toBe('https://north.example.test/api/hub/webhook');
+
+    // A developer can point HUB at an H-Mate on their own machine.
+    config(['tickets.webhook_allow_private' => true]);
+    $this->post(route('installations.store'), $form + ['webhook_url' => 'http://localhost:8000/hook'])->assertSessionHasNoErrors();
+});
+
+test('webhooks do not follow redirects and are not sent to private addresses', function () {
+    Http::fake([
+        'north.example.test/*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data']),
+        '*' => Http::response('instance credentials', 200),
+    ]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
+
+    Http::assertSentCount(1);
+    $delivery = WebhookDelivery::sole();
+    expect($delivery->status)->toBe('pending')->and($delivery->last_response_code)->toBe(302);
+
+    // A URL saved before the check, or whose DNS now points inside, gets no request at all.
+    $this->installation->forceFill(['webhook_url' => 'https://localhost/api/hub/webhook'])->save();
+    $this->post(route('tickets.reply', $ticket), ['body' => 'Again', 'internal' => 0]);
+    Http::assertSentCount(1);
+    $refused = WebhookDelivery::latest('id')->first();
+    expect($refused->status)->toBe('pending')
+        ->and($refused->attempts)->toBe(1)
+        ->and($refused->last_error)->toContain('not a public address');
+});
+
+test('a webhook connects to the address that was checked', function () {
+    config(['tickets.webhook_allow_private' => true]);
+    $this->installation->update(['webhook_url' => 'https://localhost:8443/api/hub/webhook']);
+    $options = null;
+    Http::fake(function ($request, $sent) use (&$options) {
+        $options = $sent;
+
+        return Http::response('ok', 200);
+    });
+
+    expect(TicketWebhooks::ping($this->installation)->status)->toBe('delivered')
+        ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['localhost:8443:127.0.0.1'])
+        ->and($options['curl'][CURLOPT_IPRESOLVE])->toBe(CURL_IPRESOLVE_V4)
+        ->and($options['allow_redirects'])->toBeFalse();
 });

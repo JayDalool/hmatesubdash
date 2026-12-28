@@ -6,6 +6,7 @@ use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\WebhookDelivery;
+use GuzzleHttp\Psr7\Uri;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Throwable;
@@ -68,9 +69,20 @@ class TicketWebhooks
         $timestamp = (string) now()->timestamp;
         $delivery->increment('attempts');
 
+        // Checked on every try, not only when the URL was saved: the host's DNS can change.
+        $curl = self::curlOptions($installation->webhook_url);
+        if ($curl === null) {
+            self::failed($delivery, null, 'Not sent: the webhook host is not a public address.');
+
+            return;
+        }
+
         try {
             $response = Http::timeout(config('tickets.webhook_timeout_seconds'))
                 ->connectTimeout(3)
+                // A redirect would reach a host that was never checked.
+                ->withoutRedirecting()
+                ->withOptions(['curl' => $curl])
                 ->withHeaders([
                     'X-Hub-Event' => $delivery->event,
                     'X-Hub-Delivery' => (string) $delivery->id,
@@ -93,6 +105,56 @@ class TicketWebhooks
         } catch (Throwable $e) {
             self::failed($delivery, null, mb_substr($e->getMessage(), 0, 500));
         }
+    }
+
+    public static function allowsUrl(string $url): bool
+    {
+        return self::curlOptions($url) !== null;
+    }
+
+    /**
+     * Staff enter webhook URLs and see what the far end answers, so a URL that reaches HUB's own
+     * network (localhost, the cloud metadata address, the LAN) must never be called. Returns the
+     * curl options for the request, or null when the host is, or resolves to, an address that is
+     * not public. A host that does not resolve is left to fail on its own.
+     */
+    private static function curlOptions(string $url): ?array
+    {
+        try {
+            // The same parser the HTTP client uses, so the host checked is the host called.
+            $uri = new Uri($url);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $host = trim($uri->getHost(), '[]');
+        if ($host === '') {
+            return null;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return self::isAllowedAddress($host) ? [] : null;
+        }
+
+        // IPv4 only: AAAA records are not checked here, so they must not be used either.
+        $options = [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4];
+        $addresses = gethostbynamel($host) ?: [];
+        foreach ($addresses as $address) {
+            if (! self::isAllowedAddress($address)) {
+                return null;
+            }
+        }
+        if ($addresses) {
+            // Connect to the address just checked, so DNS cannot change between check and connect.
+            $port = $uri->getPort() ?? ($uri->getScheme() === 'http' ? 80 : 443);
+            $options[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$addresses[0]}"];
+        }
+
+        return $options;
+    }
+
+    private static function isAllowedAddress(string $ip): bool
+    {
+        return config('tickets.webhook_allow_private') || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 
     public static function retryDue(): int
