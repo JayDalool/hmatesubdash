@@ -255,3 +255,14 @@ test('a session revoked or closed underneath keeps that ending', function () {
     expect($second->fresh()->status)->toBe('closed')->and($second->fresh()->ended_at->toDateTimeString())->toBe('2027-01-10 09:31:00')
         ->and(accessLog($second))->not->toContain('Access expired');
 });
+
+test('a technician who is also an approver is not asked to approve their own work', function () {
+    $otherAdmin = User::factory()->create(['role' => 'admin', 'email' => 'second@jct.test']);
+
+    // Form fields arrive as strings.
+    requestAccess($this, ['technician_user_id' => (string) $this->admin->id])->assertSessionHasNoErrors();
+    $access = AccessRequest::sole();
+
+    expect($access->technician_user_id)->toBe($this->admin->id);
+    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('second@jct.test') && ! $m->hasTo('omar@jct.test'));
+});
