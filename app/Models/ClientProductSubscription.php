@@ -97,8 +97,8 @@ class ClientProductSubscription extends Model
         return $this->hasMany(Payment::class);
     }
 
-    // The subscription a client or branch screen shows, and the one its plan, price, renew and
-    // suspend actions change. Those screens are about plans, so a subscription with a plan wins
+    // The subscription a client or branch screen shows, and the one its price and suspend
+    // actions change. Those screens are about plans, so a subscription with a plan wins
     // over a plain license of another product. Among those, the one that runs the longest, so a
     // renewal entered as a new row takes over from the row it renews.
     public static function primaryOf(Collection $subscriptions): ?self

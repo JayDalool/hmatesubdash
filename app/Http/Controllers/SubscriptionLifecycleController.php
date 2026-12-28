@@ -119,8 +119,8 @@ class SubscriptionLifecycleController extends Controller
     /*
      * One term on from the end date. After a short month the day goes back to the start date's
      * day where the month has it, so a subscription started on the 31st runs to Feb 28, Mar 31,
-     * Apr 30, May 31. Only an end date on the last day of its month is moved: one set by hand on
-     * another day keeps that day.
+     * Apr 30, May 31. Only an end date on the last day of its month is moved, and only to a later
+     * day: one set by hand on another day keeps that day until it lands on a month's last day.
      */
     public static function renewedEnd(ClientProductSubscription $license): Carbon
     {

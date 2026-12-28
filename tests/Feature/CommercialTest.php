@@ -335,6 +335,14 @@ test('a renewal adds one term to the end date, keeps the agreed price, and keeps
     $renew($sub);
     expect($endOf($sub))->toBe('2027-07-20');
 
+    // A month-end end date is only moved to a later day: started on the 15th, Apr 30 renews to
+    // May 30, not back to May 15.
+    $mid = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'term' => 'monthly', 'start_date' => '2027-01-15', 'end_date' => '2027-04-30', 'status' => 'active',
+    ]);
+    $renew($mid);
+    expect($endOf($mid))->toBe('2027-05-30');
+
     // Annual, started on 29 February: the 28th, and the 29th again in a leap year.
     $leap = ClientProductSubscription::factory()->for($this->client)->create([
         'product_id' => $this->hmate->id, 'term' => 'annual', 'start_date' => '2028-02-29', 'end_date' => '2029-02-28', 'status' => 'active',
@@ -364,6 +372,9 @@ test('a renewal is refused when there is nothing to add to, ends a cancellation,
         expect(ClientProductSubscriptionLog::where('client_product_subscription_id', $license->id)->count())->toBe(0);
     }
     $this->get(route('licenses.edit', $license))->assertSee('no end date or term to renew from');
+    $terminated = ClientProductSubscription::where('status', 'terminated')->sole();
+    $this->get(route('licenses.edit', $terminated))->assertSee('Terminated: reactivate it first if it continues.')
+        ->assertDontSee('it then ends on');
 
     // Cancelled means "not renewed": a renewal undoes that. A suspension stays until reactivated.
     $cancelled = $make(['status' => 'cancelled']);

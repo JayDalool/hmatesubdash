@@ -38,7 +38,7 @@
                 <span x-show="['change_plan', 'suspend', 'reactivate'].includes(action)" @style(['display: none' => ! in_array($openAction, ['change_plan', 'suspend', 'reactivate'], true)])>Takes effect when saved: today or earlier.</span>
                 <span x-show="action === 'terminate'" @style(['display: none' => $openAction !== 'terminate'])>A later date: it ends then, or on its end date if that is sooner, and is not renewed. Until then it shows as Cancelled, or stays Suspended.</span>
                 <span x-show="action === 'cancel'" @style(['display: none' => $openAction !== 'cancel'])>Runs to its end date and is not renewed.</span>
-                <span x-show="action === 'renew'" @style(['display: none' => $openAction !== 'renew'])>@if($renewsTo)Today or earlier. Adds one {{ $license->term === 'annual' ? 'year' : 'month' }} at the agreed price: it then ends on {{ $renewsTo }}.@else This license has no end date or term to renew from: change its end date instead.@endif</span>
+                <span x-show="action === 'renew'" @style(['display: none' => $openAction !== 'renew'])>@if($license->status === 'terminated')Terminated: reactivate it first if it continues.@elseif($renewsTo)Today or earlier. Adds one {{ $license->term === 'annual' ? 'year' : 'month' }} at the agreed price: it then ends on {{ $renewsTo }}.@else This license has no end date or term to renew from: change its end date instead.@endif</span>
             </p>
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
