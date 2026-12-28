@@ -5,9 +5,7 @@
     <div class="flex-1 min-w-0 p-6 space-y-6">
       <h1 class="text-2xl font-bold text-indigo-700">Subscription Management for {{ $entity->name }}</h1>
 
-      @if(session('success'))
-        <div class="bg-green-100 text-green-800 p-3 rounded">{{ session('success') }}</div>
-      @endif
+      <x-flash />
 
      @can('subscriptions.edit')
      <x-subscription-form :entity="$entity" :plans="$plans" :action="route('subscriptions.update', ['type' => $entity instanceof \App\Models\Branch ? 'branch' : 'client', 'id' => $entity->id])" />
