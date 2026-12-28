@@ -131,21 +131,32 @@ class ClientProductSubscription extends Model
             return $this->status;
         }
 
-        if (!$this->end_date) {
+        return self::dateStatus($this->end_date, $this->term);
+    }
+
+    // Days before its end date that a subscription shows as Expiring Soon. A monthly one is never
+    // more than a month from its end, so the 90 days kept for annual and plain licenses would
+    // show every monthly subscription as expiring.
+    public const EXPIRING_WITHIN_DAYS = ['monthly' => 7];
+    public const EXPIRING_WITHIN_DAYS_OTHERWISE = 90;
+
+    // What the end date makes it: expired, expiring or active. Used for the stored status column
+    // as well, so the two agree.
+    public static function dateStatus(?Carbon $end, ?string $term): string
+    {
+        if (! $end) {
             return 'expired';
         }
 
         $today = Carbon::today();
 
-        if ($this->end_date->lt($today)) {
+        if ($end->lt($today)) {
             return 'expired';
         }
 
-        if ($today->diffInDays($this->end_date, false) <= 90) {
-            return 'expiring';
-        }
+        $window = self::EXPIRING_WITHIN_DAYS[$term] ?? self::EXPIRING_WITHIN_DAYS_OTHERWISE;
 
-        return 'active';
+        return $today->diffInDays($end, false) <= $window ? 'expiring' : 'active';
     }
 
     public function getDaysUntilExpiryAttribute(): ?int

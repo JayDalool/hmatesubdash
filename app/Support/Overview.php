@@ -113,12 +113,12 @@ class Overview
     public static function countByStatus(Builder $subscriptions): array
     {
         $groups = $subscriptions->toBase()
-            ->select('status', DB::raw('date(end_date) as end_day'), DB::raw('count(*) as subscriptions'))
-            ->groupBy('status', DB::raw('date(end_date)'))->get();
+            ->select('status', 'term', DB::raw('date(end_date) as end_day'), DB::raw('count(*) as subscriptions'))
+            ->groupBy('status', 'term', DB::raw('date(end_date)'))->get();
 
         $counts = [];
         foreach ($groups as $group) {
-            $status = (new ClientProductSubscription)->forceFill(['status' => $group->status, 'end_date' => $group->end_day])->calculated_status;
+            $status = (new ClientProductSubscription)->forceFill(['status' => $group->status, 'term' => $group->term, 'end_date' => $group->end_day])->calculated_status;
             $counts[$status] = ($counts[$status] ?? 0) + (int) $group->subscriptions;
         }
 

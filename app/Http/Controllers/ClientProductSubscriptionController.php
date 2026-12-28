@@ -131,7 +131,8 @@ class ClientProductSubscriptionController extends Controller
 
         $validated['status'] = $this->determineStatus(
             $validated['end_date'] ?? null,
-            $validated['status'] ?? null
+            $validated['status'] ?? null,
+            $license->term
         );
 
         $license->update($validated);
@@ -207,28 +208,14 @@ class ClientProductSubscriptionController extends Controller
         ];
     }
 
-    private function determineStatus($endDate, ?string $currentStatus = null): string
+    // A license added here has no term, so it gets the annual window; one edited here keeps its own.
+    private function determineStatus($endDate, ?string $currentStatus = null, ?string $term = null): string
     {
         if (in_array($currentStatus, ClientProductSubscription::MANUAL_STATUSES, true)) {
             return $currentStatus;
         }
 
-        if (!$endDate) {
-            return 'expired';
-        }
-
-        $end = Carbon::parse($endDate);
-        $today = Carbon::today();
-
-        if ($end->lt($today)) {
-            return 'expired';
-        }
-
-        if ($today->diffInDays($end, false) <= 90) {
-            return 'expiring';
-        }
-
-        return 'active';
+        return ClientProductSubscription::dateStatus($endDate ? Carbon::parse($endDate) : null, $term);
     }
 
     private function logLicenseEvent(
