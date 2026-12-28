@@ -9,6 +9,8 @@ class DocumentNumber
     {
         $year = now()->year;
         $last = $modelClass::where('number', 'like', "{$prefix}-{$year}-%")
+            // Longest first, so Q-2026-10000 sorts above Q-2026-9999 (a plain text sort would not).
+            ->orderByRaw('LENGTH(number) DESC')
             ->orderByDesc('number')
             ->value('number');
 

@@ -89,6 +89,16 @@ test('a quotation line cannot use another product\'s plan or another client\'s b
     expect(Quotation::count())->toBe(0);
 });
 
+test('document numbers keep counting past 9999', function () {
+    foreach (['Q-2027-9998', 'Q-2027-9999', 'Q-2027-10000'] as $number) {
+        $quotation = new Quotation(['client_id' => $this->client->id, 'issue_date' => '2027-01-10', 'currency' => 'USD']);
+        $quotation->number = $number;
+        $quotation->save();
+    }
+
+    expect(Quotation::nextNumber())->toBe('Q-2027-10001');
+});
+
 test('accepting a quotation creates the contract, one instalment and a subscription per line', function () {
     $branch = Branch::create(['client_id' => $this->client->id, 'name' => 'North']);
     $this->post(route('quotations.store'), quotationPayload($this->client, [
