@@ -58,8 +58,15 @@ class InstallationController extends Controller
 
     public function update(Request $request, Installation $installation)
     {
+        $wasRetired = $installation->status === 'retired';
         $installation->update($this->validated($request, $installation));
         $this->log($installation, 'Installation updated');
+
+        if (! $wasRetired && $installation->status === 'retired') {
+            // Nothing more is sent to a retired installation, so stop what is waiting for a retry.
+            WebhookDelivery::where('installation_id', $installation->id)->where('status', 'pending')
+                ->update(['status' => 'failed', 'next_attempt_at' => null, 'last_error' => 'Installation retired.']);
+        }
 
         return redirect()->route('installations.show', $installation)->with('success', 'Installation updated.');
     }
@@ -82,18 +89,26 @@ class InstallationController extends Controller
 
     public function ping(Installation $installation)
     {
+        if ($installation->status === 'retired') {
+            return redirect()->route('installations.show', $installation)->with('error', 'This installation is retired, so nothing is sent to it.');
+        }
+
         $delivery = TicketWebhooks::ping($installation);
 
         return redirect()->route('installations.show', $installation)->with(
             $delivery->status === 'delivered' ? 'success' : 'error',
             $delivery->status === 'delivered'
                 ? "Test delivered (HTTP {$delivery->last_response_code})."
-                : 'Test failed: ' . ($delivery->last_error ?? 'no response') . '. It will be retried.'
+                : 'Test failed: ' . rtrim($delivery->last_error ?? 'no response', '.') . ($delivery->status === 'pending' ? '. It will be retried.' : '.')
         );
     }
 
     public function retry(WebhookDelivery $delivery)
     {
+        if ($delivery->status === 'delivered') {
+            return back()->with('success', 'Already delivered; not sent again.');
+        }
+
         $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()])->save();
         TicketWebhooks::attempt($delivery);
         $delivery->refresh();

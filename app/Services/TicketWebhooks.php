@@ -59,8 +59,9 @@ class TicketWebhooks
     public static function attempt(WebhookDelivery $delivery): void
     {
         $installation = $delivery->installation;
-        if (! $installation?->webhook_url || ! $installation->webhook_secret) {
-            self::failed($delivery, null, 'The installation has no webhook URL or secret.');
+        if (! $installation?->sendsWebhooks()) {
+            // Waiting will not change this; a retry by hand still works once the installation is fixed.
+            self::giveUp($delivery, $installation?->status === 'retired' ? 'Installation retired.' : 'The installation has no webhook URL or secret.');
 
             return;
         }
@@ -208,6 +209,11 @@ class TicketWebhooks
             'last_response_code' => $code,
             'last_error' => $error,
         ])->save();
+    }
+
+    private static function giveUp(WebhookDelivery $delivery, string $error): void
+    {
+        $delivery->forceFill(['status' => 'failed', 'next_attempt_at' => null, 'last_response_code' => null, 'last_error' => $error])->save();
     }
 
     private static function ticketPayload(Ticket $ticket): array

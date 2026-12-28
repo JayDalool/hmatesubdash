@@ -436,3 +436,54 @@ test('a retried delivery carries the ticket as it is now, not as it was when que
     expect($resolved->fresh()->status)->toBe('delivered');
     Carbon::setTestNow();
 });
+
+test('retiring an installation stops its waiting deliveries, and it gets no test or retry', function () {
+    Http::fake(['north.example.test/*' => Http::response('down', 503)]);
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+    $delivery = WebhookDelivery::sole();
+    expect($delivery->status)->toBe('pending');
+
+    $this->actingAs(User::factory()->create(['role' => 'technical']))->put(route('installations.update', $this->installation), [
+        'client_id' => $this->client->id, 'name' => 'North H-Mate', 'instance_id' => 'hm-north-01', 'status' => 'retired',
+        'webhook_url' => 'https://north.example.test/api/hub/webhook',
+    ])->assertSessionHasNoErrors();
+    $delivery->refresh();
+    expect($delivery->status)->toBe('failed')
+        ->and($delivery->next_attempt_at)->toBeNull()
+        ->and($delivery->last_error)->toBe('Installation retired.');
+
+    $this->post(route('installations.ping', $this->installation))->assertSessionHas('error');
+    $this->post(route('webhook-deliveries.retry', $delivery))->assertSessionHas('error');
+    Http::assertSentCount(1);
+    expect(WebhookDelivery::count())->toBe(1)->and($delivery->fresh()->status)->toBe('failed');
+});
+
+test('a delivery waiting for a retry gives up when its installation is retired', function () {
+    Http::fake(['north.example.test/*' => Http::response('down', 503)]);
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+    $this->installation->update(['status' => 'retired']);
+
+    $this->travel(2)->minutes();
+    $this->artisan('webhooks:retry')->assertSuccessful();
+
+    Http::assertSentCount(1);
+    $delivery = WebhookDelivery::sole();
+    expect($delivery->status)->toBe('failed')
+        ->and($delivery->next_attempt_at)->toBeNull()
+        ->and($delivery->last_error)->toBe('Installation retired.');
+});
+
+test('a delivered webhook is not sent again by hand', function () {
+    Http::fake(['north.example.test/*' => Http::response('ok', 200)]);
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+    $delivery = WebhookDelivery::sole();
+    expect($delivery->status)->toBe('delivered');
+
+    $this->actingAs(User::factory()->create(['role' => 'technical']))
+        ->post(route('webhook-deliveries.retry', $delivery))->assertSessionHas('success', 'Already delivered; not sent again.');
+    Http::assertSentCount(1);
+    expect($delivery->fresh()->attempts)->toBe(1);
+});
