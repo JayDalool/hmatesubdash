@@ -23,7 +23,7 @@
         <p class="text-sm text-gray-500"><strong>Location:</strong> {{ $branch->location ?? 'N/A' }}</p>
         <p class="text-sm text-gray-500"><strong>DB Host:</strong> {{ $branch->db_host }}</p>
         <p class="text-sm text-gray-500"><strong>DB Name:</strong> {{ $branch->db_name }}</p>
-        <p class="text-sm text-gray-500"><strong>Price/mo:</strong> ${{ number_format($branch->price_per_month, 2) }}</p>
+        <p class="text-sm text-gray-500"><strong>Price/mo:</strong> {{ \App\Support\Money::price($branch->price_per_month) }}</p>
         <p class="text-sm text-gray-500"><strong>Sub Start:</strong> {{ $branch->subscription_start_date }}</p>
         <p class="text-sm text-gray-500"><strong>Sub End:</strong> {{ $branch->subscription_end_date ?? 'N/A' }}</p>
 

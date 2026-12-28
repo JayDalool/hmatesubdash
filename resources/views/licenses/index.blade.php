@@ -84,7 +84,7 @@
                                             {{ ucfirst($license->calculated_status) }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 text-slate-600">${{ number_format((float) $license->price, 2) }}</td>
+                                    <td class="px-6 py-4 text-slate-600">{{ \App\Support\Money::price($license->price) }}</td>
                                     <td class="px-6 py-4">
                                         <div class="flex justify-end gap-2">
                                             @can('subscriptions.edit')

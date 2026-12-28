@@ -40,10 +40,10 @@
             <ul class="list-disc pl-5 space-y-1">
               @php $subscription = $branch->primarySubscription(); @endphp
               <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
-              <li><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+              <li><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
               <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
               @can('payments.view')
-              <li><strong>Amount Paid:</strong> ${{ number_format($branch->payments->sum('amount') ?? 0, 2) }}</li>
+              <li><strong>Amount Paid:</strong> {{ \App\Support\Money::paymentTotals($branch->payments) }}</li>
               @endcan
               <div>
                   <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>

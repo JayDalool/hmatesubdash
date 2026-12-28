@@ -23,6 +23,23 @@ class Money
         return $totals;
     }
 
+    // A payment is in its contract's currency, or the Settings currency when it has no contract.
+    public static function paymentTotals(iterable $payments): string
+    {
+        return self::formatTotals(self::byCurrency($payments, fn ($p) => $p->amount, fn ($p) => self::paymentCurrency($p)));
+    }
+
+    public static function paymentCurrency($payment): string
+    {
+        return $payment->contract?->currency ?? Settings::currency();
+    }
+
+    // Subscription and plan prices have no currency of their own; they are in the Settings currency.
+    public static function price(float|string|null $amount): string
+    {
+        return self::format($amount, Settings::currency());
+    }
+
     public static function formatTotals(array $totals): string
     {
         if ($totals === []) {

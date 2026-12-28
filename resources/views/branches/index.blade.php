@@ -29,7 +29,7 @@
               <div class="text-xs text-gray-600 space-y-[2px]">
                 <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                 <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                <p><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                <p><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                 @can('credentials.view')
                 <p><strong>DB:</strong> {{ $branch->db_name }} @ {{ $branch->db_host }}</p>
                 @endcan

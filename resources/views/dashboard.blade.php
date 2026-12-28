@@ -268,7 +268,7 @@
                                 <div class="text-xs text-slate-600 space-y-1">
                                     <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                                     <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                    <p><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                 </div>
 
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">

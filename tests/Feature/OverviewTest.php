@@ -245,3 +245,14 @@ test('the narrow-screen menu lists the same pages as the sidebar, by permission'
     $this->actingAs($viewer)->get(route('clients.index'))->assertOk()
         ->assertSee('id="mobile-menu"', false)->assertSee('aria-controls="mobile-menu"', false);
 });
+
+test('prices and payments show the Settings currency, not a dollar sign', function () {
+    \App\Support\Settings::put(['currency' => 'JOD']);
+    $client = Client::factory()->create(['name' => 'Currency Clinic']);
+    ClientProductSubscription::factory()->for($client)->create(['price' => 25, 'end_date' => today()->addYear()]);
+    Payment::create(['client_id' => $client->id, 'amount' => 40, 'paid_at' => today()]);
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('clients.index'))->assertSee('25.00 JOD')->assertDontSee('$25');
+    $this->get(route('clients.show', $client))->assertSee('40.00 JOD')->assertDontSee('$40');
+});

@@ -60,7 +60,7 @@
                 @can('payments.view')
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                     <p class="text-sm text-slate-500">Payments Total</p>
-                    <h3 class="mt-2 text-3xl font-bold text-slate-900">${{ number_format($client->payments->sum('amount'), 2) }}</h3>
+                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ \App\Support\Money::paymentTotals($client->payments) }}</h3>
                     <p class="mt-2 text-xs text-slate-400">All recorded payments</p>
                 </div>
                 @endcan
@@ -116,10 +116,10 @@
                                     <h5 class="text-base font-semibold mb-3 text-slate-900">Subscription Overview</h5>
                                     <ul class="list-disc pl-5 space-y-1">
                                         <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
-                                        <li><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+                                        <li><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
                                         <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
                                         @can('payments.view')
-                                        <li><strong>Amount Paid:</strong> ${{ number_format($client->payments->sum('amount'), 2) }}</li>
+                                        <li><strong>Amount Paid:</strong> {{ \App\Support\Money::paymentTotals($client->payments) }}</li>
                                         @endcan
                                         <li><strong>Status:</strong> {{ $status }}</li>
                                     </ul>
@@ -189,7 +189,7 @@
                                                 </div>
                                                 <div>
                                                     <p class="text-slate-500">Price</p>
-                                                    <p class="font-medium text-slate-900">${{ number_format((float) $license->price, 2) }}</p>
+                                                    <p class="font-medium text-slate-900">{{ \App\Support\Money::price($license->price) }}</p>
                                                 </div>
                                                 <div>
                                                     <p class="text-slate-500">Status</p>
@@ -341,7 +341,7 @@
                                                     @php $branchSubscription = $branch->primarySubscription(); @endphp
                                                     <p><strong>Start:</strong> {{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                                                     <p><strong>End:</strong> {{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                                    <p><strong>Price:</strong> ${{ $branchSubscription?->price ?? '0.00' }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($branchSubscription?->price) }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                                 </div>
 
                                                 @php
