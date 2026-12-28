@@ -12,7 +12,7 @@ return [
     ],
 
     // Targets in calendar hours from when the ticket arrived. A ticket past a target is shown as
-    // overdue. Change them here until Somar confirms the real ones.
+    // overdue. Change them here until the real ones are confirmed.
     'priorities' => [
         'low' => ['label' => 'Low', 'first_response_hours' => 24, 'resolution_hours' => 120],
         'medium' => ['label' => 'Medium', 'first_response_hours' => 8, 'resolution_hours' => 72],
@@ -34,5 +34,10 @@ return [
     // Failed webhook deliveries are retried after these delays (minutes), then marked failed.
     'webhook_retry_minutes' => [1, 5, 15, 30, 60, 120, 240, 480],
     'webhook_timeout_seconds' => 5,
+
+    // Webhook URLs must point to public addresses, or a URL could reach HUB's own network
+    // (localhost, the cloud metadata address, the LAN). Turn this on only to test against an
+    // H-Mate on your own machine or LAN, never in production.
+    'webhook_allow_private' => (bool) env('TICKETS_WEBHOOK_ALLOW_PRIVATE', false),
 
 ];

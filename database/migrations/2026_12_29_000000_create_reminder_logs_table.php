@@ -14,14 +14,16 @@ return new class extends Migration
             $table->id();
             $table->foreignId('client_id')->constrained()->cascadeOnDelete();
             $table->morphs('remindable');
-            // What the reminder was for, e.g. "ends_in_30". Unique per remindable, so a rerun
-            // of the same day sends nothing new.
+            // What the reminder was for, e.g. "ends_in_30", and the end date it was about. Unique
+            // per remindable and end date: a rerun sends nothing new, and a subscription renewed
+            // in place (same row, later end date) is reminded again before its new end.
             $table->string('kind');
+            $table->date('end_date')->nullable();
             $table->json('recipients');
             $table->timestamp('sent_at');
             $table->timestamps();
 
-            $table->unique(['remindable_type', 'remindable_id', 'kind']);
+            $table->unique(['remindable_type', 'remindable_id', 'end_date', 'kind']);
         });
     }
 

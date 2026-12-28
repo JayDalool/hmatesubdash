@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\DocumentNumber;
 use App\Support\Money;
 use App\Support\Settings;
 use Carbon\Carbon;
@@ -61,9 +63,8 @@ class ContractController extends Controller
 
         $contract = DB::transaction(function () use ($data, $request) {
             $contract = new Contract($data);
-            $contract->number = Contract::nextNumber();
             $contract->created_by_user_id = $request->user()->id;
-            $contract->save();
+            DocumentNumber::save($contract, 'C');
 
             $contract->instalments()->create([
                 'due_date' => $contract->start_date,
@@ -116,8 +117,14 @@ class ContractController extends Controller
         if ($contract->payments()->exists()) {
             return back()->with('error', 'This contract has payments recorded against it. Cancel or terminate it instead of deleting it.');
         }
+        // Deleting would leave the quotation accepted with no contract, or the subscriptions with
+        // no record of what was agreed.
+        if ($contract->quotation_id || $contract->subscriptions()->exists()) {
+            return back()->with('error', 'This contract came from an accepted quotation or has subscriptions linked to it. Cancel or terminate it instead of deleting it.');
+        }
 
         $this->log($contract, 'deleted');
+        Attachment::deleteFor($contract->getMorphClass(), [$contract->id]);
         $contract->delete();
 
         return redirect()->route('contracts.index')->with('success', "Contract {$contract->number} deleted.");
@@ -131,8 +138,10 @@ class ContractController extends Controller
         return $request->validate([
             'client_id' => [
                 'required', 'exists:clients,id',
-                // Payments already recorded belong to the client; the contract cannot move away from them.
-                Rule::when($contract?->payments()->exists(), [Rule::in([$contract?->client_id])]),
+                // Payments, subscriptions and the quotation belong to the client; the contract cannot
+                // move away from them.
+                Rule::when($contract && ($contract->quotation_id || $contract->payments()->exists() || $contract->subscriptions()->exists()),
+                    [Rule::in([$contract?->client_id])]),
             ],
             'status' => ['required', Rule::in(array_keys(Contract::STATUSES))],
             'issue_date' => 'required|date',
@@ -145,7 +154,7 @@ class ContractController extends Controller
             'status_reason' => 'nullable|required_if:status,cancelled,terminated|string|max:1000',
         ], [
             'status_reason.required_if' => 'Give a reason when a contract is cancelled or terminated.',
-            'client_id.in' => 'Payments are already recorded for this contract, so its client cannot change.',
+            'client_id.in' => 'This contract has payments, subscriptions or a quotation for this client, so its client cannot change.',
         ]);
     }
 

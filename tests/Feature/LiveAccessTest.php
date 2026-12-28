@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Ticket;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
 
@@ -14,7 +15,7 @@ beforeEach(function () {
     Mail::fake();
     $this->client = Client::factory()->create();
     $this->tech = User::factory()->create(['role' => 'technical', 'name' => 'Tariq Tech']);
-    $this->admin = User::factory()->create(['role' => 'admin', 'name' => 'Omar Admin', 'email' => 'omar@jct.test']);
+    $this->admin = User::factory()->create(['role' => 'admin', 'name' => 'Ops Admin', 'email' => 'approver@example.test']);
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -44,7 +45,7 @@ test('a request is approved for a limited time, used, and closed with a work sum
     requestAccess($this)->assertSessionHasNoErrors();
     $access = AccessRequest::sole();
     expect($access->status)->toBe('pending')->and($access->number)->toBe('A-2027-0001');
-    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('omar@jct.test'));
+    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('approver@example.test'));
 
     // The technician cannot start before approval.
     $this->post(route('access.start', $access))->assertSessionHas('error');
@@ -74,6 +75,23 @@ test('a request is approved for a limited time, used, and closed with a work sum
     ]);
 
     $this->get(route('access.show', $access))->assertOk()->assertSee('Cleared queue')->assertSee('Approved for 60 minutes')->assertSee('(40 min)');
+});
+
+test('a request number taken at the same moment moves to the next one', function () {
+    // Another request stores A-2027-0001 right after this one read the last number.
+    $raced = false;
+    DB::listen(function ($query) use (&$raced) {
+        if (! $raced && str_contains($query->sql, 'from "access_requests"') && str_contains($query->sql, 'like')) {
+            $raced = true;
+            DB::table('access_requests')->insert([
+                'number' => 'A-2027-0001', 'client_id' => $this->client->id, 'reason' => 'x', 'scope' => 'y',
+                'requested_minutes' => 30, 'requested_by_user_id' => $this->admin->id, 'technician_user_id' => $this->tech->id,
+            ]);
+        }
+    });
+
+    requestAccess($this)->assertSessionHasNoErrors();
+    expect(AccessRequest::where('requested_by_user_id', $this->tech->id)->sole()->number)->toBe('A-2027-0002');
 });
 
 test('nobody approves their own request, approval needs the password, and a decided request stays decided', function () {
@@ -257,14 +275,14 @@ test('a session revoked or closed underneath keeps that ending', function () {
 });
 
 test('a technician who is also an approver is not asked to approve their own work', function () {
-    $otherAdmin = User::factory()->create(['role' => 'admin', 'email' => 'second@jct.test']);
+    $otherAdmin = User::factory()->create(['role' => 'admin', 'email' => 'second-approver@example.test']);
 
     // Form fields arrive as strings.
     requestAccess($this, ['technician_user_id' => (string) $this->admin->id])->assertSessionHasNoErrors();
     $access = AccessRequest::sole();
 
     expect($access->technician_user_id)->toBe($this->admin->id);
-    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('second@jct.test') && ! $m->hasTo('omar@jct.test'));
+    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('second-approver@example.test') && ! $m->hasTo('approver@example.test'));
 });
 
 test('a client or a user named in access requests cannot be deleted, so the audit trail stays', function () {

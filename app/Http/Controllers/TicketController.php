@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\DocumentNumber;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\WebhookDelivery;
 use App\Services\TicketDesk;
+use App\Services\TicketWebhooks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -78,9 +81,8 @@ class TicketController extends Controller
 
         $ticket = DB::transaction(function () use ($data, $request) {
             $ticket = new Ticket(collect($data)->except('body')->all() + ['source' => 'manual', 'status' => 'new']);
-            $ticket->number = Ticket::nextNumber();
             $ticket->last_activity_at = now();
-            $ticket->save();
+            DocumentNumber::save($ticket, 'T');
             $ticket->messages()->create([
                 'author_type' => 'customer',
                 'author_name' => $data['reporter_name'] ?? null,
@@ -131,6 +133,14 @@ class TicketController extends Controller
         };
 
         return redirect()->route('tickets.show', $ticket)->with($level, $note);
+    }
+
+    // Support cannot open the installation page, so failed replies can be retried from here too.
+    public function retryDelivery(Ticket $ticket, WebhookDelivery $delivery)
+    {
+        [$level, $message] = TicketWebhooks::retryByHand($delivery);
+
+        return redirect()->route('tickets.show', $ticket)->with($level, $message);
     }
 
     public function update(Request $request, Ticket $ticket)

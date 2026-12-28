@@ -67,7 +67,7 @@
     @can('commercial.edit')
         @if($quotation->isEditable())
             <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <form method="POST" action="{{ route('quotations.accept', $quotation) }}" class="form-card space-y-3">
+                <form method="POST" action="{{ route('quotations.accept', $quotation) }}" class="form-card space-y-3" onsubmit="this.querySelector('button').disabled = true">
                     @csrf
                     <h2 class="text-lg font-semibold text-slate-900">Client accepted</h2>
                     <p class="text-sm text-slate-500">Creates contract with value {{ \App\Support\Money::format($quotation->total(), $quotation->currency) }} and one instalment for the full amount, which you can split afterwards.</p>
@@ -79,7 +79,7 @@
                     </label>
                     <button class="btn-success">Accept and create contract</button>
                 </form>
-                <form method="POST" action="{{ route('quotations.reject', $quotation) }}" class="form-card space-y-3">
+                <form method="POST" action="{{ route('quotations.reject', $quotation) }}" class="form-card space-y-3" onsubmit="this.querySelector('button').disabled = true">
                     @csrf
                     <h2 class="text-lg font-semibold text-slate-900">Client declined</h2>
                     <label class="form-label" for="reason">Reason (optional)</label>

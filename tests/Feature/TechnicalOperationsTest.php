@@ -7,6 +7,7 @@ use App\Models\Installation;
 use App\Models\User;
 use App\Models\VaultCredential;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
 
@@ -201,4 +202,91 @@ test('installation server profile is saved and the screens render', function () 
     $this->get(route('vault.create', ['client_id' => $this->client->id]))->assertOk();
     $this->get(route('backups.create'))->assertOk();
     $this->get(route('backups.index'))->assertOk();
+});
+
+test('backup times sent with a UTC offset are stored as the same moment', function () {
+    Carbon::setTestNow('2027-01-10 22:00:00'); // app time is UTC
+    config(['backups.grace_hours' => 12]);
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $key = $installation->issueApiKey();
+    $report = fn (array $data) => $this->withToken($key)->postJson('/api/v1/backups', $data + ['status' => 'successful']);
+
+    $report(['name' => 'Nightly', 'last_success_at' => '2027-01-10T14:00:00+02:00'])
+        ->assertCreated()->assertJsonPath('last_success_at', '2027-01-10T12:00:00+00:00');
+    $report(['name' => 'Nightly', 'last_success_at' => '2027-01-10T09:00:00-05:00'])
+        ->assertOk()->assertJsonPath('last_success_at', '2027-01-10T14:00:00+00:00');
+    expect(BackupTarget::sole()->checks()->first()->last_success_at->toDateTimeString())->toBe('2027-01-10 14:00:00');
+
+    // Read as wall-clock time this looks 23 hours old; it ran 37 hours ago, past 24h + 12h grace.
+    $report(['name' => 'Offsite', 'last_success_at' => '2027-01-09T23:00:00+14:00'])
+        ->assertCreated()->assertJsonPath('health', 'outdated')->assertJsonPath('last_success_at', '2027-01-09T09:00:00+00:00');
+
+    // "Not in the future" is judged on the moment, not the wall clock.
+    $report(['name' => 'Offsite', 'last_success_at' => '2027-01-10T20:00:00-05:00'])->assertStatus(422)->assertJsonValidationErrors('last_success_at');
+    $report(['name' => 'Offsite', 'last_success_at' => '2027-01-11T08:00:00+14:00'])->assertOk()->assertJsonPath('health', 'ok')
+        ->assertJsonPath('last_success_at', '2027-01-10T18:00:00+00:00');
+    Carbon::setTestNow();
+});
+
+test('a backup time entered by staff with a UTC offset is stored as the same moment', function () {
+    Carbon::setTestNow('2027-01-10 22:00:00');
+    $this->actingAs($this->tech);
+    $target = BackupTarget::create(['client_id' => $this->client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+
+    $this->post(route('backups.record', $target), ['status' => 'successful', 'last_success_at' => '2027-01-10T08:00'])->assertSessionHasNoErrors();
+    expect($target->fresh()->last_success_at->toDateTimeString())->toBe('2027-01-10 08:00:00');
+
+    $this->post(route('backups.record', $target), ['status' => 'successful', 'last_success_at' => '2027-01-10T14:00:00+02:00'])->assertSessionHasNoErrors();
+    expect($target->fresh()->last_success_at->toDateTimeString())->toBe('2027-01-10 12:00:00');
+    Carbon::setTestNow();
+});
+
+test('a vault form that fails validation does not keep the secret in the session', function () {
+    $this->actingAs($this->tech);
+    storeCredential($this, ['label' => ''])->assertSessionHasErrors('label');
+
+    expect(session()->getOldInput('secret'))->toBeNull()
+        ->and(session()->getOldInput('username'))->toBe('administrator')
+        ->and(json_encode(session()->all()))->not->toContain('S3cret-Pass!');
+});
+
+test('two reports for a new backup sent at the same time make one backup record', function () {
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $key = $installation->issueApiKey();
+
+    // The other report stores the record after this one looked for it and before it inserts.
+    $done = false;
+    DB::beforeStartingTransaction(function () use (&$done, $installation) {
+        if (! $done) {
+            $done = true;
+            DB::table('backup_targets')->insert([
+                'client_id' => $this->client->id, 'installation_id' => $installation->id, 'name' => 'Nightly', 'type' => 'nas',
+                'expected_every_hours' => 24, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    });
+
+    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'status' => 'successful'])
+        ->assertOk()->assertJsonPath('health', 'ok');
+    expect(BackupTarget::count())->toBe(1)->and(BackupTarget::sole()->checks()->count())->toBe(1);
+});
+
+test('backup names are unique per installation, and capacity fits the column', function () {
+    $this->actingAs($this->tech);
+    $installation = Installation::create(['client_id' => $this->client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
+    $form = ['client_id' => $this->client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24, 'status' => 'pending'];
+
+    $this->post(route('backups.store'), $form + ['installation_id' => $installation->id])->assertSessionHasNoErrors();
+    $this->post(route('backups.store'), $form + ['installation_id' => $installation->id])->assertSessionHasErrors('name');
+    $target = BackupTarget::sole();
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'location' => 'Rack 2'])->assertSessionHasNoErrors();
+
+    // Without an installation the same name is fine, e.g. for another client.
+    $this->post(route('backups.store'), $form)->assertSessionHasNoErrors();
+    $this->post(route('backups.store'), $form)->assertSessionHasNoErrors();
+    expect(BackupTarget::count())->toBe(3);
+
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'capacity_gb' => 4294967296])->assertSessionHasErrors('capacity_gb');
+    $this->put(route('backups.update', $target), $form + ['installation_id' => $installation->id, 'capacity_gb' => 4294967295])->assertSessionHasNoErrors();
+    expect($target->fresh()->capacity_gb)->toBe(4294967295);
 });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
 use App\Models\AccessRequest;
+use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Feature;
 use App\Models\Product;
@@ -89,7 +90,24 @@ class ClientController extends Controller
             return back()->with('error', 'This client has live-access requests on record, which are kept for the audit trail, so it cannot be deleted.');
         }
 
-        $client->delete();
+        // The database would delete these with the client (cascade), and with them the money
+        // history. They have their own delete rules; the client goes only once they are gone.
+        $records = array_filter([
+            'quotation' => $client->quotations()->count(),
+            'contract' => $client->contracts()->count(),
+            'payment' => $client->payments()->count(),
+            'ticket' => \App\Models\Ticket::where('client_id', $client->id)->count(),
+        ]);
+        if ($records) {
+            $list = collect($records)->map(fn ($count, $name) => $count . ' ' . \Illuminate\Support\Str::plural($name, $count))->join(', ', ' and ');
+
+            return back()->with('error', "{$client->name} has {$list}. They would be deleted with the client, so it cannot be deleted while they exist.");
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($client) {
+            Attachment::deleteFor($client->getMorphClass(), [$client->id]);
+            $client->delete();
+        });
 
         return redirect()
             ->route('clients.index')

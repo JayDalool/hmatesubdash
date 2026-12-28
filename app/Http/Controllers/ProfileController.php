@@ -57,6 +57,17 @@ class ProfileController extends Controller
             return back()->withErrors(['account' => 'Your account is named in live-access records, which are kept for the audit trail. To close the account, ask an admin to disable it.'], 'userDeletion');
         }
 
+        // Without another account that can manage users, nobody could add or fix accounts from the app.
+        if ($user->hasPermission('users.manage')) {
+            $others = \App\Models\User::whereKeyNot($user->id)->get()
+                ->filter(fn ($other) => ! $other->isDisabled() && $other->hasPermission('users.manage'));
+            if ($others->isEmpty()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'password' => 'You are the only account that can manage users. Give another account that access first.',
+                ])->errorBag('userDeletion');
+            }
+        }
+
         Auth::logout();
 
         $user->delete();
