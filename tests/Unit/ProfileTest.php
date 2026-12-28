@@ -50,37 +50,13 @@ test('email verification status is unchanged when the email address is unchanged
     $this->assertNotNull($user->refresh()->email_verified_at);
 });
 
-test('user can delete their account', function () {
-    // Not an admin: the last account that can manage users is not allowed to delete itself.
-    $user = User::factory()->role('staff')->create();
-
-    $response = $this
-        ->actingAs($user)
-        ->delete('/profile', [
-            'password' => 'password',
-        ]);
-
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect('/');
-
-    $this->assertGuest();
-    $this->assertNull($user->fresh());
-});
-
-test('correct password must be provided to delete account', function () {
+test('accounts cannot be deleted from the profile page; an admin disables them instead', function () {
+    // Comments, history and live-access records name their author, so the account stays.
     $user = User::factory()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->from('/profile')
-        ->delete('/profile', [
-            'password' => 'wrong-password',
-        ]);
+    $this->actingAs($user)->get('/profile')->assertOk()->assertDontSee('Delete Account');
+    $this->actingAs($user)->delete('/profile', ['password' => 'password'])->assertStatus(405);
 
-    $response
-        ->assertSessionHasErrorsIn('userDeletion', 'password')
-        ->assertRedirect('/profile');
-
+    $this->assertAuthenticatedAs($user);
     $this->assertNotNull($user->fresh());
 });

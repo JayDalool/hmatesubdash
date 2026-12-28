@@ -163,17 +163,6 @@ test('the branches list hides database details from users without credentials.vi
     $this->get(route('branches.index', $client))->assertOk()->assertSee('branch-host-marker');
 });
 
-test('the last account that can manage users cannot delete itself', function () {
-    $admin = userWithRole('admin', ['password' => bcrypt('secret-pass')]);
-    $this->actingAs($admin)->delete(route('profile.destroy'), ['password' => 'secret-pass'])
-        ->assertSessionHasErrorsIn('userDeletion', 'password');
-    expect($admin->fresh())->not->toBeNull();
-
-    userWithRole('admin');
-    $this->actingAs($admin)->delete(route('profile.destroy'), ['password' => 'secret-pass'])->assertRedirect('/');
-    expect($admin->fresh())->toBeNull();
-});
-
 test('search by database host only works for users who can see database details', function () {
     Client::factory()->create(['name' => 'Searchable Clinic', 'db_host' => 'host-findme']);
 
