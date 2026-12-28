@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\AccessRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,14 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        // Live-access records name who asked, approved, worked and ended each session and are
+        // never deleted, so neither is anyone they name. Disabling keeps the name and blocks login.
+        $named = AccessRequest::where(fn ($q) => $q->where('requested_by_user_id', $user->id)->orWhere('technician_user_id', $user->id)
+            ->orWhere('approver_user_id', $user->id)->orWhere('ended_by_user_id', $user->id))->exists();
+        if ($named) {
+            return back()->withErrors(['account' => 'Your account is named in live-access records, which are kept for the audit trail. To close the account, ask an admin to disable it.'], 'userDeletion');
+        }
 
         Auth::logout();
 

@@ -85,6 +85,8 @@ class LeadController extends Controller
             $from = $lead->stageLabel();
             $lead->stage = $data['stage'];
             $lead->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
+            // Its own date, because updated_at moves with every later edit of a won lead.
+            $lead->won_at = $data['stage'] === 'won' ? now() : null;
             $lead->save();
             $lead->activities()->create([
                 'user_id' => $request->user()->id, 'type' => 'stage',
@@ -123,15 +125,27 @@ class LeadController extends Controller
         }
 
         $client = DB::transaction(function () use ($lead, $request) {
-            $client = Client::create(['name' => $lead->company_name, 'location' => $lead->location]);
-            if ($lead->contact_name || $lead->email || $lead->phone) {
-                $client->contacts()->create(['name' => $lead->contact_name ?: $lead->company_name, 'email' => $lead->email, 'phone' => $lead->phone]);
+            // Two clicks (or two people) can both pass the check above. The row lock makes the
+            // second wait for the first, and then it sees the client the first one made.
+            $current = Lead::whereKey($lead->id)->lockForUpdate()->first();
+            if ($current->client_id) {
+                $lead->client_id = $current->client_id;
+
+                return null;
             }
-            $lead->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
-            $lead->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
+
+            $client = Client::create(['name' => $current->company_name, 'location' => $current->location]);
+            if ($current->contact_name || $current->email || $current->phone) {
+                $client->contacts()->create(['name' => $current->contact_name ?: $current->company_name, 'email' => $current->email, 'phone' => $current->phone]);
+            }
+            $current->forceFill(['client_id' => $client->id, 'converted_at' => now()])->save();
+            $current->activities()->create(['user_id' => $request->user()->id, 'type' => 'stage', 'body' => "Converted to client {$client->name}"]);
 
             return $client;
         });
+        if (! $client) {
+            return redirect()->route('clients.show', $lead->client_id);
+        }
 
         if ($request->user()->can('commercial.edit')) {
             return redirect()->route('quotations.create', array_filter([
@@ -154,7 +168,7 @@ class LeadController extends Controller
             'product_id' => 'nullable|exists:products,id',
             'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'branches_count' => 'nullable|integer|min:0|max:10000',
-            'expected_value' => 'nullable|numeric|min:0',
+            'expected_value' => 'nullable|numeric|min:0|max:9999999999.99', // decimal(12,2)
             'owner_user_id' => ['nullable', Rule::in($this->staff()->pluck('id')->all())],
             'next_follow_up_on' => 'nullable|date',
             'notes' => 'nullable|string|max:5000',

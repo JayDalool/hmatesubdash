@@ -150,3 +150,142 @@ test('who can see and request access', function () {
     $this->actingAs($this->tech)->post(route('access.cancel', $access))->assertSessionHas('success');
     expect($access->fresh()->status)->toBe('cancelled');
 });
+
+// Calls an action with a request loaded before another person changed the row, as when two
+// people act on the same request at once.
+function actOnStale($test, User $as, string $action, AccessRequest $stale, array $input = [])
+{
+    $test->actingAs($as);
+    $request = \Illuminate\Http\Request::create('/', 'POST', $input);
+    $request->setUserResolver(fn () => $as);
+
+    return app(\App\Http\Controllers\AccessRequestController::class)->{$action}($request, $stale);
+}
+
+function expectConflict(callable $call): void
+{
+    expect($call)->toThrow(fn (\Symfony\Component\HttpKernel\Exception\HttpException $e) => expect($e->getStatusCode())->toBe(409));
+}
+
+function accessLog(AccessRequest $access): array
+{
+    return Activity::where('log_name', 'access')->where('subject_id', $access->id)->pluck('description')->all();
+}
+
+test('when two people change a request at once, the first change wins and the second gets a conflict', function () {
+    $otherAdmin = User::factory()->create(['role' => 'admin']);
+
+    // Revoke lands while the technician is starting the session.
+    requestAccess($this);
+    $access = AccessRequest::sole();
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60]);
+    $stale = $access->fresh();
+    $this->actingAs($this->admin)->post(route('access.revoke', $access), ['end_reason' => 'Wrong server', 'password' => 'password']);
+    expectConflict(fn () => actOnStale($this, $this->tech, 'start', $stale));
+    expect($access->fresh()->status)->toBe('revoked')->and($access->fresh()->started_at)->toBeNull()
+        ->and(accessLog($access))->not->toContain('Session started');
+
+    // The requester cancels while an admin is approving.
+    requestAccess($this);
+    $access = AccessRequest::latest('id')->first();
+    $stale = $access->fresh();
+    $this->actingAs($this->tech)->post(route('access.cancel', $access))->assertSessionHas('success');
+    expectConflict(fn () => actOnStale($this, $this->admin, 'decide', $stale, ['decision' => 'approve', 'approved_minutes' => 60, 'password' => 'password']));
+    $access->refresh();
+    expect($access->status)->toBe('cancelled')->and($access->approver_user_id)->toBeNull()->and($access->expires_at)->toBeNull();
+
+    // An admin approves while the requester is cancelling.
+    requestAccess($this);
+    $access = AccessRequest::latest('id')->first();
+    $stale = $access->fresh();
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60]);
+    expectConflict(fn () => actOnStale($this, $this->tech, 'cancel', $stale));
+    expect($access->fresh()->status)->toBe('approved');
+
+    // Two approvers decide at once: the first decision stands.
+    requestAccess($this);
+    $access = AccessRequest::latest('id')->first();
+    $stale = $access->fresh();
+    decide($this, $access, ['decision' => 'reject', 'decision_note' => 'Use the test server'], $otherAdmin);
+    expectConflict(fn () => actOnStale($this, $this->admin, 'decide', $stale, ['decision' => 'approve', 'approved_minutes' => 60, 'password' => 'password']));
+    $access->refresh();
+    expect($access->status)->toBe('rejected')->and($access->approver_user_id)->toBe($otherAdmin->id)
+        ->and(accessLog($access))->toBe(['Access requested', 'Rejected']);
+});
+
+test('a session revoked or closed underneath keeps that ending', function () {
+    requestAccess($this);
+    $access = AccessRequest::sole();
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60]);
+    $this->actingAs($this->tech)->post(route('access.start', $access));
+    $summary = ['work_performed' => 'Checked logs', 'actions_taken' => 'None', 'outcome' => 'no_action'];
+
+    // A second revoke of the same session is refused, not recorded twice.
+    $stale = $access->fresh();
+    $this->actingAs($this->admin)->post(route('access.revoke', $access), ['end_reason' => 'Security concern', 'password' => 'password']);
+    expectConflict(fn () => actOnStale($this, $this->admin, 'revoke', $stale, ['end_reason' => 'Again', 'password' => 'password']));
+    expect($access->fresh()->end_reason)->toBe('Security concern');
+
+    // The technician closes a session that was revoked meanwhile: it stays revoked, and the
+    // summary owed after a revoke is still saved.
+    actOnStale($this, $this->tech, 'close', $stale, $summary);
+    $access->refresh();
+    expect($access->status)->toBe('revoked')->and($access->ended_by_user_id)->toBe($this->admin->id)
+        ->and($access->work_performed)->toBe('Checked logs')
+        ->and(accessLog($access))->toContain('Work summary recorded')->not->toContain('Session closed with work summary');
+
+    // A summary written twice at once keeps the first.
+    expectConflict(fn () => actOnStale($this, $this->tech, 'close', $stale, ['work_performed' => 'Other'] + $summary));
+    expect($access->fresh()->work_performed)->toBe('Checked logs');
+
+    // The expiry job does not overwrite a session closed after it read the row.
+    requestAccess($this);
+    $second = AccessRequest::latest('id')->first();
+    decide($this, $second, ['decision' => 'approve', 'approved_minutes' => 30]);
+    $this->actingAs($this->tech)->post(route('access.start', $second));
+    Carbon::setTestNow('2027-01-10 09:31:00');
+    $closedUnderneath = false;
+    AccessRequest::retrieved(function () use (&$closedUnderneath, $second, $summary) {
+        if (! $closedUnderneath) {
+            $closedUnderneath = true;
+            AccessRequest::whereKey($second->id)->update(['status' => 'closed', 'ended_at' => now()] + $summary);
+        }
+    });
+    $this->artisan('access:expire')->expectsOutput('Expired: 0')->assertSuccessful();
+    expect($second->fresh()->status)->toBe('closed')->and($second->fresh()->ended_at->toDateTimeString())->toBe('2027-01-10 09:31:00')
+        ->and(accessLog($second))->not->toContain('Access expired');
+});
+
+test('a technician who is also an approver is not asked to approve their own work', function () {
+    $otherAdmin = User::factory()->create(['role' => 'admin', 'email' => 'second@jct.test']);
+
+    // Form fields arrive as strings.
+    requestAccess($this, ['technician_user_id' => (string) $this->admin->id])->assertSessionHasNoErrors();
+    $access = AccessRequest::sole();
+
+    expect($access->technician_user_id)->toBe($this->admin->id);
+    Mail::assertSent(AccessRequested::class, fn ($m) => $m->hasTo('second@jct.test') && ! $m->hasTo('omar@jct.test'));
+});
+
+test('a client or a user named in access requests cannot be deleted, so the audit trail stays', function () {
+    requestAccess($this);
+
+    $this->actingAs($this->admin)->from(route('clients.index'))->delete(route('clients.destroy', $this->client))
+        ->assertRedirect(route('clients.index'))->assertSessionHas('error');
+    expect(Client::find($this->client->id))->not->toBeNull();
+    $this->get(route('clients.index'))->assertSee('kept for the audit trail, so it cannot be deleted');
+
+    $this->actingAs($this->tech)->from(route('profile.edit'))->delete(route('profile.destroy'), ['password' => 'password'])
+        ->assertRedirect(route('profile.edit'))->assertSessionHasErrorsIn('userDeletion', 'account');
+    expect(User::find($this->tech->id))->not->toBeNull();
+    $this->assertAuthenticatedAs($this->tech);
+    $this->get(route('profile.edit'))->assertSee('ask an admin to disable it');
+
+    // Without access requests, both can still be deleted.
+    $unused = Client::factory()->create();
+    $this->actingAs($this->admin)->delete(route('clients.destroy', $unused))->assertSessionHas('success');
+    expect(Client::find($unused->id))->toBeNull();
+    $viewer = User::factory()->create(['role' => 'viewer']);
+    $this->actingAs($viewer)->delete(route('profile.destroy'), ['password' => 'password'])->assertRedirect('/');
+    expect(User::find($viewer->id))->toBeNull();
+});

@@ -88,3 +88,47 @@ test('only sales roles see leads', function () {
     }
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('leads.show', Lead::sole()))->assertOk();
 });
+
+test('two converts of the same lead at once make one client', function () {
+    newLead($this);
+    $this->post(route('leads.stage', Lead::sole()), ['stage' => 'won']);
+
+    // Both requests loaded the lead before either had converted it.
+    $first = Lead::sole();
+    $second = Lead::sole();
+    $request = \Illuminate\Http\Request::create('/', 'POST');
+    $request->setUserResolver(fn () => $this->sales);
+    $controller = app(\App\Http\Controllers\LeadController::class);
+
+    $controller->convert($request, $first);
+    $response = $controller->convert($request, $second);
+
+    $client = Client::sole();
+    expect($response->getTargetUrl())->toBe(route('clients.show', $client))
+        ->and(Lead::sole()->client_id)->toBe($client->id)
+        ->and(Lead::sole()->activities()->where('body', 'like', 'Converted%')->count())->toBe(1);
+});
+
+test('numbers larger than the lead columns hold are refused', function () {
+    newLead($this, ['expected_value' => 10000000000])->assertSessionHasErrors('expected_value');
+    newLead($this, ['branches_count' => 10001])->assertSessionHasErrors('branches_count');
+    expect(Lead::count())->toBe(0);
+
+    newLead($this, ['expected_value' => 9999999999.99])->assertSessionHasNoErrors();
+    expect((string) Lead::sole()->expected_value)->toBe('9999999999.99');
+});
+
+test('the won date is set on winning, kept through later edits and cleared on leaving won', function () {
+    newLead($this);
+    $lead = Lead::sole();
+    $this->post(route('leads.stage', $lead), ['stage' => 'won']);
+    expect($lead->fresh()->won_at->toDateTimeString())->toBe('2027-01-10 10:00:00');
+
+    Carbon::setTestNow('2027-02-03 09:00:00');
+    $this->put(route('leads.update', $lead), ['company_name' => 'Smile Dental Group'])->assertSessionHasNoErrors();
+    $this->post(route('leads.stage', $lead), ['stage' => 'won']);
+    expect($lead->fresh()->won_at->toDateTimeString())->toBe('2027-01-10 10:00:00');
+
+    $this->post(route('leads.stage', $lead), ['stage' => 'negotiation']);
+    expect($lead->fresh()->won_at)->toBeNull();
+});

@@ -24,6 +24,14 @@
                 </div>
             </section>
 
+            {{-- A refused delete comes back here; without this it would look as if nothing happened. --}}
+            @if(session('success'))
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
+            @endif
+            @if(session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ session('error') }}</div>
+            @endif
+
             {{-- Search + Stats --}}
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-5">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
