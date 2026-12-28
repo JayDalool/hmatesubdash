@@ -39,7 +39,7 @@
             <div class="md:col-span-3">
                 <label class="form-label" for="currency">Currency</label>
                 <input id="currency" type="text" name="currency" maxlength="3" value="{{ old('currency', $values['currency']) }}" class="input uppercase" required>
-                <p class="mt-1 text-xs text-slate-500">Used for new quotations and contracts. Existing ones keep theirs.</p>
+                <p class="mt-1 text-xs text-slate-500">Used for new quotations, contracts, leads and payments; existing ones keep theirs. Subscription and plan prices are shown in this currency.</p>
             </div>
         </section>
 

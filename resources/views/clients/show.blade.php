@@ -9,7 +9,9 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-6">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
+            {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}
+            <x-flash />
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                     <div>
@@ -24,6 +26,9 @@
                         <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }} bg-white/90">
                             {{ $status }}
                         </span>
+                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                            Timeline
+                        </a>
                         @can('clients.edit')
                         <a href="{{ route('clients.edit', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             Edit Client
@@ -57,7 +62,7 @@
                 @can('payments.view')
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                     <p class="text-sm text-slate-500">Payments Total</p>
-                    <h3 class="mt-2 text-3xl font-bold text-slate-900">${{ number_format($client->payments->sum('amount'), 2) }}</h3>
+                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ \App\Support\Money::paymentTotals($client->payments) }}</h3>
                     <p class="mt-2 text-xs text-slate-400">All recorded payments</p>
                 </div>
                 @endcan
@@ -113,10 +118,10 @@
                                     <h5 class="text-base font-semibold mb-3 text-slate-900">Subscription Overview</h5>
                                     <ul class="list-disc pl-5 space-y-1">
                                         <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
-                                        <li><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+                                        <li><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
                                         <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
                                         @can('payments.view')
-                                        <li><strong>Amount Paid:</strong> ${{ number_format($client->payments->sum('amount'), 2) }}</li>
+                                        <li><strong>Amount Paid:</strong> {{ \App\Support\Money::paymentTotals($client->payments) }}</li>
                                         @endcan
                                         <li><strong>Status:</strong> {{ $status }}</li>
                                     </ul>
@@ -142,12 +147,6 @@
                                     </a>
                                     @endcan
                                 </div>
-
-                                @if(session('success'))
-                                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                                        {{ session('success') }}
-                                    </div>
-                                @endif
 
                                 <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
                                     @forelse($client->productSubscriptions as $license)
@@ -186,7 +185,7 @@
                                                 </div>
                                                 <div>
                                                     <p class="text-slate-500">Price</p>
-                                                    <p class="font-medium text-slate-900">${{ number_format((float) $license->price, 2) }}</p>
+                                                    <p class="font-medium text-slate-900">{{ \App\Support\Money::price($license->price) }}</p>
                                                 </div>
                                                 <div>
                                                     <p class="text-slate-500">Status</p>
@@ -338,7 +337,7 @@
                                                     @php $branchSubscription = $branch->primarySubscription(); @endphp
                                                     <p><strong>Start:</strong> {{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                                                     <p><strong>End:</strong> {{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                                    <p><strong>Price:</strong> ${{ $branchSubscription?->price ?? '0.00' }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($branchSubscription?->price) }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                                 </div>
 
                                                 @php
@@ -389,9 +388,7 @@
                                     <input name="amount" type="number" step="0.01" placeholder="Amount" class="input" required>
                                     <input name="paid_at" type="date" value="{{ now()->toDateString() }}" class="input" required>
                                     <select name="method" class="input">
-                                        <option value="cash">Cash</option>
-                                        <option value="bank">Bank</option>
-                                        <option value="online">Online</option>
+                                        @include('payments.method-options')
                                     </select>
                                     <input name="reference" type="text" maxlength="100" placeholder="Transaction ref." class="input">
                                     <input name="invoice_reference" type="text" maxlength="100" placeholder="Invoice ref." class="input">
@@ -415,7 +412,7 @@
                                     @forelse($client->payments as $payment)
                                         <div class="text-sm text-slate-600 border-b border-slate-100 py-3 flex justify-between">
                                             <span>
-                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, $payment->contract?->currency ?? \App\Support\Settings::currency()) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
+                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, \App\Support\Money::paymentCurrency($payment)) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
                                                 @if($payment->contract)
                                                     <span class="text-xs text-slate-500 ml-2">· {{ $payment->contract->number }}</span>
                                                 @endif
@@ -595,7 +592,7 @@
                     </div>
                 </div>
             </section>
-        </main>
+        </div>
     </div>
 
     <style>

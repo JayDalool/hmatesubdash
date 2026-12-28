@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8">
+        <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
                 <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                     <p class="text-sm text-blue-100 mb-2">License Management</p>
@@ -83,6 +83,6 @@
                     </form>
                 </section>
             </div>
-        </main>
+        </div>
     </div>
 </x-app-layout>

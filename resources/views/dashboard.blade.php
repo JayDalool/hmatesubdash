@@ -19,7 +19,11 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-8">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-8">
+            {{-- The client cards below have a Delete button; a refused delete comes back here. --}}
+            @if(session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ session('error') }}</div>
+            @endif
             {{-- Header --}}
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -95,6 +99,8 @@
                     </a>
                 </div>
             </section>
+
+            @include('dashboard.overview')
 
             {{-- Search and Actions --}}
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
@@ -266,7 +272,7 @@
                                 <div class="text-xs text-slate-600 space-y-1">
                                     <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                                     <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                    <p><strong>Price:</strong> ${{ $subscription?->price ?? '0.00' }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                                 </div>
 
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">
@@ -299,6 +305,6 @@
                     @endforelse
                 </div>
             </section>
-        </main>
+        </div>
     </div>
 </x-app-layout>

@@ -81,20 +81,30 @@ class LeadController extends Controller
             'lost_reason' => 'nullable|required_if:stage,lost|string|max:255',
         ], ['lost_reason.required_if' => 'Say why the lead was lost.']);
 
-        abort_if($lead->client_id && $data['stage'] !== 'won', 422, 'This lead is already a client.');
+        // Checked on the locked row, not the copy loaded with the request: a convert that commits
+        // in between makes the lead a client, and a client is not moved out of Won.
+        $converted = DB::transaction(function () use ($lead, $data, $request) {
+            $current = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
+            if ($current->client_id && $data['stage'] !== 'won') {
+                return true;
+            }
 
-        if ($data['stage'] !== $lead->stage) {
-            $from = $lead->stageLabel();
-            $lead->stage = $data['stage'];
-            $lead->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
-            // Its own date, because updated_at moves with every later edit of a won lead.
-            $lead->won_at = $data['stage'] === 'won' ? now() : null;
-            $lead->save();
-            $lead->activities()->create([
-                'user_id' => $request->user()->id, 'type' => 'stage',
-                'body' => "Stage: {$from} → {$lead->stageLabel()}" . ($lead->lost_reason ? " ({$lead->lost_reason})" : ''),
-            ]);
-        }
+            if ($data['stage'] !== $current->stage) {
+                $from = $current->stageLabel();
+                $current->stage = $data['stage'];
+                $current->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
+                // Its own date, because updated_at moves with every later edit of a won lead.
+                $current->won_at = $data['stage'] === 'won' ? now() : null;
+                $current->save();
+                $current->activities()->create([
+                    'user_id' => $request->user()->id, 'type' => 'stage',
+                    'body' => "Stage: {$from} → {$current->stageLabel()}" . ($current->lost_reason ? " ({$current->lost_reason})" : ''),
+                ]);
+            }
+
+            return false;
+        });
+        abort_if($converted, 422, 'This lead is already a client.');
 
         return redirect()->route('leads.show', $lead)->with('success', 'Stage updated.');
     }
@@ -135,6 +145,10 @@ class LeadController extends Controller
 
                 return null;
             }
+            // Marked lost (or moved back) after this request loaded it.
+            if ($current->stage !== 'won') {
+                return false;
+            }
 
             $client = Client::create(['name' => $current->company_name, 'location' => $current->location]);
             if ($current->contact_name || $current->email || $current->phone) {
@@ -145,6 +159,9 @@ class LeadController extends Controller
 
             return $client;
         });
+        if ($client === false) {
+            return back()->with('error', 'Mark the lead as Won before converting it.');
+        }
         if (! $client) {
             return redirect()->route('clients.show', $lead->client_id);
         }

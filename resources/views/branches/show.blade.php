@@ -6,8 +6,9 @@
     </div>
   </x-slot>
 
-  <div class="flex bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen">
-    <aside class="w-56 bg-white shadow py-6 px-4 space-y-4">
+  {{-- The side panel stacks above the content on narrow screens instead of squeezing it. --}}
+  <div class="flex flex-col md:flex-row bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen">
+    <aside class="w-full md:w-56 bg-white shadow py-6 px-4 space-y-4">
       <h2 class="text-lg font-bold">Branch Panel</h2>
       <nav class="space-y-2">
         <a href="{{ route('clients.show', $client) }}" class="block text-gray-600 hover:text-indigo-600 text-sm">Client Home</a>
@@ -15,7 +16,13 @@
       </nav>
     </aside>
 
-    <main class="flex-1 bg-white rounded-lg shadow p-6 space-y-6">
+    <div class="flex-1 min-w-0 bg-white rounded-lg shadow p-6 space-y-6">
+      <x-flash />
+      @if($errors->any())
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
+          <ul class="list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+      @endif
       @php
         $tabs = ['info'=>'Info','contacts'=>'Contacts','payments'=>'Payments','subscription'=>'Subscription','subscription-history'=>'Sub History','db'=>'DB Info'];
         if (! auth()->user()->can('payments.view')) unset($tabs['payments']);
@@ -39,10 +46,10 @@
             <ul class="list-disc pl-5 space-y-1">
               @php $subscription = $branch->primarySubscription(); @endphp
               <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
-              <li><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
+              <li><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
               <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
               @can('payments.view')
-              <li><strong>Amount Paid:</strong> ${{ number_format($branch->payments->sum('amount') ?? 0, 2) }}</li>
+              <li><strong>Amount Paid:</strong> {{ \App\Support\Money::paymentTotals($branch->payments) }}</li>
               @endcan
               <div>
                   <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>
@@ -136,7 +143,7 @@
         </div>
         @endcan
       </div>
-    </main>
+    </div>
   </div>
 
   <script>

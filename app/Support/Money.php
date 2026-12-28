@@ -23,10 +23,28 @@ class Money
         return $totals;
     }
 
+    public static function paymentTotals(iterable $payments): string
+    {
+        return self::formatTotals(self::byCurrency($payments, fn ($p) => $p->amount, fn ($p) => self::paymentCurrency($p)));
+    }
+
+    // The currency stored with the payment. Rows written without one (outside the payment
+    // forms) fall back to the contract's currency, then the Settings currency.
+    public static function paymentCurrency($payment): string
+    {
+        return $payment->currency ?? $payment->contract?->currency ?? Settings::currency();
+    }
+
+    // Subscription and plan prices have no currency of their own; they are in the Settings currency.
+    public static function price(float|string|null $amount): string
+    {
+        return self::format($amount, Settings::currency());
+    }
+
     public static function formatTotals(array $totals): string
     {
         if ($totals === []) {
-            return '0.00';
+            return self::format(0, Settings::currency());
         }
 
         return collect($totals)->map(fn ($v, $code) => self::format($v, $code))->implode(' · ');

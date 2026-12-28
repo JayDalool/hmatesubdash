@@ -164,3 +164,36 @@ test('converting a lead starts the quotation with its branch count and shows its
         ->assertSee('quantity\u0022:5', false)->assertSee('unit_price\u0022:3000', false)
         ->assertSee('Expected value on the lead: 3,000.00 USD');
 });
+
+test('a lead marked lost while a convert is starting is not converted, and a converted lead is not moved out of Won', function () {
+    newLead($this);
+    $this->post(route('leads.stage', Lead::sole()), ['stage' => 'won']);
+    $request = \Illuminate\Http\Request::create('/', 'POST');
+    $request->setUserResolver(fn () => $this->sales);
+    $controller = app(\App\Http\Controllers\LeadController::class);
+
+    // The convert loaded the lead as Won; someone marked it Lost before the convert ran.
+    $convertCopy = Lead::sole();
+    $this->post(route('leads.stage', Lead::sole()), ['stage' => 'lost', 'lost_reason' => 'Went elsewhere']);
+    $controller->convert($request, $convertCopy);
+    expect(Client::count())->toBe(0)->and(Lead::sole()->client_id)->toBeNull();
+
+    // A stage change loaded the lead before a convert committed.
+    $this->post(route('leads.stage', Lead::sole()), ['stage' => 'won']);
+    $stageCopy = Lead::sole();
+    $controller->convert($request, Lead::sole());
+    $stageRequest = \Illuminate\Http\Request::create('/', 'POST', ['stage' => 'lost', 'lost_reason' => 'Changed mind']);
+    $stageRequest->setUserResolver(fn () => $this->sales);
+    expect(fn () => $controller->stage($stageRequest, $stageCopy))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(Lead::sole())->stage->toBe('won')->client_id->toBe(Client::sole()->id);
+});
+
+test('a converted lead without a product still starts the quotation with its branch count', function () {
+    newLead($this, ['branches_count' => 4, 'product_id' => null, 'subscription_plan_id' => null]);
+    $lead = Lead::sole();
+    $this->post(route('leads.stage', $lead), ['stage' => 'won']);
+
+    $url = $this->post(route('leads.convert', $lead))->headers->get('Location');
+    expect($url)->toContain('quantity=4')->not->toContain('product_id');
+    $this->get($url)->assertOk()->assertSee('quantity\u0022:4', false);
+});

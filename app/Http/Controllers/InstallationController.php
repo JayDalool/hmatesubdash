@@ -121,7 +121,7 @@ class InstallationController extends Controller
             // Replies are sent here, so only HTTPS outside local testing, and only to public hosts.
             'webhook_url' => ['bail', 'nullable', 'url:https' . (app()->environment('local', 'testing') ? ',http' : ''), 'max:255', function ($attribute, $value, $fail) {
                 if (! TicketWebhooks::allowsUrl($value)) {
-                    $fail('The webhook URL must point to a public address, not localhost or a private network.');
+                    $fail('The webhook URL must point to a host that resolves to a public address, not localhost or a private network.');
                 }
             }],
             'status' => 'required|in:active,retired',

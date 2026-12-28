@@ -53,7 +53,7 @@
 
     <div class="bg-white p-6 rounded-xl shadow-md">
       <h3 class="text-lg font-semibold text-indigo-800 mb-4">Change Log</h3>
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="min-w-full table-auto text-sm text-left text-gray-700">
           <thead class="bg-gray-100 text-gray-600">
             <tr>
@@ -73,8 +73,8 @@
                 <td class="px-4 py-2">
                   {{ $entry->branch_id ? ($entry->branch->name ?? '—') : 'Main' }}
                 </td>
-                <td class="px-4 py-2">${{ number_format($entry->old_price, 2) }}</td>
-                <td class="px-4 py-2 font-semibold text-green-700">${{ number_format($entry->new_price, 2) }}</td>
+                <td class="px-4 py-2">{{ \App\Support\Money::price($entry->old_price) }}</td>
+                <td class="px-4 py-2 font-semibold text-green-700">{{ \App\Support\Money::price($entry->new_price) }}</td>
                 <td class="px-4 py-2 text-gray-600">{{ $entry->reason ?? '—' }}</td>
                 <td class="px-4 py-2 text-gray-500">
                   {{ \Carbon\Carbon::parse($entry->changed_at)->format('M d, Y H:i') }}

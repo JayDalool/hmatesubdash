@@ -263,6 +263,23 @@ what would be sent with `php artisan reminders:send --dry-run`.
   resolution targets per priority are in `config/tickets.php`.
 - Roles: `support` works tickets; `technical` also manages installations.
 
+### Dashboard, search, timeline and reports
+
+- The **dashboard** adds an Overview: subscriptions by status and by product/plan, renewals in the
+  next 30 days (filter to one product), and, per role, contract balances and overdue amounts,
+  payments this month, ticket workload, backups needing attention, the sales pipeline and live
+  access waiting for approval. Each block is built only for roles that may see that area.
+- **Search** (box at the top of the sidebar) covers clients, branches, contacts, quotations,
+  contracts, payments (transaction or invoice ref.), tickets, installations, backups, leads and
+  live-access requests, limited by role. Credentials are never searched.
+- **Timeline** (button on the client page) lists subscription changes, notes, reminders,
+  quotations, contracts, payments, tickets, backup problems, live access and the original lead,
+  newest first, limited by role.
+- **Reports** (`/reports`): subscriptions, renewals, payments, contract balances, tickets (with
+  response/resolution on time), backups, sales pipeline and the live-access log. Each opens on
+  screen and downloads as CSV (UTF-8 for Excel, formula-safe). Each report needs the same
+  permission as its screens; exports are logged. PDF export is not built.
+
 ### Live access to customer environments
 
 - **Live Access** (`/access`): request → approval by a senior administrator (not the requester or

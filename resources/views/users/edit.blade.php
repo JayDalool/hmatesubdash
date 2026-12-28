@@ -2,7 +2,7 @@
     <div class="flex min-h-screen bg-slate-50">
         @include('layouts.sidebar')
 
-        <main class="flex-1 p-6 lg:p-8 space-y-6 max-w-3xl">
+        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6 max-w-3xl">
             <div>
                 <a href="{{ route('users.index') }}" class="text-sm text-indigo-600 hover:underline">&larr; Users</a>
                 <h1 class="mt-2 text-2xl font-bold text-slate-900">Edit {{ $user->name }}</h1>
@@ -86,6 +86,6 @@
                     <button type="submit" class="btn-primary">Save</button>
                 </div>
             </form>
-        </main>
+        </div>
     </div>
 </x-app-layout>

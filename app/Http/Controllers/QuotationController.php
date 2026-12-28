@@ -188,8 +188,13 @@ class QuotationController extends Controller
 
         try {
             $contract = DB::transaction(fn () => $this->createContract($quotation, $start, $request));
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
             // contracts.quotation_id is unique: another accept of this quotation got there first.
+            // Any other unique clash (a contract number) is a real error, not a decided quotation.
+            // (The message names quotation_id either way, as a column of the insert.)
+            if (! Contract::where('quotation_id', $quotation->id)->exists()) {
+                throw $e;
+            }
             $contract = null;
         }
 

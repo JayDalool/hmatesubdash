@@ -17,13 +17,13 @@
       </nav>
     </aside>
 
-    <main class="flex-1 px-6 py-8 space-y-6">
+    <div class="flex-1 min-w-0 px-6 py-8 space-y-6">
       <div class="bg-white rounded-lg shadow hover:shadow-lg transform hover:scale-[1.02] transition p-6 space-y-4">
         <h1 class="text-2xl font-semibold text-gray-800">{{ $branch->name }}</h1>
         <p class="text-sm text-gray-500"><strong>Location:</strong> {{ $branch->location ?? 'N/A' }}</p>
         <p class="text-sm text-gray-500"><strong>DB Host:</strong> {{ $branch->db_host }}</p>
         <p class="text-sm text-gray-500"><strong>DB Name:</strong> {{ $branch->db_name }}</p>
-        <p class="text-sm text-gray-500"><strong>Price/mo:</strong> ${{ number_format($branch->price_per_month, 2) }}</p>
+        <p class="text-sm text-gray-500"><strong>Price/mo:</strong> {{ \App\Support\Money::price($branch->price_per_month) }}</p>
         <p class="text-sm text-gray-500"><strong>Sub Start:</strong> {{ $branch->subscription_start_date }}</p>
         <p class="text-sm text-gray-500"><strong>Sub End:</strong> {{ $branch->subscription_end_date ?? 'N/A' }}</p>
 
@@ -72,6 +72,6 @@
           @endforelse
         </div>
       </div>
-    </main>
+    </div>
   </div>
 </x-app-layout>

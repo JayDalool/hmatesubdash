@@ -7,6 +7,7 @@
 
   <div class="py-8 bg-gray-50 min-h-screen">
     <div class="max-w-6xl mx-auto px-4 space-y-6">
+      <x-flash />
       <div class="flex justify-between items-center">
         @can('clients.edit')
         <a href="{{ route('branches.create', $client) }}"
@@ -29,7 +30,7 @@
               <div class="text-xs text-gray-600 space-y-[2px]">
                 <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                 <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                <p><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                <p><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
                 @can('credentials.view')
                 <p><strong>DB:</strong> {{ $branch->db_name }} @ {{ $branch->db_host }}</p>
                 @endcan

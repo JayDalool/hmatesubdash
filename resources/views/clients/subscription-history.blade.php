@@ -80,7 +80,7 @@
                 </div>
                 <div>
                     <p class="text-slate-500">Price</p>
-                    <p class="font-medium text-slate-900">${{ number_format((float) ($clientSubscription?->price ?? 0), 2) }}</p>
+                    <p class="font-medium text-slate-900">{{ \App\Support\Money::price($clientSubscription?->price) }}</p>
                 </div>
                 <div>
                     <p class="text-slate-500">Discount</p>
@@ -125,7 +125,7 @@
                     </div>
                     <div>
                         <p class="text-slate-500">Price</p>
-                        <p class="font-medium text-slate-900">${{ number_format((float) ($branchSubscription?->price ?? 0), 2) }}</p>
+                        <p class="font-medium text-slate-900">{{ \App\Support\Money::price($branchSubscription?->price) }}</p>
                     </div>
                     <div>
                         <p class="text-slate-500">Discount</p>
@@ -175,8 +175,8 @@
                                 <td class="px-5 py-3 text-slate-600">{{ $row['start_date'] ?? '—' }}</td>
                                 <td class="px-5 py-3 text-slate-600">{{ $row['end_date'] ?? '—' }}</td>
                                 <td class="px-5 py-3 text-slate-600">{{ $row['discount_percent'] ?? 0 }}%</td>
-                                <td class="px-5 py-3 text-slate-600">${{ number_format((float) $row['old_price'], 2) }}</td>
-                                <td class="px-5 py-3 text-slate-600">${{ number_format((float) $row['new_price'], 2) }}</td>
+                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($row['old_price']) }}</td>
+                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($row['new_price']) }}</td>
                                 <td class="px-5 py-3 text-slate-600">{{ $row['changed_by'] ?? 'System' }}</td>
                             </tr>
                         @endforeach
