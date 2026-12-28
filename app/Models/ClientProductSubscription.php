@@ -19,6 +19,7 @@ class ClientProductSubscription extends Model
         'expiring' => 'Expiring Soon',
         'expired' => 'Expired',
         'suspended' => 'Suspended',
+        'none' => 'No subscription',
     ];
 
     public const STATUS_BADGES = [
@@ -99,10 +100,11 @@ class ClientProductSubscription extends Model
             ->first();
     }
 
-    // No subscription counts as expired, as the client and branch screens always showed it.
+    // A client or branch with no subscription has nothing that expired: counting it as expired
+    // put every new client and lead under "needs attention".
     public static function statusOf(?self $subscription): string
     {
-        return $subscription?->calculated_status ?? 'expired';
+        return $subscription?->calculated_status ?? 'none';
     }
 
     public static function statusLabel(string $status): string
