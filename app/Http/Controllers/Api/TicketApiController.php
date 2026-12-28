@@ -8,6 +8,7 @@ use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Services\TicketDesk;
+use App\Services\TicketWebhooks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class TicketApiController extends Controller
                     'author_name' => $m->authorLabel(),
                     'body' => $m->body,
                     'created_at' => $m->created_at?->toIso8601String(),
-                    'attachments' => $m->attachments->map(fn ($a) => ['name' => $a->original_name, 'size' => $a->size])->values(),
+                    'attachments' => $m->attachments->map(fn ($a) => TicketWebhooks::attachmentPayload($a))->values(),
                 ])->values(),
         ]);
     }

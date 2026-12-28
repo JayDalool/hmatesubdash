@@ -626,3 +626,20 @@ test('support can retry a reply delivery from the ticket page', function () {
     $this->post(route('tickets.deliveries.retry', [Ticket::where('external_id', 'HM-2002')->sole(), $delivery]))->assertNotFound();
     $this->actingAs(User::factory()->create(['role' => 'viewer']))->post($retry)->assertForbidden();
 });
+
+test('H-Mate reading a ticket gets each attachment\'s type and a signed download link', function () {
+    Http::fake(['north.example.test/*' => Http::response('ok', 200)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), [
+        'body' => 'Steps attached', 'internal' => 0,
+        'files' => [\Illuminate\Http\UploadedFile::fake()->create('steps.pdf', 20, 'application/pdf')],
+    ])->assertSessionHasNoErrors();
+    auth()->logout();
+
+    $attachment = $this->withToken($this->key)->getJson("/api/v1/tickets/{$ticket->number}")->assertOk()->json('messages.1.attachments.0');
+    expect($attachment['name'])->toBe('steps.pdf')
+        ->and($attachment['mime_type'])->toBe('application/pdf')
+        ->and($attachment['url'] ?? null)->toBeString();
+    $this->get($attachment['url'])->assertOk()->assertDownload('steps.pdf');
+});

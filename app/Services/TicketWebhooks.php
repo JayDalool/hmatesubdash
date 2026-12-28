@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attachment;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
@@ -35,15 +36,21 @@ class TicketWebhooks
                 'body' => $message->body,
                 'author_name' => $message->authorLabel(),
                 'created_at' => $message->created_at?->toIso8601String(),
-                'attachments' => $message->attachments->map(fn ($a) => [
-                    'name' => $a->original_name,
-                    'size' => $a->size,
-                    'mime_type' => $a->mime_type,
-                    // H-Mate downloads the file from HUB with this link for 7 days.
-                    'url' => URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $a->id]),
-                ])->values()->all(),
+                'attachments' => $message->attachments->map(fn ($a) => self::attachmentPayload($a))->values()->all(),
             ],
         ]);
+    }
+
+    // Also used by the ticket API, so a resync after missed webhooks can fetch the same files.
+    public static function attachmentPayload(Attachment $attachment): array
+    {
+        return [
+            'name' => $attachment->original_name,
+            'size' => $attachment->size,
+            'mime_type' => $attachment->mime_type,
+            // H-Mate downloads the file from HUB with this link for 7 days.
+            'url' => URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $attachment->id]),
+        ];
     }
 
     public static function status(Ticket $ticket): ?WebhookDelivery
