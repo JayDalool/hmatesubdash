@@ -150,7 +150,9 @@ class SubscriptionLifecycleController extends Controller
                 if (! $license->end_date || $license->end_date->gt($effective)) {
                     $license->end_date = $effective;
                 }
-                if ($effective->lte(today())) {
+                // Decided on the end date saved, not the date entered: a subscription that already
+                // ended is terminated now, whatever later date was typed.
+                if ($license->end_date->lte(today())) {
                     $license->status = 'terminated';
 
                     return 'terminate';

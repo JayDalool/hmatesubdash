@@ -320,6 +320,12 @@ test('a later termination keeps a suspension, and reports the end date it saved'
         ->assertSessionHas('success', 'Subscription ends on 2027-02-01 and is not renewed. Until then it shows as Cancelled.');
     expect($other->fresh())->status->toBe('cancelled')->end_date->toDateString()->toBe('2027-02-01');
 
+    // Already ended: terminated now, though a later date was typed. The end date stays.
+    $ended = ClientProductSubscription::factory()->for($this->client)->create(['product_id' => $this->hmate->id, 'end_date' => '2026-12-01', 'status' => 'active']);
+    $this->post(route('licenses.lifecycle', $ended), ['action' => 'terminate', 'effective_date' => '2027-02-01', 'reason' => 'Closing'])
+        ->assertSessionHas('success', 'Subscription terminated.');
+    expect($ended->fresh())->status->toBe('terminated')->end_date->toDateString()->toBe('2026-12-01');
+
     // The form opens with the hint for the action being retried (a terminate without a reason).
     $this->post(route('licenses.lifecycle', $other), ['action' => 'terminate', 'effective_date' => '2027-01-20'])->assertSessionHasErrors('reason');
     $doc = new DOMDocument();

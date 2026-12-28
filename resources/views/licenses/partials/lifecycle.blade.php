@@ -59,7 +59,7 @@
         </div>
         <div class="md:col-span-12 flex justify-end">
             <button type="submit" class="btn-primary"
-                x-on:click="if (action === 'terminate' && ! confirm('Terminate this subscription? Its end date becomes the effective date.')) $event.preventDefault()">
+                x-on:click="if (action === 'terminate' && ! confirm('Terminate this subscription? It ends on the effective date, or on its current end date if that is sooner, and is not renewed.')) $event.preventDefault()">
                 Save change
             </button>
         </div>
