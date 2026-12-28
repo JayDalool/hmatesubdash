@@ -11,7 +11,7 @@
             <a href="{{ route('leads.index', ['stage' => $key]) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === $key ? 'border-indigo-400' : 'border-slate-200' }}">
                 <p class="text-sm text-slate-500">{{ $label }}</p>
                 <p class="mt-1 text-xl font-bold text-slate-900">{{ $row->leads ?? 0 }}</p>
-                <p class="text-xs text-slate-500">{{ \App\Support\Money::format($row->value ?? 0, \App\Support\Settings::currency()) }}</p>
+                <p class="text-xs text-slate-500">{{ \App\Support\Money::formatTotals($row->value ?? []) }}</p>
             </a>
         @endforeach
         <a href="{{ route('leads.index', ['stage' => 'due']) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === 'due' ? 'border-indigo-400' : 'border-slate-200' }}">
@@ -58,7 +58,7 @@
                             </td>
                             <td class="px-5 py-3"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold {{ $lead->stageBadge() }}">{{ $lead->stageLabel() }}</span></td>
                             <td class="px-5 py-3 text-slate-600">{{ $lead->product?->name ?? '—' }}</td>
-                            <td class="px-5 py-3 text-right text-slate-700">{{ $lead->expected_value !== null ? \App\Support\Money::format($lead->expected_value) : '—' }}</td>
+                            <td class="px-5 py-3 text-right text-slate-700">{{ $lead->expected_value !== null ? \App\Support\Money::format($lead->expected_value, $lead->currency) : '—' }}</td>
                             <td class="px-5 py-3 text-slate-600">{{ $lead->owner?->name ?? '—' }}</td>
                             <td class="px-5 py-3 whitespace-nowrap {{ $lead->isFollowUpDue() ? 'text-rose-600 font-semibold' : 'text-slate-600' }}">{{ $lead->next_follow_up_on?->format('Y-m-d') ?? '—' }}</td>
                         </tr>

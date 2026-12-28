@@ -21,6 +21,7 @@ return new class extends Migration
             $table->foreignId('subscription_plan_id')->nullable()->constrained()->nullOnDelete();
             $table->unsignedInteger('branches_count')->nullable();
             $table->decimal('expected_value', 12, 2)->nullable();
+            $table->string('currency', 3); // set when the lead is created, like quotations and contracts
             $table->string('stage')->default('new');
             $table->foreignId('owner_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->date('next_follow_up_on')->nullable();
