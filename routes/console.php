@@ -18,3 +18,8 @@ Schedule::command('webhooks:retry')
     ->everyMinute()
     ->withoutOverlapping()
     ->onOneServer();
+
+Schedule::command('backups:report')
+    ->dailyAt(config('reminders.send_at'))
+    ->withoutOverlapping()
+    ->onOneServer();

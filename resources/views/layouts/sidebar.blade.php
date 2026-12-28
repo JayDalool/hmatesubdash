@@ -47,6 +47,18 @@
             'can' => 'installations.manage',
         ],
         [
+            'label' => 'Backups',
+            'route' => 'backups.index',
+            'active' => str_starts_with($currentRoute, 'backups.'),
+            'can' => 'backups.view',
+        ],
+        [
+            'label' => 'Credential Vault',
+            'route' => 'vault.index',
+            'active' => str_starts_with($currentRoute, 'vault.'),
+            'can' => 'credentials.view',
+        ],
+        [
             'label' => 'Expiry Alerts',
             'route' => 'expiry-alerts.index',
             'active' => str_starts_with($currentRoute, 'expiry-alerts.'),

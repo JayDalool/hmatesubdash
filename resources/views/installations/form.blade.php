@@ -54,6 +54,42 @@
             <label class="form-label" for="notes">Notes</label>
             <textarea id="notes" name="notes" rows="3" class="textarea-modern">{{ old('notes', $installation->notes) }}</textarea>
         </div>
+
+        <div class="md:col-span-12 pt-2 border-t border-slate-200">
+            <h2 class="text-lg font-semibold text-slate-900">Server profile</h2>
+            <p class="text-sm text-slate-500">Do not put passwords here. Use the credential vault.</p>
+        </div>
+        <div class="md:col-span-3">
+            <label class="form-label" for="environment">Environment</label>
+            <select id="environment" name="environment" class="input">
+                @foreach(['production' => 'Production', 'test' => 'Test', 'training' => 'Training'] as $value => $label)
+                    <option value="{{ $value }}" @selected(old('environment', $installation->environment ?? 'production') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="md:col-span-3">
+            <label class="form-label" for="hosting">Hosting</label>
+            <select id="hosting" name="hosting" class="input">
+                <option value="">—</option>
+                @foreach(['on_premise' => 'On premise', 'cloud' => 'Cloud', 'other' => 'Other'] as $value => $label)
+                    <option value="{{ $value }}" @selected(old('hosting', $installation->hosting) === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        @foreach([
+            'server_name' => ['Server name', 3], 'operating_system' => ['Operating system', 3],
+            'cpu' => ['CPU', 3], 'ram_gb' => ['RAM (GB)', 2], 'disk_gb' => ['Disk (GB)', 2], 'app_version' => ['H-Mate version', 2],
+            'database_engine' => ['Database', 3], 'tailscale_name' => ['Tailscale machine name', 4], 'tunnel_hostname' => ['Tunnel hostname', 4],
+        ] as $field => [$label, $span])
+            <div class="md:col-span-{{ $span }}">
+                <label class="form-label" for="{{ $field }}">{{ $label }}</label>
+                <input id="{{ $field }}" type="{{ in_array($field, ['ram_gb', 'disk_gb']) ? 'number' : 'text' }}" name="{{ $field }}" value="{{ old($field, $installation->{$field}) }}" class="input">
+            </div>
+        @endforeach
+        <div class="md:col-span-12">
+            <label class="form-label" for="technical_notes">Technical notes</label>
+            <textarea id="technical_notes" name="technical_notes" rows="4" class="textarea-modern">{{ old('technical_notes', $installation->technical_notes) }}</textarea>
+        </div>
         <div class="md:col-span-12 flex justify-end gap-3">
             <a href="{{ $editing ? route('installations.show', $installation) : route('installations.index') }}" class="btn-secondary">Cancel</a>
             <button class="btn-primary">{{ $editing ? 'Save' : 'Create installation' }}</button>

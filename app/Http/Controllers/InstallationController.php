@@ -45,7 +45,7 @@ class InstallationController extends Controller
 
     public function show(Installation $installation)
     {
-        $installation->load(['client', 'branch', 'product']);
+        $installation->load(['client', 'branch', 'product', 'credentials', 'backupTargets']);
         $deliveries = $installation->deliveries()->with('ticket')->limit(50)->get();
 
         return view('installations.show', compact('installation', 'deliveries'));
@@ -126,6 +126,19 @@ class InstallationController extends Controller
             }],
             'status' => 'required|in:active,retired',
             'notes' => 'nullable|string|max:5000',
+            // Server profile. No passwords here: those go in the credential vault.
+            'environment' => 'nullable|in:production,test,training',
+            'hosting' => 'nullable|in:on_premise,cloud,other',
+            'server_name' => 'nullable|string|max:255',
+            'operating_system' => 'nullable|string|max:255',
+            'cpu' => 'nullable|string|max:255',
+            'ram_gb' => 'nullable|integer|min:0|max:100000',
+            'disk_gb' => 'nullable|integer|min:0|max:10000000',
+            'app_version' => 'nullable|string|max:100',
+            'database_engine' => 'nullable|string|max:255',
+            'tailscale_name' => 'nullable|string|max:255',
+            'tunnel_hostname' => 'nullable|string|max:255',
+            'technical_notes' => 'nullable|string|max:10000',
         ]);
     }
 

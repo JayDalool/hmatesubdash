@@ -7,7 +7,16 @@ use Illuminate\Support\Str;
 
 class Installation extends Model
 {
-    protected $fillable = ['client_id', 'branch_id', 'product_id', 'name', 'instance_id', 'webhook_url', 'status', 'notes'];
+    public const PROFILE_FIELDS = [
+        'environment', 'hosting', 'server_name', 'operating_system', 'cpu', 'ram_gb', 'disk_gb',
+        'app_version', 'database_engine', 'tailscale_name', 'tunnel_hostname', 'technical_notes',
+    ];
+
+    protected $fillable = [
+        'client_id', 'branch_id', 'product_id', 'name', 'instance_id', 'webhook_url', 'status', 'notes',
+        'environment', 'hosting', 'server_name', 'operating_system', 'cpu', 'ram_gb', 'disk_gb',
+        'app_version', 'database_engine', 'tailscale_name', 'tunnel_hostname', 'technical_notes',
+    ];
 
     protected $hidden = ['api_key_hash', 'webhook_secret'];
 
@@ -34,6 +43,16 @@ class Installation extends Model
     public function tickets()
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    public function credentials()
+    {
+        return $this->hasMany(VaultCredential::class)->orderBy('label');
+    }
+
+    public function backupTargets()
+    {
+        return $this->hasMany(BackupTarget::class)->orderBy('name');
     }
 
     public function deliveries()

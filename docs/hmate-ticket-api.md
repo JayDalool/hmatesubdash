@@ -155,6 +155,20 @@ Answer `2xx` once the message is stored. Any other answer, or no answer within 5
 failure. HUB retries after 1, 5, 15, 30, 60, 120, 240 and 480 minutes, then marks the delivery
 failed. Failed deliveries are listed on the installation page in HUB with a **Retry now** button.
 
+## Backup status (optional)
+
+`POST /backups` lets an installation report its own backup result, so staff do not have to
+update it by hand.
+
+```json
+{ "name": "Nightly database", "type": "nas", "status": "successful", "last_success_at": "2027-01-10T02:05:00+02:00", "note": "4.2 GB" }
+```
+
+`status` is `successful`, `failed`, `pending` or `not_configured`; `type` is `local`, `cloud`,
+`nas` or `other`. The first report for a name creates the backup record (`201`); later reports
+update it (`200`). The response includes `health`: `ok`, `failed`, `outdated`, `not_configured`
+or `unknown`.
+
 ## What H-Mate needs to add
 
 1. Settings for the HUB base URL, API key and webhook secret.
