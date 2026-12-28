@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 // Every change to a ticket goes through here, so history, timestamps and webhooks stay consistent.
 class TicketDesk
@@ -61,7 +62,13 @@ class TicketDesk
         self::log($ticket, 'Ticket received from H-Mate', ['installation' => $installation->instance_id]);
 
         if ($to = config('tickets.notify')) {
-            Mail::to($to)->send(new NewTicketNotification($ticket));
+            try {
+                Mail::to($to)->send(new NewTicketNotification($ticket));
+            } catch (Throwable $e) {
+                // The ticket is stored. An error here would make H-Mate retry, get the stored
+                // ticket back, and the email would never be sent; so report it and answer.
+                report($e);
+            }
         }
 
         return [$ticket, true];

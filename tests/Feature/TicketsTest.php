@@ -12,10 +12,12 @@ use App\Models\WebhookDelivery;
 use App\Services\TicketWebhooks;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -522,4 +524,17 @@ test('the every-minute retry does not pick up a delivery while it is still being
     $calls = 0;
     $this->actingAs(User::factory()->create(['role' => 'technical']))->post(route('webhook-deliveries.retry', $delivery))->assertSessionHas('success');
     expect($calls)->toBe(1)->and($delivery->fresh()->attempts)->toBe(2);
+});
+
+test('a ticket is stored and acknowledged even when the notification email cannot be sent', function () {
+    Exceptions::fake();
+    config([
+        'tickets.notify' => ['support@jct.test'],
+        'mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1,
+    ]);
+
+    postTicket($this)->assertCreated();
+
+    expect(Ticket::count())->toBe(1);
+    Exceptions::assertReported(TransportException::class);
 });
