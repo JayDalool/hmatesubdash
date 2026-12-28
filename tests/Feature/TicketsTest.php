@@ -94,7 +94,7 @@ test('a client with tickets cannot be deleted, and a ticket number taken at the 
     // Another request stores T-<year>-0001 right after this one read the last number.
     $raced = false;
     DB::listen(function ($query) use (&$raced) {
-        if (! $raced && str_contains($query->sql, 'from "tickets"') && str_contains($query->sql, 'like')) {
+        if (! $raced && preg_match('/from [`"]tickets[`"]/', $query->sql) && str_contains($query->sql, 'like')) {
             $raced = true;
             DB::table('tickets')->insert([
                 'client_id' => $this->client->id, 'number' => 'T-' . now()->year . '-0001', 'source' => 'manual',

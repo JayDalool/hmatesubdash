@@ -8,7 +8,6 @@ use Illuminate\Database\Seeder;
 use App\Models\Client;
 use Illuminate\Support\Str;
 
-use Illuminate\Support\Facades\DB;
 class DatabaseSeeder extends Seeder
 {
     /**
@@ -18,10 +17,10 @@ class DatabaseSeeder extends Seeder
 
 public function run()
 {
-    DB::table('users')->truncate(); // Clears all existing users
-
+    // Adds the account (or resets it) rather than emptying users first: on MySQL a table other
+    // tables refer to cannot be truncated, and a second run should not delete anyone's account.
     // New accounts default to viewer; the seeded account has to be able to set up the rest.
-    (new User)->forceFill([
+    User::firstOrNew(['email' => 'test@example.com'])->forceFill([
         'name' => 'Test User',
         'email' => 'test@example.com',
         'email_verified_at' => now(),

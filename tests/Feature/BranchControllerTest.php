@@ -142,7 +142,7 @@ class BranchControllerTest extends TestCase
         }
         $contractQueries = 0;
         \Illuminate\Support\Facades\DB::listen(function ($query) use (&$contractQueries) {
-            if (str_contains($query->sql, 'from "contracts"')) {
+            if (preg_match('/from [`"]contracts[`"]/', $query->sql)) {
                 $contractQueries++;
             }
         });

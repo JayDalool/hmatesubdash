@@ -59,6 +59,10 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // An update reports the rows it matched, as on SQLite, not only those whose values
+                // changed: code that checks the count (TicketWebhooks::retryByHand) otherwise reads
+                // an update that set the same values as "no row matched".
+                PDO::MYSQL_ATTR_FOUND_ROWS => true,
             ]) : [],
         ],
 
@@ -79,6 +83,10 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // An update reports the rows it matched, as on SQLite, not only those whose values
+                // changed: code that checks the count (TicketWebhooks::retryByHand) otherwise reads
+                // an update that set the same values as "no row matched".
+                PDO::MYSQL_ATTR_FOUND_ROWS => true,
             ]) : [],
         ],
 

@@ -526,7 +526,7 @@ test('a contract number taken by a save at the same moment moves to the next one
     // Another user saves C-2027-0001 right after this request read the last number.
     $raced = false;
     DB::listen(function ($query) use (&$raced) {
-        if (! $raced && str_contains($query->sql, 'from "contracts"') && str_contains($query->sql, 'like')) {
+        if (! $raced && preg_match('/from [`"]contracts[`"]/', $query->sql) && str_contains($query->sql, 'like')) {
             $raced = true;
             DB::table('contracts')->insert([
                 'client_id' => $this->client->id, 'number' => 'C-2027-0001', 'status' => 'active',
