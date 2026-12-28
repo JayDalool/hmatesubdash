@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreClientRequest;
 use App\Http\Requests\UpdateClientRequest;
+use App\Models\Attachment;
 use App\Models\Client;
+use App\Models\Contract;
 use App\Models\Feature;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\SubscriptionPlan;
 use Illuminate\Http\Request;
 
@@ -82,7 +85,13 @@ class ClientController extends Controller
 
     public function destroy(Client $client)
     {
-        $client->delete();
+        // Quotations and contracts go with the client (cascade); their files must go too.
+        \Illuminate\Support\Facades\DB::transaction(function () use ($client) {
+            Attachment::deleteFor($client->getMorphClass(), [$client->id]);
+            Attachment::deleteFor((new Quotation)->getMorphClass(), $client->quotations()->pluck('id')->all());
+            Attachment::deleteFor((new Contract)->getMorphClass(), $client->contracts()->pluck('id')->all());
+            $client->delete();
+        });
 
         return redirect()
             ->route('clients.index')

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
@@ -12,6 +13,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -302,6 +304,131 @@ test('attachments are stored privately, typed, and served only with permission',
     $this->delete(route('attachments.destroy', $attachment))->assertForbidden();
     $this->get(route('contracts.index'))->assertForbidden();
     $this->get(route('quotations.index'))->assertForbidden();
+});
+
+test('a quotation is decided once, even when a second accept arrives before the first is saved', function () {
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => 100],
+    ]));
+    $quotation = Quotation::sole();
+    // The first accept's contract exists, but this request read the quotation before it was marked accepted.
+    contractWith($this->client, 110, [], ['quotation_id' => $quotation->id]);
+
+    $this->post(route('quotations.accept', $quotation), ['start_date' => '2027-01-31'])->assertSessionHas('error');
+    expect(Contract::count())->toBe(1)
+        ->and(ClientProductSubscription::where('client_id', $this->client->id)->count())->toBe(0);
+
+});
+
+test('contract and subscription end dates do not overflow into the next month', function () {
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => 100],
+    ]));
+    $this->post(route('quotations.accept', Quotation::sole()), ['start_date' => '2027-01-31'])->assertRedirect();
+
+    $contract = Contract::with('subscriptions')->sole();
+    expect($contract->end_date->toDateString())->toBe('2027-02-28')
+        ->and($contract->subscriptions->sole()->end_date->toDateString())->toBe('2027-02-28');
+});
+
+test('a contract number taken by a save at the same moment moves to the next one', function () {
+    // Another user saves C-2027-0001 right after this request read the last number.
+    $raced = false;
+    DB::listen(function ($query) use (&$raced) {
+        if (! $raced && str_contains($query->sql, 'from "contracts"') && str_contains($query->sql, 'like')) {
+            $raced = true;
+            DB::table('contracts')->insert([
+                'client_id' => $this->client->id, 'number' => 'C-2027-0001', 'status' => 'active',
+                'issue_date' => '2027-01-10', 'start_date' => '2027-01-10', 'value' => 1, 'currency' => 'USD',
+            ]);
+        }
+    });
+
+    $this->post(route('contracts.store'), [
+        'client_id' => $this->client->id, 'status' => 'active', 'issue_date' => '2027-01-10',
+        'start_date' => '2027-01-10', 'value' => 500, 'currency' => 'USD',
+    ])->assertSessionHasNoErrors();
+
+    expect(Contract::orderBy('id')->pluck('number')->all())->toBe(['C-2027-0001', 'C-2027-0002'])
+        ->and((float) Contract::where('number', 'C-2027-0002')->value('value'))->toBe(500.0);
+});
+
+test('a draft past its valid-until date is expired too', function () {
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => 10],
+    ], ['valid_until' => '2027-01-20']));
+    Carbon::setTestNow('2027-01-21');
+
+    expect(Quotation::sole()->statusLabel())->toBe('Expired');
+    $this->post(route('quotations.accept', Quotation::sole()), ['start_date' => '2027-01-21'])->assertSessionHas('error');
+    expect(Contract::count())->toBe(0);
+});
+
+test('a product in use, and a contract from a quotation or with subscriptions, cannot be deleted', function () {
+    $this->actingAs(User::factory()->create());
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => 10],
+    ]));
+    $this->delete(route('products.destroy', $this->hmate))->assertSessionHas('error');
+    expect($this->hmate->fresh())->not->toBeNull();
+
+    $unused = Product::create(['name' => 'Unused', 'code' => 'UNUSED', 'is_active' => true]);
+    $this->delete(route('products.destroy', $unused))->assertSessionHas('success');
+
+    $this->post(route('quotations.accept', Quotation::sole()), ['start_date' => '2027-01-10']);
+    $contract = Contract::sole();
+    $other = Client::factory()->create();
+    $this->delete(route('contracts.destroy', $contract))->assertSessionHas('error');
+    $this->put(route('contracts.update', $contract), ['client_id' => $other->id, 'status' => 'active', 'issue_date' => '2027-01-10',
+        'start_date' => '2027-01-10', 'value' => 11, 'currency' => 'USD'])->assertSessionHasErrors('client_id');
+    expect(Contract::count())->toBe(1);
+});
+
+test('deleting a quotation or a client removes their attachment files', function () {
+    Storage::fake('local');
+    $this->actingAs(User::factory()->create());
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => 10],
+    ]));
+    $quotation = Quotation::sole();
+    $contract = contractWith($this->client, 100, [['2027-01-01', 100]]);
+    foreach ([['quotations', $quotation->id], ['contracts', $contract->id], ['clients', $this->client->id]] as [$type, $id]) {
+        $this->post(route('attachments.store', [$type, $id]), ['file' => UploadedFile::fake()->create("{$type}.pdf", 10, 'application/pdf')])->assertSessionHasNoErrors();
+    }
+    $paths = Attachment::pluck('path', 'attachable_type');
+
+    $this->delete(route('quotations.destroy', $quotation));
+    Storage::disk('local')->assertMissing($paths[$quotation->getMorphClass()]);
+    Storage::disk('local')->assertExists($paths[$contract->getMorphClass()]);
+
+    $this->delete(route('clients.destroy', $this->client));
+    expect(Attachment::count())->toBe(0);
+    foreach ($paths as $path) {
+        Storage::disk('local')->assertMissing($path);
+    }
+});
+
+test('client attachments need the commercial permissions, and a file without its record is not served', function () {
+    Storage::fake('local');
+    $this->post(route('attachments.store', ['clients', $this->client->id]), ['file' => UploadedFile::fake()->create('po.pdf', 10, 'application/pdf')])->assertSessionHasNoErrors();
+    $attachment = Attachment::sole();
+
+    $this->actingAs(User::factory()->create(['role' => 'viewer'])); // clients.view, no commercial.view
+    $this->get(route('attachments.download', $attachment))->assertForbidden();
+
+    $this->actingAs($this->staff);
+    $attachment->forceFill(['attachable_id' => 999999])->save();
+    $this->get(route('attachments.download', $attachment))->assertNotFound();
+});
+
+test('a schedule split is in whole cents and adds up to the contract value', function () {
+    $contract = contractWith($this->client, 1024.08, [['2027-01-01', 1024.08]]);
+
+    $this->post(route('contracts.instalments.split', $contract), ['count' => 3, 'first_due_date' => '2027-01-31', 'every' => 1])->assertSessionHasNoErrors();
+
+    $instalments = $contract->instalments()->orderBy('due_date')->get();
+    expect($instalments->map(fn ($i) => (float) $i->amount)->all())->toBe([341.36, 341.36, 341.36])
+        ->and($instalments->pluck('due_date')->map->toDateString()->all())->toBe(['2027-01-31', '2027-02-28', '2027-03-31']);
 });
 
 test('the commercial screens render', function () {

@@ -77,12 +77,14 @@ class AttachmentController extends Controller
         return back()->with('success', 'File removed.');
     }
 
-    // Client files follow the client permissions; quotation and contract files the commercial ones.
+    // Every attachment is a commercial document (signed contracts, purchase orders, quotes), so
+    // the commercial permissions decide, on a client too: clients.view alone does not show the
+    // commercial tab the files are listed on. A file whose record is gone is no one's to open.
     private function permission($model, bool $edit): string
     {
-        $area = $model instanceof Client ? 'clients' : 'commercial';
+        abort_if($model === null, 404);
 
-        return "{$area}." . ($edit ? 'edit' : 'view');
+        return 'commercial.' . ($edit ? 'edit' : 'view');
     }
 
     private function find(string $type, int $id)

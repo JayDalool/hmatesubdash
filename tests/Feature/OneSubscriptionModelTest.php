@@ -290,6 +290,12 @@ test('renew extends from the current end date and suspend marks the subscription
     expect($subscription->fresh()->status)->toBe('suspended')
         ->and($subscription->fresh()->suspended_features)->toBe([3]);
 
+    // A month from 31 January is 28 February, not 3 March.
+    $monthEnd = Client::factory()->create();
+    $last = ClientProductSubscription::factory()->for($monthEnd)->create(['subscription_plan_id' => $plus->id, 'term' => 'monthly', 'end_date' => '2027-01-31']);
+    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $monthEnd->id]))->assertSessionHasNoErrors();
+    expect($last->fresh()->end_date->toDateString())->toBe('2027-02-28');
+
     $noPlan = Client::factory()->create();
     ClientProductSubscription::factory()->for($noPlan)->create(['subscription_plan_id' => null]);
     $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $noPlan->id]))->assertSessionHasErrors('subscription');
