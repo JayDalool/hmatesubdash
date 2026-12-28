@@ -59,8 +59,9 @@ customer's H-Mate webhook URL.
 ### Moving data from the old dashboard
 
 If this database already holds the old subscription dashboard, take a full backup first. The first
-`migrate` copies the old subscription columns into `client_product_subscriptions`. Compare the
-number of clients and subscriptions on the dashboard before and after.
+`migrate` copies the old subscription columns into `client_product_subscriptions`, and gives every
+existing payment the `DEFAULT_CURRENCY` from `.env`. Compare the number of clients and
+subscriptions on the dashboard before and after.
 
 ## 3. `.env` checklist
 
@@ -70,16 +71,20 @@ number of clients and subscriptions on the dashboard before and after.
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The internal address staff use, e.g. `https://hub.office.lan` |
 | `LOG_LEVEL` | `error` (or `warning`) |
-| `SESSION_ENCRYPT` | `true`. Sessions are stored in the database; encrypted, a copy of the database does not carry readable session data. |
+| `SESSION_ENCRYPT` | `true`, so a copy of the session store (files under `storage/framework/sessions` with `SESSION_DRIVER=file`, the sessions table with `database`) does not carry readable session data. |
+| `CACHE_STORE` | `file` (as in `.env.example`) or `database`, never `array`. Webhook sends take a lock in the cache so the scheduler and a "Retry now" click never send the same delivery twice; that only works if both use the same store, which is why the scheduler runs as the web server user. |
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The MySQL database |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
 | `REMINDER_SEND_AT` | Time of the daily reminders and backup report, e.g. `08:00` |
 | `TICKETS_API_PER_MINUTE` | API requests per installation per minute (default 120) |
 | `BACKUP_GRACE_HOURS` | Hours after a backup is due before it counts as out of date (default 12) |
+| `DEFAULT_CURRENCY` | The currency code, e.g. `USD`. Set it before the first `migrate`: payments that already exist are given this currency (see [Moving data](#moving-data-from-the-old-dashboard)). |
+| `TICKETS_WEBHOOK_ALLOW_PRIVATE` | Leave unset (`false`). `true` lets webhooks go to localhost and private addresses, for testing against an H-Mate on your own machine only. |
 
 Reminder recipients and days, customer emailing, ticket and backup addresses and the currency can
 be set in `.env` (`REMINDER_*`, `TICKETS_NOTIFY`, `BACKUPS_NOTIFY`, `DEFAULT_CURRENCY`), but the
-Settings page overrides them once saved, so set them there.
+Settings page overrides them once saved, so set them there. `DEFAULT_CURRENCY` is the exception
+above: it is read once by the migration, before Settings exists.
 
 ## 4. Scheduler
 
@@ -174,6 +179,11 @@ Take a database backup before `migrate`. Then run the checks above.
 Put the previous release's code back and restore the database backup taken before the upgrade.
 `php artisan migrate:rollback` is only safe if nobody has used the new version yet: rolling back a
 migration drops its tables or columns and the data in them.
+
+Rolling back every migration (`migrate:reset`) does not work on this code base: the rollback of
+`2026_03_23_055439` drops `branches.link`, a column that migration skipped adding when it already
+existed, so the reset then fails at `2025_08_03_061746`. That is one more reason to roll back by
+restoring the backup.
 
 The first upgrade from the old dashboard moves every subscription into one table. Its rollback
 removes the moved rows, and with them every renewal and price change made since, because the old
