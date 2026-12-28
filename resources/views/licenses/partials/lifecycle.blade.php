@@ -2,13 +2,15 @@
     $lifecyclePlans = \App\Models\SubscriptionPlan::where('product_id', $license->product_id)->orderBy('name')->get();
     $lifecycleLogs = $license->logs()->with('user')->limit(25)->get();
     $currentStatus = $license->calculated_status;
+    $renewsTo = $license->end_date && in_array($license->term, ['monthly', 'annual'], true)
+        ? \App\Http\Controllers\SubscriptionLifecycleController::renewedEnd($license)->toDateString() : null;
 @endphp
 
 <section class="form-card w-full" x-data="{ action: @js(old('action', 'change_plan')) }">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Change subscription</h2>
-            <p class="text-sm text-slate-500">Upgrade, downgrade, suspend, reactivate, cancel or terminate. Each change is recorded with its reason and effective date.</p>
+            <p class="text-sm text-slate-500">Upgrade, downgrade, renew, suspend, reactivate, cancel or terminate. Each change is recorded with its reason and effective date.</p>
         </div>
         <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold {{ \App\Models\ClientProductSubscription::statusBadge($currentStatus) }}">
             {{ \App\Models\ClientProductSubscription::statusLabel($currentStatus) }}
@@ -29,13 +31,14 @@
             <label class="form-label" for="lifecycle-date">Effective date</label>
             <input id="lifecycle-date" type="date" name="effective_date" value="{{ old('effective_date', today()->toDateString()) }}" class="input" required
                 aria-describedby="lifecycle-date-help"
-                :max="['change_plan', 'suspend', 'reactivate'].includes(action) ? '{{ today()->toDateString() }}' : null">
+                :max="['change_plan', 'renew', 'suspend', 'reactivate'].includes(action) ? '{{ today()->toDateString() }}' : null">
             {{-- Shown before Alpine starts as well, for the action the form opens with. --}}
             @php($openAction = old('action', 'change_plan'))
             <p id="lifecycle-date-help" class="mt-1 text-xs text-slate-500">
                 <span x-show="['change_plan', 'suspend', 'reactivate'].includes(action)" @style(['display: none' => ! in_array($openAction, ['change_plan', 'suspend', 'reactivate'], true)])>Takes effect when saved: today or earlier.</span>
                 <span x-show="action === 'terminate'" @style(['display: none' => $openAction !== 'terminate'])>A later date: it ends then, or on its end date if that is sooner, and is not renewed. Until then it shows as Cancelled, or stays Suspended.</span>
                 <span x-show="action === 'cancel'" @style(['display: none' => $openAction !== 'cancel'])>Runs to its end date and is not renewed.</span>
+                <span x-show="action === 'renew'" @style(['display: none' => $openAction !== 'renew'])>@if($renewsTo)Today or earlier. Adds one {{ $license->term === 'annual' ? 'year' : 'month' }} at the agreed price: it then ends on {{ $renewsTo }}.@else This license has no end date or term to renew from: change its end date instead.@endif</span>
             </p>
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
@@ -54,7 +57,7 @@
             <input id="lifecycle-price" type="number" step="0.01" min="0" name="new_price" value="{{ old('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
         </div>
         <div class="md:col-span-12">
-            <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="action === 'change_plan' || action === 'reactivate'">(optional)</span></label>
+            <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="['change_plan', 'reactivate', 'renew'].includes(action)">(optional)</span></label>
             <input id="lifecycle-reason" type="text" name="reason" value="{{ old('reason') }}" class="input" maxlength="1000">
         </div>
         <div class="md:col-span-12 flex justify-end">
