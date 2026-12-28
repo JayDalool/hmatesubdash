@@ -4,11 +4,14 @@
     <h2 class="text-2xl font-semibold text-gray-800">Branch Contacts</h2>
     <p class="text-gray-500 text-sm">People associated with this branch.</p>
   </div>
+  @can('clients.edit')
   <button onclick="toggle('contact-form')" class="btn-primary">
     ➕ Add Contact
   </button>
+  @endcan
 </div>
 
+@can('clients.edit')
 <!-- Add Contact Form -->
 <form id="contact-form" class="hidden mt-4 bg-white rounded-xl shadow p-6 space-y-4"
       method="POST" action="{{ route('clients.contacts.store', $client) }}">
@@ -24,6 +27,7 @@
     <button type="submit" class="btn-success">💾 Save Contact</button>
   </div>
 </form>
+@endcan
 
 <!-- Contacts Table -->
 <div class="overflow-x-auto mt-6 bg-white rounded-xl shadow">
@@ -47,16 +51,21 @@
           <td class="px-6 py-4">{{ $contact->phone }}</td>
           <td class="px-6 py-4 text-gray-500 italic">{{ $contact->location }}</td>
           <td class="px-6 py-4 text-center space-x-2">
+            @can('clients.edit')
             <button onclick="toggle('contact-{{ $contact->id }}')" class="btn-blue text-xs">✏️ Edit</button>
+            @endcan
             <a href="mailto:{{ $contact->email }}" class="btn-success text-xs">📧 Email</a>
             <button onclick="shareContact('{{ $contact->name }}','{{ $contact->email }}','{{ $contact->phone }}','{{ $contact->location }}')" class="btn-secondary text-xs">🔗 Share</button>
+            @can('clients.edit')
             <form method="POST" action="{{ route('contacts.destroy', $contact) }}" class="inline">
               @csrf @method('DELETE')
               <button type="submit" onclick="return confirm('Delete this contact?')" class="btn-danger text-xs">🗑️ Delete</button>
             </form>
+            @endcan
           </td>
         </tr>
 
+        @can('clients.edit')
         <!-- Inline Edit Row -->
         <tr id="contact-{{ $contact->id }}" class="hidden bg-gray-50">
           <td colspan="5" class="px-6 py-4">
@@ -72,6 +81,7 @@
             </form>
           </td>
         </tr>
+        @endcan
       @endforeach
     </tbody>
   </table>

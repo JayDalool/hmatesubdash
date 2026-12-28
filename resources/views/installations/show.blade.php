@@ -34,7 +34,7 @@
             <h2 class="font-semibold text-slate-900">Webhook</h2>
             <p class="text-slate-600 break-all">{{ $installation->webhook_url ?? 'No URL set: replies stay in HUB.' }}</p>
             <div class="flex flex-wrap gap-2">
-                <form method="POST" action="{{ route('installations.ping', $installation) }}">@csrf <button class="btn-secondary" @disabled(! $installation->webhook_url)>Send test</button></form>
+                <form method="POST" action="{{ route('installations.ping', $installation) }}">@csrf <button class="btn-secondary" @disabled(! $installation->sendsWebhooks())>Send test</button></form>
                 <form method="POST" action="{{ route('installations.webhook-secret', $installation) }}" onsubmit="return confirm('Replace the webhook secret? H-Mate must be given the new one.')">
                     @csrf <button class="btn-secondary">Replace secret</button>
                 </form>

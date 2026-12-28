@@ -64,6 +64,9 @@ return new class extends Migration
             $table->timestamp('last_checked_at')->nullable();
             $table->text('notes')->nullable();
             $table->timestamps();
+
+            // Installations report backups by name; this keeps two reports at once to one record.
+            $table->unique(['installation_id', 'name']);
         });
 
         Schema::create('backup_checks', function (Blueprint $table) {

@@ -62,10 +62,10 @@ class Quotation extends Model
         return in_array($this->status, ['draft', 'sent'], true);
     }
 
-    // A sent quotation past its valid-until date can no longer be accepted.
+    // An undecided quotation past its valid-until date can no longer be accepted.
     public function isExpired(): bool
     {
-        return $this->status === 'sent' && $this->valid_until && $this->valid_until->lt(today());
+        return $this->isEditable() && $this->valid_until && $this->valid_until->lt(today());
     }
 
     public function statusLabel(): string

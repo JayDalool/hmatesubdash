@@ -30,7 +30,9 @@
                 <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
                 <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
                 <p><strong>Price:</strong> ${{ number_format((float) ($subscription?->price ?? 0), 2) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
+                @can('credentials.view')
                 <p><strong>DB:</strong> {{ $branch->db_name }} @ {{ $branch->db_host }}</p>
+                @endcan
               </div>
 
               @php
