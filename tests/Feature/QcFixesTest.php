@@ -3,6 +3,7 @@
 use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
 use App\Models\Contract;
 use App\Models\Payment;
 use App\Models\User;
@@ -125,4 +126,17 @@ test('CSV exports write amounts with two decimals and no thousands separator', f
         ->and(array_slice($balances[2], 3, 4))->toBe(['100.00', '150.00', '-50.00', '0.00']);
 
     Carbon::setTestNow();
+});
+
+test('license change history saved in the same second lists the newest change first', function () {
+    $license = ClientProductSubscription::factory()->create();
+    $at = '2027-01-10 10:00:00';
+    foreach (['created', 'edited'] as $action) {
+        $log = new ClientProductSubscriptionLog(['client_product_subscription_id' => $license->id, 'client_id' => $license->client_id, 'action' => $action]);
+        $log->created_at = $log->updated_at = $at;
+        $log->save();
+    }
+
+    expect($license->logs()->pluck('action')->all())->toBe(['edited', 'created'])
+        ->and($license->load('logs')->logs->pluck('action')->all())->toBe(['edited', 'created']);
 });

@@ -173,7 +173,9 @@ class ClientProductSubscription extends Model
 
     public function logs()
     {
+        // id breaks ties: changes saved in the same second keep the order they were made in.
         return $this->hasMany(ClientProductSubscriptionLog::class)
-            ->latest();
+            ->latest()
+            ->orderByDesc('id');
     }   
 }
