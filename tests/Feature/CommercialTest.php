@@ -604,3 +604,15 @@ test('editing a payment keeps its method, including methods recorded on another 
     $this->put(route('payments.update', $cheque), ['amount' => 55, 'paid_at' => '2027-01-02', 'method' => 'cheque'])->assertSessionHas('success');
     expect($cheque->fresh()->method)->toBe('cheque');
 });
+
+test('a number another request has taken but not yet saved is not handed out again', function () {
+    // Another request took Q-2027-0001 from the counter; its quotation is not committed yet, so
+    // the quotations table does not show it.
+    expect(Quotation::nextNumber())->toBe('Q-2027-0001')->and(Quotation::count())->toBe(0);
+
+    $this->post(route('quotations.store'), quotationPayload($this->client, [
+        ['product_id' => $this->hmate->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => 10],
+    ]))->assertSessionHasNoErrors();
+    expect(Quotation::sole()->number)->toBe('Q-2027-0002');
+    expect(DB::table('document_counters')->where(['prefix' => 'Q', 'year' => 2027])->value('last'))->toBe(2);
+});
