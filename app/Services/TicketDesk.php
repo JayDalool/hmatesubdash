@@ -236,7 +236,8 @@ class TicketDesk
         $disk = config('commercial.attachments_disk');
         foreach ($attachments as $file) {
             $bytes = base64_decode($file['content_base64'], true);
-            $name = mb_substr(basename($file['name']), 0, 255);
+            // H-Mate on Windows can send a full path; keep only the file name.
+            $name = mb_substr(basename(str_replace('\\', '/', $file['name'])), 0, 255);
             $path = "attachments/tickets/{$message->ticket_id}/" . Str::random(40) . '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));
             Storage::disk($disk)->put($path, $bytes);
             $message->attachments()->create([

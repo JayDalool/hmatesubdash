@@ -583,3 +583,12 @@ test('a ticket or message stored by a parallel retry is returned, not a server e
         ->assertOk()->assertJsonPath('external_id', 'MSG-7');
     expect($ticket->messages()->count())->toBe(1);
 });
+
+test('a Windows path in an attachment name keeps only the file name, and the file downloads', function () {
+    postTicket($this, ['attachments' => [['name' => 'C:\\HMate\\logs\\error.txt', 'content_base64' => base64_encode('E2 at 10:00')]]])
+        ->assertCreated();
+    $attachment = Ticket::sole()->messages()->sole()->attachments()->sole();
+    expect($attachment->original_name)->toBe('error.txt');
+
+    $this->actingAs($this->agent)->get(route('attachments.download', $attachment))->assertOk()->assertDownload('error.txt');
+});
