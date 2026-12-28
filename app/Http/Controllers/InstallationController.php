@@ -119,7 +119,12 @@ class InstallationController extends Controller
             'name' => 'required|string|max:255',
             'instance_id' => ['required', 'string', 'max:100', Rule::unique('installations', 'instance_id')->ignore($installation?->id)],
             // Replies are sent here, so only HTTPS outside local testing, and only to public hosts.
-            'webhook_url' => ['bail', 'nullable', 'url:https' . (app()->environment('local', 'testing') ? ',http' : ''), 'max:255', function ($attribute, $value, $fail) {
+            'webhook_url' => ['bail', 'nullable', 'url:https' . (app()->environment('local', 'testing') ? ',http' : ''), 'max:255', function ($attribute, $value, $fail) use ($installation) {
+                // An unchanged URL was checked when it was saved, and every delivery checks it
+                // again, so a tunnel host that is down for now does not block other changes.
+                if ($installation?->webhook_url === $value) {
+                    return;
+                }
                 if (! TicketWebhooks::allowsUrl($value)) {
                     $fail('The webhook URL must point to a host that resolves to a public address, not localhost or a private network.');
                 }

@@ -385,7 +385,7 @@
                                 @can('payments.edit')
                                 <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" enctype="multipart/form-data" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                                     @csrf
-                                    <input name="amount" type="number" step="0.01" placeholder="Amount" class="input" required>
+                                    <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" class="input" required>
                                     <input name="paid_at" type="date" value="{{ now()->toDateString() }}" class="input" required>
                                     <select name="method" class="input">
                                         @include('payments.method-options')

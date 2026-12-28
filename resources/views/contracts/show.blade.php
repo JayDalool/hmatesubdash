@@ -30,7 +30,7 @@
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             <p class="text-sm text-slate-500">Overdue</p>
             <p class="mt-2 text-xl font-bold {{ $overdue > 0 ? 'text-rose-600' : 'text-slate-900' }}">{{ Money::format($overdue, $contract->currency) }}</p>
-            <p class="mt-1 text-xs text-slate-500">Next due: {{ $next ? $next->due_date->format('Y-m-d') . ' · ' . Money::format($next->outstanding()) : 'nothing' }}</p>
+            <p class="mt-1 text-xs text-slate-500">Next due: {{ $next ? $next->due_date->format('Y-m-d') . ' · ' . Money::format($next->outstanding(), $contract->currency) : 'nothing' }}</p>
         </div>
     </section>
 
@@ -43,7 +43,7 @@
         </div>
         @if(abs($scheduleGap) >= 0.01)
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-                The schedule adds up to {{ Money::format($contract->scheduledTotal(), $contract->currency) }}, which is {{ Money::format(abs($scheduleGap)) }} {{ $scheduleGap > 0 ? 'less' : 'more' }} than the contract value.
+                The schedule adds up to {{ Money::format($contract->scheduledTotal(), $contract->currency) }}, which is {{ Money::format(abs($scheduleGap), $contract->currency) }} {{ $scheduleGap > 0 ? 'less' : 'more' }} than the contract value.
             </div>
         @endif
         <div class="relative overflow-x-auto">
@@ -70,9 +70,9 @@
                             <td class="px-4 py-2 whitespace-nowrap">{{ $instalment->due_date->format('Y-m-d') }}</td>
                             <td class="px-4 py-2 text-slate-600">{{ $instalment->description ?? '—' }}</td>
                             <td class="px-4 py-2 text-slate-600">{{ $instalment->invoice_reference ?? '—' }}</td>
-                            <td class="px-4 py-2 text-right">{{ Money::format($instalment->amount) }}</td>
-                            <td class="px-4 py-2 text-right">{{ Money::format($instalment->paid) }}</td>
-                            <td class="px-4 py-2 text-right font-medium">{{ Money::format($instalment->outstanding()) }}</td>
+                            <td class="px-4 py-2 text-right">{{ Money::format($instalment->amount, $contract->currency) }}</td>
+                            <td class="px-4 py-2 text-right">{{ Money::format($instalment->paid, $contract->currency) }}</td>
+                            <td class="px-4 py-2 text-right font-medium">{{ Money::format($instalment->outstanding(), $contract->currency) }}</td>
                             <td class="px-4 py-2"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold {{ $badge }}">{{ ucfirst($state) }}</span></td>
                             @if($canEdit)
                                 <td class="px-4 py-2 text-right whitespace-nowrap">
@@ -131,7 +131,7 @@
             <form method="POST" action="{{ route('clients.payments.store', $contract->client) }}" enctype="multipart/form-data" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end">
                 @csrf
                 <input type="hidden" name="contract_id" value="{{ $contract->id }}">
-                <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
+                <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0.01" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-date">Date</label><input id="pay-date" type="date" name="paid_at" value="{{ today()->toDateString() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-method">Method</label>
                     <select id="pay-method" name="method" class="input">@include('payments.method-options', ['blank' => '—'])</select>
@@ -166,7 +166,7 @@
                         @foreach($contract->payments as $payment)
                             <tr class="border-t border-slate-100">
                                 <td class="px-4 py-2">{{ $payment->paid_at?->format('Y-m-d') }}</td>
-                                <td class="px-4 py-2 text-right">{{ Money::format($payment->amount) }}</td>
+                                <td class="px-4 py-2 text-right">{{ Money::format($payment->amount, Money::paymentCurrency($payment)) }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->method ? ucfirst($payment->method) : '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->reference ?? '—' }}</td>
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->invoice_reference ?? '—' }}</td>
@@ -201,7 +201,7 @@
                 @foreach($contract->subscriptions as $subscription)
                     <li class="py-2 flex flex-wrap items-center justify-between gap-2">
                         <span class="text-slate-900">{{ $subscription->product?->name }}{{ $subscription->plan ? ' · ' . $subscription->plan->name : '' }} · {{ $subscription->branch?->name ?? 'Whole client' }}</span>
-                        <span class="text-slate-600">{{ $subscription->start_date?->format('Y-m-d') }} → {{ $subscription->end_date?->format('Y-m-d') }} · {{ Money::format($subscription->price) }}/{{ $subscription->term === 'annual' ? 'yr' : 'mo' }}
+                        <span class="text-slate-600">{{ $subscription->start_date?->format('Y-m-d') }} → {{ $subscription->end_date?->format('Y-m-d') }} · {{ Money::price($subscription->price) }}/{{ $subscription->term === 'annual' ? 'yr' : 'mo' }}
                             <span class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ \App\Models\ClientProductSubscription::statusBadge($subscription->calculated_status) }}">{{ \App\Models\ClientProductSubscription::statusLabel($subscription->calculated_status) }}</span>
                             @can('subscriptions.edit')<a href="{{ route('licenses.edit', $subscription) }}" class="ml-2 text-indigo-700 hover:underline">Open</a>@endcan
                         </span>
