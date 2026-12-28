@@ -4,13 +4,16 @@
         ? $quotation->items->map(fn ($i) => $i->only(['product_id', 'subscription_plan_id', 'branch_id', 'description', 'term', 'periods', 'quantity', 'unit_price', 'discount_percent']))->all()
         : [['product_id' => '', 'subscription_plan_id' => '', 'branch_id' => '', 'description' => '', 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => '', 'discount_percent' => 0]]);
 
-    // Coming from a converted lead: start the first line with the lead's product and plan.
-    if (! $editing && ! old('items') && request('product_id')) {
-        $leadPlan = $plans->firstWhere('id', (int) request('subscription_plan_id'));
-        $lines[0]['product_id'] = (string) request('product_id');
-        if ($leadPlan && (int) $leadPlan->product_id === (int) request('product_id')) {
-            $lines[0]['subscription_plan_id'] = (string) $leadPlan->id;
-            $lines[0]['unit_price'] = round((float) $leadPlan->price * 12, 2);
+    // Coming from a converted lead: start the first line with the lead's product, plan and
+    // branch count (a lead can have a branch count without a product).
+    if (! $editing && ! old('items')) {
+        if (request('product_id')) {
+            $leadPlan = $plans->firstWhere('id', (int) request('subscription_plan_id'));
+            $lines[0]['product_id'] = (string) request('product_id');
+            if ($leadPlan && (int) $leadPlan->product_id === (int) request('product_id')) {
+                $lines[0]['subscription_plan_id'] = (string) $leadPlan->id;
+                $lines[0]['unit_price'] = round((float) $leadPlan->price * 12, 2);
+            }
         }
         if (request()->integer('quantity') > 0) {
             $lines[0]['quantity'] = request()->integer('quantity');
