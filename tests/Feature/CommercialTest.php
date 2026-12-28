@@ -300,6 +300,95 @@ test('a refused lifecycle change leaves the license edit form on the same page a
     expect((float) $sub->fresh()->price)->toBe(1080.0);
 });
 
+test('a renewal adds one term to the end date, keeps the agreed price, and keeps the start date\'s day of the month', function () {
+    $sub = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->basic->id, 'term' => 'monthly',
+        'start_date' => '2027-01-31', 'end_date' => '2027-02-28', 'list_price' => 100, 'price' => 80, 'status' => 'active',
+    ]);
+    $renew = fn ($license) => $this->post(route('licenses.lifecycle', $license), ['action' => 'renew', 'effective_date' => '2027-01-10']);
+    $endOf = fn ($license) => $license->fresh()->end_date->toDateString();
+
+    // The page says where it will end before anything is saved.
+    $this->get(route('licenses.edit', $sub))->assertOk()->assertSee('it then ends on 2027-03-31');
+
+    // No reason needed. Started on the 31st: back to the 31st where the month has one.
+    $renew($sub)->assertSessionHasNoErrors()->assertSessionHas('success', 'Subscription renewed to 2027-03-31.');
+    expect($endOf($sub))->toBe('2027-03-31');
+    $renew($sub);
+    expect($endOf($sub))->toBe('2027-04-30');
+    $renew($sub);
+    expect($endOf($sub))->toBe('2027-05-31');
+
+    $sub->refresh();
+    expect((float) $sub->price)->toBe(80.0)
+        ->and((float) $sub->list_price)->toBe(100.0)
+        ->and($sub->start_date->toDateString())->toBe('2027-01-31')
+        ->and($sub->subscription_plan_id)->toBe($this->basic->id);
+    $log = ClientProductSubscriptionLog::where('client_product_subscription_id', $sub->id)->latest('id')->first();
+    expect($log->action)->toBe('renew')
+        ->and($log->old_values['end_date'])->toBe('2027-04-30')
+        ->and($log->new_values['end_date'])->toBe('2027-05-31')
+        ->and($log->effective_date->toDateString())->toBe('2027-01-10');
+
+    // An end date set by hand on another day keeps that day.
+    $sub->update(['end_date' => '2027-06-20']);
+    $renew($sub);
+    expect($endOf($sub))->toBe('2027-07-20');
+
+    // A month-end end date is only moved to a later day: started on the 15th, Apr 30 renews to
+    // May 30, not back to May 15.
+    $mid = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'term' => 'monthly', 'start_date' => '2027-01-15', 'end_date' => '2027-04-30', 'status' => 'active',
+    ]);
+    $renew($mid);
+    expect($endOf($mid))->toBe('2027-05-30');
+
+    // Annual, started on 29 February: the 28th, and the 29th again in a leap year.
+    $leap = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'term' => 'annual', 'start_date' => '2028-02-29', 'end_date' => '2029-02-28', 'status' => 'active',
+    ]);
+    $renew($leap);
+    expect($endOf($leap))->toBe('2030-02-28');
+    $leap->update(['end_date' => '2031-02-28']);
+    $renew($leap);
+    expect($endOf($leap))->toBe('2032-02-29');
+});
+
+test('a renewal is refused when there is nothing to add to, ends a cancellation, and keeps a suspension', function () {
+    $make = fn (array $attributes) => ClientProductSubscription::factory()->for($this->client)->create($attributes + [
+        'product_id' => $this->hmate->id, 'term' => 'monthly', 'start_date' => '2026-12-15', 'end_date' => '2027-01-15', 'status' => 'active',
+    ]);
+    $renew = fn ($license, string $date = '2027-01-10') => $this->post(route('licenses.lifecycle', $license), ['action' => 'renew', 'effective_date' => $date]);
+
+    $renew($make([]), '2027-01-11')->assertSessionHasErrors('effective_date');
+
+    foreach ([
+        [['status' => 'terminated'], 'This subscription is terminated. Reactivate it first if it continues.'],
+        [['end_date' => null], 'This subscription has no end date to renew from. Set its end date instead.'],
+        [['term' => null], 'This subscription has no term (monthly or annual), so a renewal cannot tell how long to add. Change its end date instead.'],
+    ] as [$attributes, $message]) {
+        $license = $make($attributes);
+        $renew($license)->assertSessionHasErrors(['action' => $message]);
+        expect(ClientProductSubscriptionLog::where('client_product_subscription_id', $license->id)->count())->toBe(0);
+    }
+    $this->get(route('licenses.edit', $license))->assertSee('no end date or term to renew from');
+    $terminated = ClientProductSubscription::where('status', 'terminated')->sole();
+    $this->get(route('licenses.edit', $terminated))->assertSee('Terminated: reactivate it first if it continues.')
+        ->assertDontSee('it then ends on');
+
+    // Cancelled means "not renewed": a renewal undoes that. A suspension stays until reactivated.
+    $cancelled = $make(['status' => 'cancelled']);
+    $renew($cancelled)->assertSessionHasNoErrors();
+    expect($cancelled->fresh())->status->toBe('expiring')->end_date->toDateString()->toBe('2027-02-15');
+    $suspended = $make(['status' => 'suspended']);
+    $renew($suspended)->assertSessionHasNoErrors();
+    expect($suspended->fresh())->status->toBe('suspended')->end_date->toDateString()->toBe('2027-02-15');
+
+    // Long expired: one term on is still past, and the message says so.
+    $old = $make(['start_date' => '2026-09-30', 'end_date' => '2026-10-31', 'status' => 'expired']);
+    $renew($old)->assertSessionHas('success', 'Subscription renewed to 2026-11-30. That date has passed, so it still shows as Expired. Renew again to bring it up to date.');
+});
+
 test('a plan change, suspension or reactivation cannot be dated after today; a later termination runs until then', function () {
     $sub = ClientProductSubscription::factory()->for($this->client)->create([
         'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->basic->id, 'term' => 'annual',

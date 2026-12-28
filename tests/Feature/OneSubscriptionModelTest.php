@@ -251,11 +251,9 @@ test('with a plain license of another product, the plan subscription stays the o
     $this->get(route('clients.show', $client))->assertOk()->assertSee('PLUS');
 
     $this->post(route('subscription-history.store', $client), ['new_price' => 999])->assertSessionHasNoErrors();
-    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $client->id]))->assertSessionHasNoErrors();
     $this->put(route('subscriptions.suspend.features', $client), ['suspended_features' => [3]])->assertSessionHasNoErrors();
 
-    expect($hmate->fresh()->end_date->toDateString())->toBe('2027-04-01')
-        ->and($hmate->fresh()->status)->toBe('suspended')
+    expect($hmate->fresh()->status)->toBe('suspended')
         ->and((float) $license->fresh()->price)->toBe(10.0)
         ->and($license->fresh()->end_date->toDateString())->toBe('2028-01-01')
         ->and($license->fresh()->status)->not->toBe('suspended');
@@ -334,7 +332,7 @@ test('viewers see subscriptions without the controls they are not allowed to use
     $this->get(route('clients.show', $client))->assertOk()->assertSee(route('licenses.destroy', $license));
 });
 
-test('renew extends from the current end date and suspend marks the subscription', function () {
+test('suspending features marks the subscription', function () {
     Carbon::setTestNow('2026-12-28');
     $this->actingAs(User::factory()->create());
     $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
@@ -346,27 +344,13 @@ test('renew extends from the current end date and suspend marks the subscription
         'end_date' => '2027-01-15',
     ]);
 
-    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $client->id]))->assertSessionHasNoErrors();
-
-    $subscription->refresh();
-    expect($subscription->start_date->toDateString())->toBe('2027-01-15')
-        ->and($subscription->end_date->toDateString())->toBe('2027-02-15')
-        ->and((float) $subscription->price)->toBe(50.0);
-
     $this->put(route('subscriptions.suspend.features', $client), ['suspended_features' => [3]])->assertSessionHasNoErrors();
 
     expect($subscription->fresh()->status)->toBe('suspended')
         ->and($subscription->fresh()->suspended_features)->toBe([3]);
 
-    // A month from 31 January is 28 February, not 3 March.
-    $monthEnd = Client::factory()->create();
-    $last = ClientProductSubscription::factory()->for($monthEnd)->create(['subscription_plan_id' => $plus->id, 'term' => 'monthly', 'end_date' => '2027-01-31']);
-    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $monthEnd->id]))->assertSessionHasNoErrors();
-    expect($last->fresh()->end_date->toDateString())->toBe('2027-02-28');
-
-    $noPlan = Client::factory()->create();
-    ClientProductSubscription::factory()->for($noPlan)->create(['subscription_plan_id' => null]);
-    $this->post(route('subscriptions.renew', ['type' => 'client', 'id' => $noPlan->id]))->assertSessionHasErrors('subscription');
+    // Renewing is a lifecycle action on the license page now (see CommercialTest).
+    expect(\Illuminate\Support\Facades\Route::has('subscriptions.renew'))->toBeFalse();
 
     Carbon::setTestNow();
 });

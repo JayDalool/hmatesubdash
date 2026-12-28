@@ -89,9 +89,6 @@ Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(f
             return app(SubscriptionController::class)->update($request, 'branch', $branch->id);
         })->name('branches.subscription.update');
 
-        Route::post('/subscriptions/{type}/{id}/renew', [SubscriptionController::class, 'renew'])
-            ->name('subscriptions.renew');
-
         Route::post('/clients/{client}/subscription-history', [SubscriptionPriceHistoryController::class, 'store'])->name('subscription-history.store');
 
         Route::get('licenses/create', [ClientProductSubscriptionController::class, 'create'])->name('licenses.create');

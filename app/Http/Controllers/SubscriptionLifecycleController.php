@@ -11,11 +11,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /*
- * Upgrade, downgrade, suspend, reactivate, cancel and terminate, each with an effective date,
- * a reason and the person who did it, written to client_product_subscription_logs.
+ * Upgrade, downgrade, renew, suspend, reactivate, cancel and terminate, each with an effective
+ * date, a reason and the person who did it, written to client_product_subscription_logs.
  *
- * Changes apply when saved; nothing is applied later by itself. So a plan change, suspension
- * or reactivation cannot be dated after today: staff record it on the day it happens.
+ * Changes apply when saved; nothing is applied later by itself. So a plan change, renewal,
+ * suspension or reactivation cannot be dated after today: staff record it on the day it happens.
+ * A renewal adds one term to the end date and keeps the agreed price (see renewedEnd()).
  * Cancelled means the subscription runs to its end date and is not renewed. Terminated means
  * it ends on the effective date, or on its current end date if that is sooner; that becomes the
  * end date. If that date is after today, it is not renewed and runs until then: an active one
@@ -25,6 +26,7 @@ class SubscriptionLifecycleController extends Controller
 {
     public const ACTIONS = [
         'change_plan' => 'Change plan (upgrade / downgrade)',
+        'renew' => 'Renew (one more term)',
         'suspend' => 'Suspend',
         'reactivate' => 'Reactivate',
         'cancel' => 'Cancel (no renewal)',
@@ -32,11 +34,12 @@ class SubscriptionLifecycleController extends Controller
     ];
 
     // Dated after today, these would be applied early: they take effect when saved.
-    private const NOT_AHEAD = ['change_plan', 'suspend', 'reactivate'];
+    private const NOT_AHEAD = ['change_plan', 'renew', 'suspend', 'reactivate'];
 
     private const DONE = [
         'upgrade' => 'upgraded',
         'downgrade' => 'downgraded',
+        'renew' => 'renewed',
         'suspend' => 'suspended',
         'reactivate' => 'reactivated',
         'cancel' => 'cancelled',
@@ -48,7 +51,7 @@ class SubscriptionLifecycleController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(array_keys(self::ACTIONS))],
             'effective_date' => ['required', 'date', Rule::when(in_array($request->input('action'), self::NOT_AHEAD, true), 'before_or_equal:today')],
-            'reason' => 'nullable|required_unless:action,reactivate,change_plan|string|max:1000',
+            'reason' => 'nullable|required_unless:action,reactivate,change_plan,renew|string|max:1000',
             // Named apart from the license edit form on the same page (subscription_plan_id, price):
             // a refused change flashes its input, and the edit form would refill from it.
             'new_plan_id' => [
@@ -103,7 +106,33 @@ class SubscriptionLifecycleController extends Controller
                 . ClientProductSubscription::statusLabel($license->status) . '.');
         }
 
+        if ($action === 'renew') {
+            // Renewing from an end date long past can still leave it behind today: say so.
+            return back()->with('success', 'Subscription renewed to ' . $license->end_date->toDateString() . '.'
+                . ($license->end_date->lt(today()) ? ' That date has passed, so it still shows as '
+                    . ClientProductSubscription::statusLabel($license->status) . '. Renew again to bring it up to date.' : ''));
+        }
+
         return back()->with('success', 'Subscription ' . self::DONE[$action] . '.');
+    }
+
+    /*
+     * One term on from the end date. After a short month the day goes back to the start date's
+     * day where the month has it, so a subscription started on the 31st runs to Feb 28, Mar 31,
+     * Apr 30, May 31. Only an end date on the last day of its month is moved, and only to a later
+     * day: one set by hand on another day keeps that day until it lands on a month's last day.
+     */
+    public static function renewedEnd(ClientProductSubscription $license): Carbon
+    {
+        $end = $license->end_date->copy();
+        $next = $license->term === 'annual' ? $end->copy()->addYearNoOverflow() : $end->copy()->addMonthNoOverflow();
+        $day = $license->start_date?->day;
+
+        if ($day && $end->day === $end->daysInMonth && $day > $end->day) {
+            $next->day(min($day, $next->daysInMonth));
+        }
+
+        return $next;
     }
 
     private function refusal(ClientProductSubscription $license, array $data): ?string
@@ -113,6 +142,12 @@ class SubscriptionLifecycleController extends Controller
             'reactivate' => in_array($license->status, ClientProductSubscription::MANUAL_STATUSES, true)
                 ? null : 'Only a suspended, cancelled or terminated subscription can be reactivated.',
             'cancel', 'terminate' => $license->status === 'terminated' ? 'This subscription is already terminated.' : null,
+            'renew' => match (true) {
+                $license->status === 'terminated' => 'This subscription is terminated. Reactivate it first if it continues.',
+                ! $license->end_date => 'This subscription has no end date to renew from. Set its end date instead.',
+                ! in_array($license->term, ['monthly', 'annual'], true) => 'This subscription has no term (monthly or annual), so a renewal cannot tell how long to add. Change its end date instead.',
+                default => null,
+            },
             'change_plan' => (int) $data['new_plan_id'] === (int) $license->subscription_plan_id ? 'That is already the current plan.' : null,
         };
     }
@@ -131,6 +166,17 @@ class SubscriptionLifecycleController extends Controller
                 $license->price = $data['new_price'] ?? round($list * (1 - (float) $license->discount_percent / 100), 2);
 
                 return $list >= $oldList ? 'upgrade' : 'downgrade';
+
+            case 'renew':
+                $license->end_date = self::renewedEnd($license);
+                // Renewed after all, so a cancellation ("not renewed") no longer holds; the date
+                // rule decides active, expiring or expired. A suspension stays until reactivated.
+                if ($license->status !== 'suspended') {
+                    $license->status = 'active';
+                    $license->status = $license->calculated_status;
+                }
+
+                return 'renew';
 
             case 'suspend':
                 $license->status = 'suspended';
