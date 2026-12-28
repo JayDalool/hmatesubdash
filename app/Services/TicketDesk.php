@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\NewTicketNotification;
 use App\Models\ClientProductSubscription;
+use App\Models\DocumentNumber;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
@@ -43,9 +44,8 @@ class TicketDesk
                 'reporter_name' => $data['reporter']['name'] ?? null,
                 'reporter_email' => $data['reporter']['email'] ?? null,
             ]);
-            $ticket->number = Ticket::nextNumber();
             $ticket->last_activity_at = now();
-            $ticket->save();
+            DocumentNumber::save($ticket, 'T');
 
             $message = $ticket->messages()->create([
                 'author_type' => 'customer',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\DocumentNumber;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WebhookDelivery;
@@ -80,9 +81,8 @@ class TicketController extends Controller
 
         $ticket = DB::transaction(function () use ($data, $request) {
             $ticket = new Ticket(collect($data)->except('body')->all() + ['source' => 'manual', 'status' => 'new']);
-            $ticket->number = Ticket::nextNumber();
             $ticket->last_activity_at = now();
-            $ticket->save();
+            DocumentNumber::save($ticket, 'T');
             $ticket->messages()->create([
                 'author_type' => 'customer',
                 'author_name' => $data['reporter_name'] ?? null,

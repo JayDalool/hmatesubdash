@@ -89,6 +89,7 @@ class ClientController extends Controller
             'quotation' => $client->quotations()->count(),
             'contract' => $client->contracts()->count(),
             'payment' => $client->payments()->count(),
+            'ticket' => \App\Models\Ticket::where('client_id', $client->id)->count(),
         ]);
         if ($records) {
             $list = collect($records)->map(fn ($count, $name) => $count . ' ' . \Illuminate\Support\Str::plural($name, $count))->join(', ', ' and ');
