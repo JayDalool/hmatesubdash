@@ -109,17 +109,13 @@ class AccessRequestController extends Controller
             'password' => 'required|current_password',
         ], ['decision_note.required_if' => 'Give a reason when rejecting.', 'password.current_password' => 'The password is incorrect.']);
 
-        $access->approver_user_id = $user->id;
-        $access->decided_at = now();
-        $access->decision_note = $data['decision_note'] ?? null;
+        $values = ['approver_user_id' => $user->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null];
         if ($data['decision'] === 'approve') {
-            $access->status = 'approved';
-            $access->approved_minutes = (int) $data['approved_minutes'];
-            $access->expires_at = now()->addMinutes($access->approved_minutes);
+            $values += ['status' => 'approved', 'approved_minutes' => (int) $data['approved_minutes'], 'expires_at' => now()->addMinutes((int) $data['approved_minutes'])];
         } else {
-            $access->status = 'rejected';
+            $values['status'] = 'rejected';
         }
-        $access->save();
+        $this->transition($access, ['pending'], $values, 'This request was decided or cancelled by someone else just now.');
         $this->log($access, $data['decision'] === 'approve' ? "Approved for {$access->approved_minutes} minutes" : 'Rejected');
 
         return redirect()->route('access.show', $access)->with('success', $data['decision'] === 'approve' ? 'Access approved.' : 'Request rejected.');
@@ -132,9 +128,8 @@ class AccessRequestController extends Controller
             return back()->with('error', 'This access is not approved or has expired.');
         }
 
-        $access->status = 'active';
-        $access->started_at = now();
-        $access->save();
+        $this->transition($access, ['approved'], ['status' => 'active', 'started_at' => now()], 'This access was revoked or ended just now.',
+            fn ($q) => $q->where('expires_at', '>', now()));
         $this->log($access, 'Session started');
 
         return redirect()->route('access.show', $access)->with('success', 'Session started. Access ends at ' . $access->expires_at->format('H:i') . '.');
@@ -153,14 +148,14 @@ class AccessRequestController extends Controller
             'follow_up' => 'nullable|string|max:5000',
         ]);
 
-        $access->forceFill($data);
-        if ($access->status === 'active') {
-            $access->status = 'closed';
-            $access->ended_at = now();
-            $access->ended_by_user_id = $request->user()->id;
+        // Only the first summary counts. If the session was revoked or expired while this was being
+        // written, it keeps that ending and the summary it is owed is recorded.
+        $unwritten = fn ($q) => $q->whereNotNull('started_at')->whereNull('work_performed');
+        $closed = $this->tryTransition($access, ['active'], $data + ['status' => 'closed', 'ended_at' => now(), 'ended_by_user_id' => $request->user()->id], $unwritten);
+        if (! $closed) {
+            $this->transition($access, ['revoked', 'expired'], $data, 'The work summary for this session has already been written.', $unwritten);
         }
-        $access->save();
-        $this->log($access, $access->status === 'closed' ? 'Session closed with work summary' : 'Work summary recorded');
+        $this->log($access, $closed ? 'Session closed with work summary' : 'Work summary recorded');
 
         return redirect()->route('access.show', $access)->with('success', 'Work summary saved.');
     }
@@ -173,11 +168,9 @@ class AccessRequestController extends Controller
             'password' => 'required|current_password',
         ], ['password.current_password' => 'The password is incorrect.']);
 
-        $access->status = 'revoked';
-        $access->ended_at = now();
-        $access->ended_by_user_id = $request->user()->id;
-        $access->end_reason = $data['end_reason'];
-        $access->save();
+        $this->transition($access, AccessRequest::LIVE, [
+            'status' => 'revoked', 'ended_at' => now(), 'ended_by_user_id' => $request->user()->id, 'end_reason' => $data['end_reason'],
+        ], 'This access ended just now, before the revoke.');
         $this->log($access, 'Access revoked: ' . $data['end_reason']);
 
         return redirect()->route('access.show', $access)->with('success', 'Access revoked. Remove the network access now if it was granted.');
@@ -188,11 +181,32 @@ class AccessRequestController extends Controller
         abort_unless($request->user()->id === $access->requested_by_user_id, 403);
         abort_unless($access->status === 'pending', 409, 'Only a request waiting for approval can be cancelled.');
 
-        $access->status = 'cancelled';
-        $access->save();
+        $this->transition($access, ['pending'], ['status' => 'cancelled'], 'This request was decided just now and can no longer be cancelled.');
         $this->log($access, 'Request cancelled');
 
         return redirect()->route('access.show', $access)->with('success', 'Request cancelled.');
+    }
+
+    // Each change is written only if the row is still in the state it was checked in. Without
+    // this, two people acting at once both succeed and the second silently overwrites the first
+    // (a revoked session restarted, a cancelled request approved). The second gets a 409.
+    private function transition(AccessRequest $access, array $from, array $values, string $conflict, ?callable $also = null): void
+    {
+        abort_unless($this->tryTransition($access, $from, $values, $also), 409, $conflict);
+    }
+
+    private function tryTransition(AccessRequest $access, array $from, array $values, ?callable $also = null): bool
+    {
+        $query = AccessRequest::whereKey($access->id)->whereIn('status', $from);
+        if ($also) {
+            $also($query);
+        }
+        $changed = $query->update($values);
+        if ($changed) {
+            $access->forceFill($values)->syncOriginal();
+        }
+
+        return $changed > 0;
     }
 
     private function usersWith(string $permission)
