@@ -109,7 +109,8 @@ class InstallationController extends Controller
             return back()->with('success', 'Already delivered; not sent again.');
         }
 
-        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()])->save();
+        // Not due yet, so webhooks:retry cannot send it a second time while this try runs.
+        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()->addMinute()])->save();
         TicketWebhooks::attempt($delivery);
         $delivery->refresh();
 

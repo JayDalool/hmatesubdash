@@ -190,7 +190,9 @@ class TicketWebhooks
             'event' => $event,
             'payload' => $payload,
             'status' => 'pending',
-            'next_attempt_at' => now(),
+            // Not due yet, so the every-minute webhooks:retry cannot send it again while the try
+            // below is still waiting for H-Mate. attempt() sets the real next time on failure.
+            'next_attempt_at' => now()->addMinute(),
         ]);
 
         self::attempt($delivery);

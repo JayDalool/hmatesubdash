@@ -487,3 +487,28 @@ test('a delivered webhook is not sent again by hand', function () {
     Http::assertSentCount(1);
     expect($delivery->fresh()->attempts)->toBe(1);
 });
+
+test('the every-minute retry does not pick up a delivery while it is still being sent', function () {
+    $calls = 0;
+    Http::fake(function () use (&$calls) {
+        // The scheduler runs while H-Mate is still answering the first request.
+        if (++$calls === 1) {
+            TicketWebhooks::retryDue();
+        }
+
+        return Http::response('ok', 200);
+    });
+    postTicket($this);
+    $this->actingAs($this->agent)->post(route('tickets.reply', Ticket::sole()), ['body' => 'Hello', 'internal' => 0]);
+
+    expect($calls)->toBe(1)
+        ->and(WebhookDelivery::sole()->attempts)->toBe(1)
+        ->and(WebhookDelivery::sole()->status)->toBe('delivered');
+
+    // The same for a retry by hand.
+    $delivery = WebhookDelivery::sole();
+    $delivery->forceFill(['status' => 'failed', 'next_attempt_at' => null])->save();
+    $calls = 0;
+    $this->actingAs(User::factory()->create(['role' => 'technical']))->post(route('webhook-deliveries.retry', $delivery))->assertSessionHas('success');
+    expect($calls)->toBe(1)->and($delivery->fresh()->attempts)->toBe(2);
+});
