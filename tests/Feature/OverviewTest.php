@@ -41,13 +41,13 @@ test('the dashboard shows each area only to roles that may see it', function () 
     $this->actingAs($admin)->get(route('dashboard'))->assertOk()
         ->assertSee('Open balance')->assertSee('700.00 USD')->assertSee('Overdue: 700.00 USD')
         ->assertSee('1 open')->assertSee('1 past target')
-        ->assertSee('1 need attention')
-        ->assertSee('1 follow-ups due')
+        ->assertSee('1 needs attention')
+        ->assertSee('1 follow-up due')
         ->assertSee('0 waiting for approval');
 
     $support = User::factory()->create(['role' => 'support']);
     $this->actingAs($support)->get(route('dashboard'))->assertOk()
-        ->assertSee('Support tickets')->assertSee('need attention')
+        ->assertSee('Support tickets')->assertSee('needs attention')
         ->assertDontSee('Open balance')->assertDontSee('Sales pipeline')->assertDontSee('Payments received');
 
     $staff = User::factory()->create(['role' => 'staff']);
@@ -190,6 +190,14 @@ test('subscription figures keep their meaning without loading every subscription
     $this->get(route('dashboard'))->assertOk()
         ->assertViewHas('totalLicenseCount', 18)->assertViewHas('expiringLicenseCount', 14)->assertViewHas('expiredLicenseCount', 2)
         ->assertSee('Downtown');
+});
+
+test('counts of one read in the singular', function () {
+    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
+        ->assertSee('(1 contract)')->assertDontSee('1 contracts')
+        ->assertSee('1 open lead<', false)->assertSee('1 follow-up due')->assertSee('1 needs attention')
+        ->assertSee('0 work summaries missing');
+    $this->get(route('reports.show', 'balances'))->assertOk()->assertSee('1 row')->assertDontSee('1 rows');
 });
 
 test('the pipeline value on the dashboard is totalled per lead currency', function () {

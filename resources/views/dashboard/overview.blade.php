@@ -55,7 +55,7 @@
                 <h3 class="font-semibold text-slate-900 mb-2">Contracts</h3>
                 <p class="text-sm text-slate-500">Open balance</p>
                 <p class="text-xl font-bold text-slate-900">{{ \App\Support\Money::formatTotals($overview['commercial']['balance']) }}</p>
-                <p class="mt-1 text-sm {{ $overview['commercial']['overdue_contracts'] ? 'text-rose-600 font-semibold' : 'text-slate-500' }}">Overdue: {{ \App\Support\Money::formatTotals($overview['commercial']['overdue']) }} ({{ $overview['commercial']['overdue_contracts'] }} contracts)</p>
+                <p class="mt-1 text-sm {{ $overview['commercial']['overdue_contracts'] ? 'text-rose-600 font-semibold' : 'text-slate-500' }}">Overdue: {{ \App\Support\Money::formatTotals($overview['commercial']['overdue']) }} ({{ $overview['commercial']['overdue_contracts'] }} {{ Str::plural('contract', $overview['commercial']['overdue_contracts']) }})</p>
                 <p class="text-xs text-slate-500">{{ $overview['commercial']['open_contracts'] }} open · value {{ \App\Support\Money::formatTotals($overview['commercial']['value']) }}</p>
             </a>
         @endisset
@@ -78,15 +78,15 @@
         @isset($overview['backups'])
             <a href="{{ route('backups.index', ['show' => 'at_risk']) }}" class="{{ $card }} hover:bg-slate-50">
                 <h3 class="font-semibold text-slate-900 mb-2">Backups</h3>
-                <p class="text-xl font-bold {{ $overview['backups']['at_risk'] ? 'text-rose-600' : 'text-slate-900' }}">{{ $overview['backups']['at_risk'] }} need attention</p>
-                <p class="text-sm text-slate-500">of {{ $overview['backups']['tracked'] }} tracked · {{ $overview['backups']['overdue_followups'] }} overdue follow-ups</p>
+                <p class="text-xl font-bold {{ $overview['backups']['at_risk'] ? 'text-rose-600' : 'text-slate-900' }}">{{ $overview['backups']['at_risk'] }} {{ $overview['backups']['at_risk'] === 1 ? 'needs' : 'need' }} attention</p>
+                <p class="text-sm text-slate-500">of {{ $overview['backups']['tracked'] }} tracked · {{ $overview['backups']['overdue_followups'] }} overdue {{ Str::plural('follow-up', $overview['backups']['overdue_followups']) }}</p>
             </a>
         @endisset
         @isset($overview['leads'])
             <a href="{{ route('leads.index') }}" class="{{ $card }} hover:bg-slate-50">
                 <h3 class="font-semibold text-slate-900 mb-2">Sales pipeline</h3>
-                <p class="text-xl font-bold text-slate-900">{{ $overview['leads']['open'] }} open leads</p>
-                <p class="text-sm {{ $overview['leads']['due'] ? 'text-rose-600 font-semibold' : 'text-slate-500' }}">{{ $overview['leads']['due'] }} follow-ups due</p>
+                <p class="text-xl font-bold text-slate-900">{{ $overview['leads']['open'] }} open {{ Str::plural('lead', $overview['leads']['open']) }}</p>
+                <p class="text-sm {{ $overview['leads']['due'] ? 'text-rose-600 font-semibold' : 'text-slate-500' }}">{{ $overview['leads']['due'] }} {{ Str::plural('follow-up', $overview['leads']['due']) }} due</p>
                 <p class="text-xs text-slate-500">Expected {{ \App\Support\Money::formatTotals($overview['leads']['value']) }} · {{ $overview['leads']['won_this_month'] }} won this month</p>
             </a>
         @endisset
@@ -95,7 +95,7 @@
                 <h3 class="font-semibold text-slate-900 mb-2">Live access</h3>
                 <p class="text-xl font-bold {{ $overview['access']['pending'] ? 'text-amber-600' : 'text-slate-900' }}">{{ $overview['access']['pending'] }} waiting for approval</p>
                 <p class="text-sm text-slate-500">{{ $overview['access']['live'] }} live now</p>
-                <p class="text-xs {{ $overview['access']['summaries_owed'] ? 'text-rose-600' : 'text-slate-500' }}">{{ $overview['access']['summaries_owed'] }} work summaries missing</p>
+                <p class="text-xs {{ $overview['access']['summaries_owed'] ? 'text-rose-600' : 'text-slate-500' }}">{{ $overview['access']['summaries_owed'] }} work {{ Str::plural('summary', $overview['access']['summaries_owed']) }} missing</p>
             </a>
         @endisset
     </div>
