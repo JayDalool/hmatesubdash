@@ -88,6 +88,11 @@ class Client extends Model
             ->withPivot(['license_key', 'start_date', 'end_date', 'status', 'price', 'notes'])
             ->withTimestamps();
     }
+    public function reminderLogs()
+    {
+        return $this->hasMany(ReminderLog::class)->latest('sent_at');
+    }
+
     public function productSubscriptionLogs()
     {
         return $this->hasMany(ClientProductSubscriptionLog::class)->latest();

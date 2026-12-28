@@ -2,56 +2,147 @@
 
 namespace App\Console\Commands;
 
+use App\Mail\SubscriptionEndingReminder;
+use App\Models\ClientProductSubscription;
+use App\Models\Contact;
+use App\Models\ReminderLog;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
-use App\Models\Client;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
-use App\Mail\SubscriptionReminder;
-
 
 class SendSubscriptionReminders extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
-    protected $signature = 'app:send-subscription-reminders';
+    protected $signature = 'reminders:send {--dry-run : List what would be sent without sending or recording anything}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Command description';
+    protected $description = 'Email clients whose subscriptions end soon (see config/reminders.php)';
 
-    /**
-     * Execute the console command.
-     */
-
-    public function handle()
+    public function handle(): int
     {
-        $today = Carbon::today();
+        $thresholds = collect(config('reminders.days_before_end'))->filter(fn ($d) => $d >= 0)->unique()->sort()->values();
 
-        $clients = Client::whereNotNull('subscription_plan_id')
-            ->whereNotNull('reminder_days_before')
-            ->whereNotNull('subscription_end_date')
+        if ($thresholds->isEmpty()) {
+            $this->warn('No reminder days configured.');
+
+            return self::SUCCESS;
+        }
+
+        $today = Carbon::today();
+        $dryRun = (bool) $this->option('dry-run');
+        $sent = 0;
+        $failed = 0;
+
+        $subscriptions = ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
+            ->where('status', '!=', 'suspended')
+            ->whereNotNull('end_date')
+            // whereDate: SQLite stores date-cast values with a time, so plain string bounds miss the last day.
+            ->whereDate('end_date', '>=', $today->toDateString())
+            ->whereDate('end_date', '<=', $today->copy()->addDays($thresholds->max())->toDateString())
             ->get();
 
-        foreach ($clients as $client) {
-            $reminderDate = Carbon::parse($client->subscription_end_date)
-                ->subDays($client->reminder_days_before);
+        foreach ($subscriptions as $subscription) {
+            $daysLeft = (int) $today->diffInDays($subscription->end_date, false);
 
-            if ($today->equalTo($reminderDate)) {
-                $plan = $client->subscriptionPlan;
-                $daysLeft = Carbon::parse($client->subscription_end_date)->diffInDays(Carbon::today());
+            // The nearest reminder day still ahead. Earlier ones that were missed are skipped,
+            // so a late run sends one email, not three.
+            $threshold = $thresholds->first(fn ($d) => $d >= $daysLeft);
+            $kind = "ends_in_{$threshold}";
 
-                Mail::to($client->email)->send(new SubscriptionReminder($client, $plan, $daysLeft));
-                $this->info("Reminder sent to: {$client->email}");
+            if ($this->alreadySent($subscription, $kind) || $this->isRenewed($subscription)) {
+                continue;
+            }
+
+            $recipients = $this->recipients($subscription);
+            $label = "{$subscription->client->name} · {$subscription->product?->name}"
+                . ($subscription->branch ? " · {$subscription->branch->name}" : '')
+                . " · ends {$subscription->end_date->toDateString()} ({$daysLeft}d)";
+
+            if ($recipients->isEmpty()) {
+                $this->warn("No contact with an email address: {$label}");
+
+                continue;
+            }
+
+            if ($dryRun) {
+                $this->line("Would send {$kind}: {$label} -> " . $recipients->implode(', '));
+
+                continue;
+            }
+
+            // One bad address or a mail server hiccup must not stop the reminders after it. Nothing
+            // is logged, so this one is tried again on the next run.
+            try {
+                $mail = Mail::to($recipients->all());
+                if ($copyTo = config('reminders.copy_to')) {
+                    $mail->bcc($copyTo);
+                }
+                $mail->send(new SubscriptionEndingReminder($subscription, $daysLeft));
+            } catch (\Throwable $e) {
+                report($e);
+                $this->error("Not sent {$kind}: {$label}: {$e->getMessage()}");
+                $failed++;
+
+                continue;
+            }
+
+            ReminderLog::create([
+                'client_id' => $subscription->client_id,
+                'remindable_type' => $subscription->getMorphClass(),
+                'remindable_id' => $subscription->id,
+                'kind' => $kind,
+                'end_date' => $subscription->end_date->toDateString(),
+                'recipients' => $recipients->values()->all(),
+                'sent_at' => now(),
+            ]);
+
+            $this->info("Sent {$kind}: {$label}");
+            $sent++;
+        }
+
+        $this->info($dryRun ? 'Dry run: nothing sent.' : "Reminders sent: {$sent}");
+
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function alreadySent(ClientProductSubscription $subscription, string $kind): bool
+    {
+        return ReminderLog::where('remindable_type', $subscription->getMorphClass())
+            ->where('remindable_id', $subscription->id)
+            ->where('kind', $kind)
+            ->whereDate('end_date', $subscription->end_date->toDateString())
+            ->exists();
+    }
+
+    // A renewal entered as a new row starts after this one and runs past it, so this one needs no
+    // reminder. Two rows that start together are separate subscriptions, not a renewal.
+    private function isRenewed(ClientProductSubscription $subscription): bool
+    {
+        return ClientProductSubscription::where('client_id', $subscription->client_id)
+            ->where('product_id', $subscription->product_id)
+            ->where(fn ($q) => $subscription->branch_id
+                ? $q->where('branch_id', $subscription->branch_id)
+                : $q->whereNull('branch_id'))
+            ->where('id', '!=', $subscription->id)
+            ->whereNotIn('status', ['cancelled', 'terminated'])
+            ->whereDate('start_date', '>', $subscription->start_date?->toDateString() ?? '0000-01-01')
+            ->whereDate('end_date', '>', $subscription->end_date->toDateString())
+            ->exists();
+    }
+
+    // The branch's contacts for a branch subscription, falling back to the client's own
+    // contacts; the client's own contacts for a client-wide one.
+    private function recipients(ClientProductSubscription $subscription): Collection
+    {
+        $emails = fn ($query) => $query->whereNotNull('email')->where('email', '!=', '')
+            ->pluck('email')->map(fn ($e) => trim($e))->filter(fn ($e) => filter_var($e, FILTER_VALIDATE_EMAIL))->unique()->values();
+
+        if ($subscription->branch_id) {
+            $branchEmails = $emails(Contact::where('branch_id', $subscription->branch_id));
+            if ($branchEmails->isNotEmpty()) {
+                return $branchEmails;
             }
         }
 
+        return $emails(Contact::where('client_id', $subscription->client_id)->whereNull('branch_id'));
     }
 }
-
-

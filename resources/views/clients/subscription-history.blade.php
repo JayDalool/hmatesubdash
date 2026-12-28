@@ -189,4 +189,42 @@
             </div>
         @endif
     </div>
+
+    @php
+        $reminders = $client->reminderLogs()->with('remindable.product', 'remindable.branch')->limit(20)->get();
+    @endphp
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h5 class="text-lg font-semibold text-slate-900">Reminders Sent</h5>
+            <p class="text-sm text-slate-500">Renewal emails sent to this client's contacts (latest 20).</p>
+        </div>
+        @if($reminders->isNotEmpty())
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-slate-600">
+                        <tr>
+                            <th class="px-5 py-3 text-left font-semibold">Sent</th>
+                            <th class="px-5 py-3 text-left font-semibold">Subscription</th>
+                            <th class="px-5 py-3 text-left font-semibold">Reminder</th>
+                            <th class="px-5 py-3 text-left font-semibold">To</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($reminders as $reminder)
+                            <tr class="border-t border-slate-100">
+                                <td class="px-5 py-3 text-slate-600">{{ $reminder->sent_at->format('Y-m-d H:i') }}</td>
+                                <td class="px-5 py-3 text-slate-900">
+                                    {{ $reminder->remindable?->product?->name ?? 'Deleted subscription' }}{{ $reminder->remindable?->branch ? ' · ' . $reminder->remindable->branch->name : '' }}
+                                </td>
+                                <td class="px-5 py-3 text-slate-600">{{ str_replace(['ends_in_', '_'], ['Ends in ', ' '], $reminder->kind) }} days</td>
+                                <td class="px-5 py-3 text-slate-600">{{ implode(', ', $reminder->recipients ?? []) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <div class="px-5 py-6 text-sm text-slate-500">No reminders sent yet.</div>
+        @endif
+    </div>
 </div>
