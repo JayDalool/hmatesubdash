@@ -36,9 +36,11 @@
                         <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }} bg-white/90">
                             {{ $status }}
                         </span>
+                        @can('clients.edit')
                         <a href="{{ route('clients.edit', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             Edit Client
                         </a>
+                        @endcan
                     </div>
                 </div>
             </section>
@@ -64,11 +66,13 @@
                     <p class="mt-2 text-xs text-slate-400">Saved contact entries</p>
                 </div>
 
+                @can('payments.view')
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                     <p class="text-sm text-slate-500">Payments Total</p>
                     <h3 class="mt-2 text-3xl font-bold text-slate-900">${{ number_format($client->payments->sum('amount'), 2) }}</h3>
                     <p class="mt-2 text-xs text-slate-400">All recorded payments</p>
                 </div>
+                @endcan
             </section>
 
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden lg:flex">
@@ -85,6 +89,13 @@
                             'subscription-history' => 'Sub History',
                             'db' => 'DB Info'
                         ];
+
+                        if (! auth()->user()->can('payments.view')) {
+                            unset($tabs['payments']);
+                        }
+                        if (! auth()->user()->can('credentials.view')) {
+                            unset($tabs['db']);
+                        }
                     @endphp
 
                     @foreach($tabs as $key => $label)
@@ -112,7 +123,9 @@
                                         <li><strong>Plan:</strong> {{ $plans->find($client->subscription_plan_id)?->name ?? 'N/A' }}</li>
                                         <li><strong>Monthly Price:</strong> ${{ $client->price_per_month }}</li>
                                         <li><strong>Discount:</strong> {{ $client->discount_percent }}%</li>
+                                        @can('payments.view')
                                         <li><strong>Amount Paid:</strong> ${{ number_format($client->payments->sum('amount'), 2) }}</li>
+                                        @endcan
                                         <li><strong>Status:</strong> {{ $status }}</li>
                                     </ul>
                                 </div>
@@ -125,9 +138,11 @@
                                         <p class="text-sm text-slate-500">Products currently assigned to this client.</p>
                                     </div>
 
+                                    @can('subscriptions.edit')
                                     <a href="{{ route('clients.licenses.create', $client) }}" class="btn-primary">
                                         + Add License
                                     </a>
+                                    @endcan
                                 </div>
 
                                 @if(session('success'))
@@ -260,9 +275,11 @@
                                             @endif
 
                                             <div class="flex justify-end gap-2 pt-2">
+                                                @can('subscriptions.edit')
                                                 <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">
                                                     Edit
                                                 </a>
+                                                @endcan
 
                                                 <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                     @csrf
@@ -284,10 +301,14 @@
                             <div id="branches" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Branches</h4>
+                                    @can('clients.edit')
                                     <button onclick="toggle('branch-form')" class="btn-primary">
                                         + Add Branch
                                     </button>
+                                    @endcan
                                 </div>
+
+                                @can('clients.edit')
 
                                 <form id="branch-form" method="POST" action="{{ route('branches.store', $client) }}" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                                     @csrf
@@ -297,6 +318,7 @@
                                         <button type="submit" class="btn-primary">Save Branch</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                     @forelse($client->branches as $branch)
@@ -334,9 +356,12 @@
                                             </a>
 
                                             <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
+                                                @can('clients.edit')
                                                 <a href="{{ route('branches.edit', [$client, $branch]) }}" class="btn-primary btn-sm">
                                                     Edit
                                                 </a>
+                                                @endcan
+                                                @can('clients.delete')
                                                 <form action="{{ route('branches.destroy', [$client, $branch]) }}" method="POST" onsubmit="return confirm('Are you sure?')">
                                                     @csrf
                                                     @method('DELETE')
@@ -344,6 +369,7 @@
                                                         Delete
                                                     </button>
                                                 </form>
+                                                @endcan
                                             </div>
                                         </div>
                                     @empty
@@ -352,12 +378,16 @@
                                 </div>
                             </div>
 
+                            @can('payments.view')
                             <div id="payments" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Client Payments</h4>
+                                    @can('payments.edit')
                                     <button onclick="toggle('payment-form')" class="btn-success">+ Add Payment</button>
+                                    @endcan
                                 </div>
 
+                                @can('payments.edit')
                                 <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                                     @csrf
                                     <input name="amount" type="number" step="0.01" placeholder="Amount" class="input" required>
@@ -370,6 +400,7 @@
 
                                     <button type="submit" class="btn-primary">Save Payment</button>
                                 </form>
+                                @endcan
 
                                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
                                     @forelse($client->payments as $payment)
@@ -389,12 +420,17 @@
                                     @endforelse
                                 </div>
                             </div>
+                            @endcan
 
                             <div id="contacts" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <div class="flex justify-between items-center">
                                     <h4 class="text-xl font-semibold text-slate-900">Contacts Directory</h4>
+                                    @can('clients.edit')
                                     <button onclick="toggle('contact-form')" class="btn-primary">+ Add Contact</button>
+                                    @endcan
                                 </div>
+
+                                @can('clients.edit')
 
                                 <form id="contact-form" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end"
                                     method="POST" action="{{ route('clients.contacts.store', $client) }}">
@@ -407,6 +443,7 @@
                                         <button type="submit" class="btn-primary w-full">Save</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                     @foreach($client->contacts as $c)
@@ -420,13 +457,17 @@
                                                 <a href="tel:{{ $c->phone }}" class="btn-secondary btn-sm">Call</a>
                                                 <a href="mailto:{{ $c->email }}" class="btn-secondary btn-sm">Email</a>
                                                 <button onclick="navigator.share && navigator.share({ title: '{{ $c->name }}', text: 'Contact info:', url: window.location.href })" class="btn-secondary btn-sm">Share</button>
+                                                @can('clients.edit')
                                                 <button onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Edit</button>
                                                 <form method="POST" action="{{ route('contacts.destroy', $c) }}" class="inline">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button onclick="return confirm('Delete this contact?')" class="btn-danger btn-sm">Delete</button>
                                                 </form>
+                                                @endcan
                                             </div>
+
+                                            @can('clients.edit')
 
                                             <form id="contact-{{ $c->id }}" class="hidden mt-4 bg-slate-50 p-3 rounded-xl border border-slate-200" method="POST" action="{{ route('contacts.update', $c) }}">
                                                 @csrf
@@ -442,6 +483,7 @@
                                                     <button type="button" onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Cancel</button>
                                                 </div>
                                             </form>
+                                            @endcan
                                         </div>
                                     @endforeach
                                 </div>
@@ -450,6 +492,7 @@
                             <div id="comments" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Comments</h4>
 
+                                @can('clients.edit')
                                 <form method="POST" action="{{ route('clients.notes.store', $client) }}?tab=comments" class="space-y-3">
                                     @csrf
                                     <textarea name="note" rows="2" placeholder="Write a comment..." class="input w-full"></textarea>
@@ -457,6 +500,7 @@
                                         <button type="submit" class="btn-primary">Add Comment</button>
                                     </div>
                                 </form>
+                                @endcan
 
                                 <div class="space-y-4">
                                     @foreach($client->notes()->latest()->with('user')->get() as $n)
@@ -473,11 +517,14 @@
                                                         <p class="text-xs text-slate-400">{{ $n->created_at->diffForHumans() }}</p>
                                                     </div>
                                                 </div>
+                                                @can('clients.edit')
                                                 <button onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Edit</button>
+                                                @endcan
                                             </div>
 
                                             <p class="text-sm text-slate-700">{{ $n->note }}</p>
 
+                                            @can('clients.edit')
                                             <form id="edit-note-{{ $n->id }}" class="hidden mt-2 space-y-2" method="POST" action="{{ route('notes.update', $n) }}?tab=comments">
                                                 @csrf
                                                 @method('PUT')
@@ -487,6 +534,7 @@
                                                     <button type="button" onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Cancel</button>
                                                 </div>
                                             </form>
+                                            @endcan
                                         </div>
                                     @endforeach
                                 </div>
@@ -502,10 +550,16 @@
                                 />
                             </div>
 
+                            @can('credentials.view')
                             <div id="db" class="tab-content hidden space-y-6 min-h-[300px]">
                                 <h4 class="text-xl font-semibold text-slate-900">Database Credentials</h4>
-                                @include('components.db-credentials-form', ['entity' => $client])
+                                @can('credentials.edit')
+                                    @include('components.db-credentials-form', ['entity' => $client])
+                                @else
+                                    <p class="text-sm text-slate-500">You can view these details on the Overview tab but not change them.</p>
+                                @endcan
                             </div>
+                            @endcan
 
                             <div id="subscription-history" class="tab-content hidden min-h-[300px] space-y-6">
                                 <h4 class="text-xl font-semibold text-slate-900">Subscription Price History</h4>

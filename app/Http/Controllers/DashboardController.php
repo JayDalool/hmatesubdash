@@ -16,9 +16,13 @@ class DashboardController extends Controller
         $query = Client::query();
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('db_host', 'like', "%{$search}%");
+            $query->where(function ($q) use ($search, $request) {
+                $q->where('name', 'like', "%{$search}%");
+
+                // Searching by host would reveal database details to users who cannot see them.
+                if ($request->user()->can('credentials.view')) {
+                    $q->orWhere('db_host', 'like', "%{$search}%");
+                }
             });
         }
 

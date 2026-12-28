@@ -46,12 +46,14 @@
         <div class="mt-4 flex gap-2">
           <a href="{{ route('branches.edit', [$client, $branch]) }}"
              class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition">Edit Branch</a>
+          @can('clients.delete')
           <form action="{{ route('branches.destroy', [$client, $branch]) }}" method="POST"
                 onsubmit="return confirm('Are you sure?')">
             @csrf @method('DELETE')
             <button type="submit"
                     class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition">Delete Branch</button>
           </form>
+          @endcan
         </div>
       </div>
 

@@ -4,6 +4,7 @@
         <label class="block text-sm font-medium">Name</label>
         <input type="text" name="name" value="{{ old('name', $client->name ?? '') }}" class="w-full border rounded p-2">
     </div>
+    @can('credentials.edit')
     <div>
         <label class="block text-sm font-medium">DB Host</label>
         <input type="text" name="db_host" value="{{ old('db_host', $client->db_host ?? '') }}" class="w-full border rounded p-2">
@@ -24,6 +25,7 @@
         <label class="block text-sm font-medium">DB Password</label>
         <input type="password" name="db_password" class="w-full border rounded p-2" autocomplete="new-password">
     </div>
+    @endcan
     <div>
         <label class="block text-sm font-medium">Subscription Start Date</label>
         <input type="date" name="subscription_start_date" value="{{ old('subscription_start_date', optional($client->subscription_start_date ?? null)->format('Y-m-d')) }}" class="w-full border rounded p-2">

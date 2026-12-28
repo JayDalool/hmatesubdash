@@ -28,11 +28,25 @@
             'active' => str_starts_with($currentRoute, 'expiry-alerts.'),
         ],
         [
+            'label' => 'Users',
+            'route' => 'users.index',
+            'active' => str_starts_with($currentRoute, 'users.'),
+            'can' => 'users.manage',
+        ],
+        [
             'label' => 'Profile',
             'route' => 'profile.edit',
             'active' => $currentRoute === 'profile.edit',
+            'can' => null,
         ],
     ];
+
+    // Links without a 'can' key are the read-only pages.
+    $navItems = array_filter($navItems, function ($item) {
+        $permission = array_key_exists('can', $item) ? $item['can'] : 'clients.view';
+
+        return $permission === null || auth()->user()->can($permission);
+    });
 @endphp
 
 <aside class="hidden lg:flex lg:w-72 lg:flex-col border-r border-slate-200 bg-white/80 backdrop-blur">

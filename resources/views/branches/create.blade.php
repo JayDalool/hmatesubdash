@@ -32,6 +32,7 @@
             <input name="subscription_end_date" type="date" value="{{ old('subscription_end_date') }}" class="input w-full"/>
           </div>
 
+          @can('credentials.edit')
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">DB Name</label>
             <input name="db_name" type="text" value="{{ old('db_name') }}" required class="input w-full"/>
@@ -40,6 +41,7 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">DB Host</label>
             <input name="db_host" type="text" value="{{ old('db_host') }}" required class="input w-full"/>
           </div>
+          @endcan
         </div>
 
         <div class="flex justify-end gap-4 mt-6">

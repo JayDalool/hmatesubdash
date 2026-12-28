@@ -20,10 +20,14 @@ class ClientController extends Controller
         $query = Client::latest();
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search, $request) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('location', 'like', "%{$search}%")
-                  ->orWhere('db_host', 'like', "%{$search}%");
+                  ->orWhere('location', 'like', "%{$search}%");
+
+                // Searching by host would reveal database details to users who cannot see them.
+                if ($request->user()->can('credentials.view')) {
+                    $q->orWhere('db_host', 'like', "%{$search}%");
+                }
             });
         }
 
@@ -63,7 +67,7 @@ class ClientController extends Controller
 
     public function store(StoreClientRequest $request)
     {
-        Client::create($request->validated());
+        Client::create($this->withoutCredentialsUnlessAllowed($request->validated()));
 
         return redirect()
             ->route('clients.index')

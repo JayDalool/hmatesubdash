@@ -14,9 +14,11 @@
                     </div>
 
                     <div class="flex flex-wrap gap-2">
+                        @can('subscriptions.edit')
                         <a href="{{ route('licenses.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
                             + Add License
                         </a>
+                        @endcan
                     </div>
                 </div>
             </section>
@@ -85,7 +87,9 @@
                                     <td class="px-6 py-4 text-slate-600">${{ number_format((float) $license->price, 2) }}</td>
                                     <td class="px-6 py-4">
                                         <div class="flex justify-end gap-2">
+                                            @can('subscriptions.edit')
                                             <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
+                                            @endcan
 
                                             <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
                                                 @csrf

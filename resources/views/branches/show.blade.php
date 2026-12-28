@@ -16,7 +16,11 @@
     </aside>
 
     <main class="flex-1 bg-white rounded-lg shadow p-6 space-y-6">
-      @php $tabs = ['info'=>'Info','contacts'=>'Contacts','payments'=>'Payments','subscription'=>'Subscription','subscription-history'=>'Sub History','db'=>'DB Info']; @endphp
+      @php
+        $tabs = ['info'=>'Info','contacts'=>'Contacts','payments'=>'Payments','subscription'=>'Subscription','subscription-history'=>'Sub History','db'=>'DB Info'];
+        if (! auth()->user()->can('payments.view')) unset($tabs['payments']);
+        if (! auth()->user()->can('credentials.edit')) unset($tabs['db']);
+      @endphp
       <nav class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-gray-100 p-2 rounded">
         @foreach($tabs as $key => $label)
           <button data-tab="{{ $key }}" class="tab-btn px-4 py-2 text-sm font-medium rounded hover:bg-indigo-100">{{ $label }}</button>
@@ -36,7 +40,9 @@
               <li><strong>Plan:</strong> {{ $plans->find($branch->subscription_plan_id)?->name ?? 'N/A' }}</li>
               <li><strong>Monthly Price:</strong> ${{ number_format($branch->price_per_month, 2) }}</li>
               <li><strong>Discount:</strong> {{ $branch->discount_percent }}%</li>
+              @can('payments.view')
               <li><strong>Amount Paid:</strong> ${{ number_format($branch->payments->sum('amount') ?? 0, 2) }}</li>
+              @endcan
               <div>
                   <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>
                   @if($branch->link)
@@ -71,9 +77,11 @@
         </div>
 
         {{-- Payments Tab --}}
+        @can('payments.view')
         <div id="payments" class="tab-content hidden">
           @include('branches.partials.branch-payments', ['branch' => $branch, 'client' => $client])
         </div>
+        @endcan
 
         {{-- Subscription Tab --}}
         <div id="subscription" class="tab-content hidden">
@@ -91,7 +99,8 @@
         </div>
 
 
-        {{-- DB Credentials Tab --}}
+        {{-- DB Credentials Tab (an edit form, so it needs credentials.edit) --}}
+        @can('credentials.edit')
         <div id="db" class="tab-content hidden space-y-6">
           <h2 class="text-xl font-semibold text-gray-700">Branch Database Credentials</h2>
 
@@ -128,6 +137,7 @@
             </div>
           </form>
         </div>
+        @endcan
       </div>
     </main>
   </div>
