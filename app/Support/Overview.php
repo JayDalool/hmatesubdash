@@ -78,7 +78,7 @@ class Overview
                 'open' => Lead::open()->count(),
                 'value' => (float) Lead::open()->sum('expected_value'),
                 'due' => Lead::open()->whereDate('next_follow_up_on', '<=', today())->count(),
-                'won_this_month' => Lead::where('stage', 'won')->where('updated_at', '>=', today()->startOfMonth())->count(),
+                'won_this_month' => Lead::where('stage', 'won')->where('won_at', '>=', today()->startOfMonth())->count(),
             ];
         }
 

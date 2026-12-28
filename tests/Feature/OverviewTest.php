@@ -132,3 +132,13 @@ test('reports respect permissions and export CSV safely', function () {
     $this->get(route('reports.show', ['balances', 'format' => 'csv']))->assertForbidden();
     $this->get(route('reports.show', 'leads'))->assertForbidden();
 });
+
+test('won this month counts leads won this month, not won leads edited this month', function () {
+    $earlier = new Lead(['company_name' => 'Won in December']);
+    $earlier->forceFill(['stage' => 'won', 'won_at' => '2026-12-20 10:00:00'])->save();
+    $now = new Lead(['company_name' => 'Won in January']);
+    $now->forceFill(['stage' => 'won', 'won_at' => '2027-01-03 10:00:00'])->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    expect(\App\Support\Overview::for(auth()->user())['leads']['won_this_month'])->toBe(1);
+});
