@@ -42,10 +42,15 @@ test('a payment of 0 is refused when it is added and when it is changed', functi
 
     $this->post(route('clients.payments.store', $client), ['amount' => '0', 'paid_at' => '2027-01-10'])
         ->assertSessionHasErrors('amount');
+    // Above 0 but saved and shown as 0.00.
+    $this->post(route('clients.payments.store', $client), ['amount' => '0.004', 'paid_at' => '2027-01-10'])
+        ->assertSessionHasErrors('amount');
     expect(Payment::count())->toBe(0);
 
     $payment = $client->payments()->create(['amount' => 50, 'currency' => 'USD', 'paid_at' => '2027-01-10']);
     $this->put(route('payments.update', $payment), ['amount' => '0.00', 'paid_at' => '2027-01-10'])
+        ->assertSessionHasErrors('amount');
+    $this->put(route('payments.update', $payment), ['amount' => '0.004', 'paid_at' => '2027-01-10'])
         ->assertSessionHasErrors('amount');
     expect((float) $payment->fresh()->amount)->toBe(50.0);
 
