@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\VaultCredential;
@@ -154,4 +155,39 @@ test('payments received are totalled per currency: the contract\'s, or the Setti
 
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
         ->assertSee('200.00 EUR · 50.00 JOD · 300.00 USD')->assertSee('Last month 80.00 EUR');
+});
+
+test('subscription figures keep their meaning without loading every subscription', function () {
+    $hmate = Product::create(['name' => 'H-Mate', 'code' => 'HM', 'is_active' => true]);
+    $basic = SubscriptionPlan::create(['product_id' => $hmate->id, 'name' => 'Basic', 'price' => 1, 'duration_days' => 30]);
+    $branch = $this->client->branches()->create(['name' => 'Downtown']);
+    $make = fn (array $a) => ClientProductSubscription::factory()->for($this->client)->create($a + ['product_id' => $hmate->id, 'subscription_plan_id' => $basic->id]);
+    // Today is 2027-01-10: either side of today, of 30 days (renewals) and of 90 days (expiring).
+    foreach (['2027-01-09', '2027-01-10', '2027-02-09', '2027-02-10', '2027-04-10', '2027-04-11', null] as $end) {
+        $make(['end_date' => $end]);
+    }
+    $make(['end_date' => '2027-01-15', 'status' => 'suspended']);
+    $make(['end_date' => '2027-01-12', 'subscription_plan_id' => null]);
+    foreach (range(20, 28) as $day) {
+        $make(['end_date' => "2027-01-{$day}", 'branch_id' => $branch->id]);
+    }
+
+    $loaded = 0;
+    ClientProductSubscription::retrieved(function () use (&$loaded) {
+        $loaded++;
+    });
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $subscriptions = \App\Support\Overview::for(auth()->user())['subscriptions'];
+
+    expect($loaded)->toBe(8) // the renewals shown, nothing more
+        ->and($subscriptions['by_status'])->toEqualCanonicalizing(['expired' => 2, 'expiring' => 14, 'active' => 1, 'suspended' => 1])
+        ->and($subscriptions['by_product'])->toBe(['H-Mate' => 18])
+        ->and($subscriptions['by_plan'])->toBe(['H-Mate · Basic' => 17, 'H-Mate · No plan' => 1])
+        ->and($subscriptions['renewals']->map(fn ($s) => $s->end_date->toDateString())->all())
+        ->toBe(['2027-01-10', '2027-01-12', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24', '2027-01-25'])
+        ->and($subscriptions['renewals'][2]->relationLoaded('branch'))->toBeTrue();
+
+    $this->get(route('dashboard'))->assertOk()
+        ->assertViewHas('totalLicenseCount', 18)->assertViewHas('expiringLicenseCount', 14)->assertViewHas('expiredLicenseCount', 2)
+        ->assertSee('Downtown');
 });

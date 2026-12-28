@@ -10,8 +10,12 @@ use App\Models\Contract;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Figures for the dashboard. Each block is only built for users who may see that area, so a
@@ -23,26 +27,29 @@ class Overview
     {
         $blocks = ['products' => Product::orderBy('name')->get(['id', 'name']), 'product_id' => $productId];
 
-        $subscriptions = ClientProductSubscription::with(['client', 'product', 'plan', 'branch'])
-            ->when($productId, fn ($q) => $q->where('product_id', $productId))->get();
+        // Counted in SQL rather than by loading every subscription with its relations, which took
+        // over a second with a few thousand subscriptions. Only the renewals shown are loaded.
+        $subscriptions = fn () => ClientProductSubscription::query()->when($productId, fn ($q) => $q->where('product_id', $productId));
+        [$byProduct, $byPlan] = self::countByProductAndPlan($subscriptions(), $blocks['products']->pluck('name', 'id'));
         $blocks['subscriptions'] = [
-            'by_status' => $subscriptions->countBy('calculated_status')->all(),
-            'by_product' => $subscriptions->groupBy(fn ($s) => $s->product?->name ?? 'No product')->map->count()->sortDesc()->all(),
-            'by_plan' => $subscriptions->groupBy(fn ($s) => trim(($s->product?->name ?? '') . ' · ' . ($s->plan?->name ?? 'No plan'), ' ·'))->map->count()->sortDesc()->take(8)->all(),
-            'renewals' => $subscriptions
-                ->filter(fn ($s) => ! in_array($s->status, ClientProductSubscription::MANUAL_STATUSES, true)
-                    && $s->end_date && $s->end_date->between(today(), today()->addDays(30)))
-                ->sortBy('end_date')->take(8)->values(),
+            'by_status' => self::countByStatus($subscriptions()),
+            'by_product' => $byProduct,
+            'by_plan' => array_slice($byPlan, 0, 8, true),
+            'renewals' => $subscriptions()->with(['client', 'branch'])
+                ->whereNotIn('status', ClientProductSubscription::MANUAL_STATUSES)
+                ->whereDate('end_date', '>=', today())->whereDate('end_date', '<=', today()->addDays(30))
+                ->orderBy('end_date')->orderBy('id')->limit(8)->get(),
         ];
 
         if ($user->can('commercial.view')) {
             $open = Contract::with(['instalments', 'payments'])->whereIn('status', ['draft', 'active'])->get();
+            $overdue = $open->map(fn ($c) => ['amount' => $c->overdueAmount(), 'currency' => $c->currency]); // the schedule once per contract
             $blocks['commercial'] = [
                 'open_contracts' => $open->count(),
                 'value' => Money::byCurrency($open, fn ($c) => $c->value, fn ($c) => $c->currency),
                 'balance' => Money::byCurrency($open, fn ($c) => $c->balance(), fn ($c) => $c->currency),
-                'overdue' => Money::byCurrency($open, fn ($c) => $c->overdueAmount(), fn ($c) => $c->currency),
-                'overdue_contracts' => $open->filter(fn ($c) => $c->overdueAmount() > 0)->count(),
+                'overdue' => Money::byCurrency($overdue, fn ($o) => $o['amount'], fn ($o) => $o['currency']),
+                'overdue_contracts' => $overdue->filter(fn ($o) => $o['amount'] > 0)->count(),
             ];
         }
 
@@ -98,5 +105,44 @@ class Overview
         }
 
         return $blocks;
+    }
+
+    // Counts per calculated status. The status depends only on the stored status and the end
+    // date, so rows are grouped on those and the model's own rule decides once per group.
+    public static function countByStatus(Builder $subscriptions): array
+    {
+        $groups = $subscriptions->toBase()
+            ->select('status', DB::raw('date(end_date) as end_day'), DB::raw('count(*) as subscriptions'))
+            ->groupBy('status', DB::raw('date(end_date)'))->get();
+
+        $counts = [];
+        foreach ($groups as $group) {
+            $status = (new ClientProductSubscription)->forceFill(['status' => $group->status, 'end_date' => $group->end_day])->calculated_status;
+            $counts[$status] = ($counts[$status] ?? 0) + (int) $group->subscriptions;
+        }
+
+        return $counts;
+    }
+
+    // Labels as before ("No product", "Product · Plan"), most first; ties keep the order the
+    // subscriptions were added in.
+    private static function countByProductAndPlan(Builder $subscriptions, Collection $productNames): array
+    {
+        $planNames = SubscriptionPlan::pluck('name', 'id');
+        $groups = $subscriptions->toBase()
+            ->select('product_id', 'subscription_plan_id', DB::raw('count(*) as subscriptions'), DB::raw('min(id) as first_id'))
+            ->groupBy('product_id', 'subscription_plan_id')->orderBy('first_id')->get();
+
+        $byProduct = $byPlan = [];
+        foreach ($groups as $group) {
+            $product = $productNames[$group->product_id] ?? null;
+            $plan = trim(($product ?? '') . ' · ' . ($planNames[$group->subscription_plan_id] ?? 'No plan'), ' ·');
+            $byProduct[$product ?? 'No product'] = ($byProduct[$product ?? 'No product'] ?? 0) + (int) $group->subscriptions;
+            $byPlan[$plan] = ($byPlan[$plan] ?? 0) + (int) $group->subscriptions;
+        }
+        arsort($byProduct);
+        arsort($byPlan);
+
+        return [$byProduct, $byPlan];
     }
 }
