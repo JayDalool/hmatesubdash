@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
@@ -591,4 +592,37 @@ test('a Windows path in an attachment name keeps only the file name, and the fil
     expect($attachment->original_name)->toBe('error.txt');
 
     $this->actingAs($this->agent)->get(route('attachments.download', $attachment))->assertOk()->assertDownload('error.txt');
+});
+
+test('support can retry a reply delivery from the ticket page', function () {
+    $up = false;
+    Http::fake(function () use (&$up) {
+        if (! $up) {
+            return Http::response('down', 503);
+        }
+        TicketWebhooks::retryDue(); // the scheduler runs while this retry is being sent
+
+        return Http::response('ok', 200);
+    });
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'Hello', 'internal' => 0]);
+    $delivery = WebhookDelivery::sole();
+    $retry = route('tickets.deliveries.retry', [$ticket, $delivery]);
+
+    $this->get(route('tickets.show', $ticket))->assertOk()->assertSee($retry, false);
+    $this->post(route('webhook-deliveries.retry', $delivery))->assertForbidden(); // support has no installation access
+
+    $up = true;
+    $this->post($retry)->assertRedirect(route('tickets.show', $ticket))->assertSessionHas('success', 'Delivered.');
+    Http::assertSentCount(2);
+    expect($delivery->fresh()->status)->toBe('delivered');
+    $this->get(route('tickets.show', $ticket))->assertDontSee($retry, false);
+    $this->post($retry)->assertSessionHas('success', 'Already delivered; not sent again.');
+    Http::assertSentCount(2);
+
+    // Only a delivery of this ticket, and only for users who work tickets.
+    postTicket($this, ['external_id' => 'HM-2002']);
+    $this->post(route('tickets.deliveries.retry', [Ticket::where('external_id', 'HM-2002')->sole(), $delivery]))->assertNotFound();
+    $this->actingAs(User::factory()->create(['role' => 'viewer']))->post($retry)->assertForbidden();
 });

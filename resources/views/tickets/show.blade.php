@@ -144,6 +144,11 @@
                                     {{ ucfirst($delivery->status) }}{{ $delivery->status !== 'delivered' && $delivery->attempts ? " ({$delivery->attempts} tries)" : '' }}
                                 </span>
                             </li>
+                            @if($canEdit && $delivery->status !== 'delivered')
+                                <li class="text-right">
+                                    <form method="POST" action="{{ route('tickets.deliveries.retry', [$ticket, $delivery]) }}">@csrf <button class="text-indigo-700 hover:underline">Retry now</button></form>
+                                </li>
+                            @endif
                         @endforeach
                     </ul>
                 </section>

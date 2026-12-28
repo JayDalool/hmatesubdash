@@ -105,17 +105,9 @@ class InstallationController extends Controller
 
     public function retry(WebhookDelivery $delivery)
     {
-        if ($delivery->status === 'delivered') {
-            return back()->with('success', 'Already delivered; not sent again.');
-        }
+        [$level, $message] = TicketWebhooks::retryByHand($delivery);
 
-        // Not due yet, so webhooks:retry cannot send it a second time while this try runs.
-        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()->addMinute()])->save();
-        TicketWebhooks::attempt($delivery);
-        $delivery->refresh();
-
-        return back()->with($delivery->status === 'delivered' ? 'success' : 'error',
-            $delivery->status === 'delivered' ? 'Delivered.' : 'Still failing: ' . $delivery->last_error);
+        return back()->with($level, $message);
     }
 
     private function validated(Request $request, ?Installation $installation = null): array

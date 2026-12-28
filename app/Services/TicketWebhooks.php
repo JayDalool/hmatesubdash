@@ -114,6 +114,24 @@ class TicketWebhooks
         }
     }
 
+    /**
+     * A retry by hand, from the installation page or the ticket page. A delivery that already
+     * arrived is not sent again. Returns [flash level, message].
+     */
+    public static function retryByHand(WebhookDelivery $delivery): array
+    {
+        if ($delivery->status === 'delivered') {
+            return ['success', 'Already delivered; not sent again.'];
+        }
+
+        // Not due yet, so webhooks:retry cannot send it a second time while this try runs.
+        $delivery->forceFill(['status' => 'pending', 'next_attempt_at' => now()->addMinute()])->save();
+        self::attempt($delivery);
+        $delivery->refresh();
+
+        return $delivery->status === 'delivered' ? ['success', 'Delivered.'] : ['error', 'Still failing: ' . $delivery->last_error];
+    }
+
     public static function allowsUrl(string $url): bool
     {
         return self::curlOptions($url) !== null;
