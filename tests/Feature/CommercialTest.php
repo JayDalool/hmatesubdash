@@ -236,14 +236,14 @@ test('subscription changes record the action, effective date, reason and person'
 
     $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-10'])->assertSessionHasErrors('reason');
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-05', 'subscription_plan_id' => $this->pro->id])
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-05', 'new_plan_id' => $this->pro->id])
         ->assertSessionHasNoErrors();
     $sub->refresh();
     expect($sub->subscription_plan_id)->toBe($this->pro->id)
         ->and((float) $sub->list_price)->toBe(3000.0)
         ->and((float) $sub->price)->toBe(2700.0);
 
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-08', 'subscription_plan_id' => $this->basic->id, 'price' => 1000]);
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-08', 'new_plan_id' => $this->basic->id, 'new_price' => 1000]);
     expect((float) $sub->fresh()->price)->toBe(1000.0);
 
     $this->post(route('licenses.lifecycle', $sub), ['action' => 'suspend', 'effective_date' => '2027-01-09', 'reason' => 'Unpaid invoice']);
@@ -264,8 +264,40 @@ test('subscription changes record the action, effective date, reason and person'
 
     // A plan from another product is refused.
     $hrPlan = SubscriptionPlan::create(['product_id' => Product::create(['name' => 'HR-Mate', 'code' => 'HR', 'is_active' => true])->id, 'name' => 'HR', 'price' => 1, 'duration_days' => 30]);
-    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-10', 'subscription_plan_id' => $hrPlan->id])
-        ->assertSessionHasErrors('subscription_plan_id');
+    $this->post(route('licenses.lifecycle', $sub), ['action' => 'change_plan', 'effective_date' => '2027-01-10', 'new_plan_id' => $hrPlan->id])
+        ->assertSessionHasErrors('new_plan_id');
+});
+
+test('a refused lifecycle change leaves the license edit form on the same page as it was, and the other way round', function () {
+    $sub = ClientProductSubscription::factory()->for($this->client)->create([
+        'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->basic->id, 'term' => 'annual',
+        'list_price' => 1200, 'price' => 1080, 'end_date' => '2027-12-31', 'status' => 'active',
+    ]);
+    $edit = route('licenses.edit', $sub);
+    $xpath = function (string $html) { $doc = new DOMDocument(); @$doc->loadHTML($html); return new DOMXPath($doc); };
+    $editForm = "//form[@action='" . route('licenses.update', $sub) . "']";
+    $lifecycleForm = "//form[@action='" . route('licenses.lifecycle', $sub) . "']";
+
+    // Send what the browser sends: every field of the lifecycle form, as rendered, left empty.
+    $fields = [];
+    foreach ($xpath($this->get($edit)->getContent())->query($lifecycleForm . '//*[@name]') as $field) {
+        $fields[$field->getAttribute('name')] = '';
+    }
+    unset($fields['_token']);
+    $html = $this->from($edit)->followingRedirects()
+        ->post(route('licenses.lifecycle', $sub), ['action' => 'terminate', 'effective_date' => '2027-01-10'] + $fields)
+        ->assertSee('Give a reason for this change.')->getContent();
+
+    $page = $xpath($html);
+    expect($page->query($editForm . "//input[@name='price']")->item(0)->getAttribute('value'))->toBe('1080.00')
+        ->and($page->query($editForm . "//select[@name='subscription_plan_id']/option[@selected]")->item(0)?->getAttribute('value'))->toBe((string) $this->basic->id);
+
+    // A refused save of the edit form does not fill the lifecycle form's price.
+    $html = $this->from($edit)->followingRedirects()
+        ->put(route('licenses.update', $sub), ['client_id' => $this->client->id, 'product_id' => $this->hmate->id, 'price' => '-5'])
+        ->getContent();
+    expect($xpath($html)->query($lifecycleForm . "//input[@id='lifecycle-price']")->item(0)->getAttribute('value'))->toBe('');
+    expect((float) $sub->fresh()->price)->toBe(1080.0);
 });
 
 test('a plan change, suspension or reactivation cannot be dated after today; a later termination runs until then', function () {
@@ -276,7 +308,7 @@ test('a plan change, suspension or reactivation cannot be dated after today; a l
     $this->client->contacts()->create(['name' => 'Billing', 'email' => 'billing@clinic.test']);
 
     foreach ([
-        ['action' => 'change_plan', 'subscription_plan_id' => $this->pro->id],
+        ['action' => 'change_plan', 'new_plan_id' => $this->pro->id],
         ['action' => 'suspend', 'reason' => 'Unpaid invoice'],
     ] as $change) {
         $this->post(route('licenses.lifecycle', $sub), $change + ['effective_date' => '2027-01-11'])->assertSessionHasErrors('effective_date');

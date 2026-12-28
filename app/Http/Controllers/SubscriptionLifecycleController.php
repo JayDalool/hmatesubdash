@@ -49,15 +49,17 @@ class SubscriptionLifecycleController extends Controller
             'action' => ['required', Rule::in(array_keys(self::ACTIONS))],
             'effective_date' => ['required', 'date', Rule::when(in_array($request->input('action'), self::NOT_AHEAD, true), 'before_or_equal:today')],
             'reason' => 'nullable|required_unless:action,reactivate,change_plan|string|max:1000',
-            'subscription_plan_id' => [
+            // Named apart from the license edit form on the same page (subscription_plan_id, price):
+            // a refused change flashes its input, and the edit form would refill from it.
+            'new_plan_id' => [
                 'nullable', 'required_if:action,change_plan',
                 Rule::exists('subscription_plans', 'id')->where('product_id', $license->product_id),
             ],
-            'price' => 'nullable|numeric|min:0',
+            'new_price' => 'nullable|numeric|min:0',
         ], [
             'reason.required_unless' => 'Give a reason for this change.',
-            'subscription_plan_id.required_if' => 'Choose the new plan.',
-            'subscription_plan_id.exists' => 'The new plan must belong to the same product.',
+            'new_plan_id.required_if' => 'Choose the new plan.',
+            'new_plan_id.exists' => 'The new plan must belong to the same product.',
             'effective_date.before_or_equal' => 'This change takes effect when saved, so its date cannot be after today. Record it on the day it happens.',
         ]);
 
@@ -111,7 +113,7 @@ class SubscriptionLifecycleController extends Controller
             'reactivate' => in_array($license->status, ClientProductSubscription::MANUAL_STATUSES, true)
                 ? null : 'Only a suspended, cancelled or terminated subscription can be reactivated.',
             'cancel', 'terminate' => $license->status === 'terminated' ? 'This subscription is already terminated.' : null,
-            'change_plan' => (int) $data['subscription_plan_id'] === (int) $license->subscription_plan_id ? 'That is already the current plan.' : null,
+            'change_plan' => (int) $data['new_plan_id'] === (int) $license->subscription_plan_id ? 'That is already the current plan.' : null,
         };
     }
 
@@ -120,13 +122,13 @@ class SubscriptionLifecycleController extends Controller
     {
         switch ($data['action']) {
             case 'change_plan':
-                $plan = SubscriptionPlan::findOrFail($data['subscription_plan_id']);
+                $plan = SubscriptionPlan::findOrFail($data['new_plan_id']);
                 $oldList = (float) $license->list_price;
                 $list = round((float) $plan->price * ($license->term === 'annual' ? 12 : 1), 2);
 
                 $license->subscription_plan_id = $plan->id;
                 $license->list_price = $list;
-                $license->price = $data['price'] ?? round($list * (1 - (float) $license->discount_percent / 100), 2);
+                $license->price = $data['new_price'] ?? round($list * (1 - (float) $license->discount_percent / 100), 2);
 
                 return $list >= $oldList ? 'upgrade' : 'downgrade';
 

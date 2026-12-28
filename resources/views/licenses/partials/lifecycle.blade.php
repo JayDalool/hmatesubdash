@@ -40,10 +40,10 @@
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
             <label class="form-label" for="lifecycle-plan">New plan</label>
-            <select id="lifecycle-plan" name="subscription_plan_id" class="input">
+            <select id="lifecycle-plan" name="new_plan_id" class="input">
                 <option value="">Choose…</option>
                 @foreach($lifecyclePlans as $plan)
-                    <option value="{{ $plan->id }}" @selected(old('subscription_plan_id') == $plan->id) @disabled($plan->id === $license->subscription_plan_id)>
+                    <option value="{{ $plan->id }}" @selected(old('new_plan_id') == $plan->id) @disabled($plan->id === $license->subscription_plan_id)>
                         {{ $plan->name }} ({{ number_format((float) $plan->price, 2) }}/mo){{ $plan->id === $license->subscription_plan_id ? ' · current' : '' }}
                     </option>
                 @endforeach
@@ -51,7 +51,7 @@
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
             <label class="form-label" for="lifecycle-price">Agreed price per {{ $license->term === 'annual' ? 'year' : 'month' }} <span class="text-slate-400 font-normal">(optional)</span></label>
-            <input id="lifecycle-price" type="number" step="0.01" min="0" name="price" value="{{ old('price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
+            <input id="lifecycle-price" type="number" step="0.01" min="0" name="new_price" value="{{ old('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
         </div>
         <div class="md:col-span-12">
             <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="action === 'change_plan' || action === 'reactivate'">(optional)</span></label>
