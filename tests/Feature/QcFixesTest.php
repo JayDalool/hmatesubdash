@@ -217,6 +217,8 @@ test('the client timeline lists only the types the user may see', function () {
         $page->assertDontSee($link($type));
     }
     $this->get($link('payment'))->assertOk();
+    // A type sent as a list is ignored, not a server error.
+    $this->get(route('clients.timeline', [$client, 'type' => ['note']]))->assertOk()->assertSee($link('note'));
 
     $this->actingAs(User::factory()->role('staff')->create());
     $page = $this->get(route('clients.timeline', $client))->assertOk();
