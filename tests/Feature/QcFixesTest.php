@@ -2,8 +2,12 @@
 
 use App\Models\Attachment;
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Contract;
 use App\Models\Payment;
 use App\Models\User;
+use App\Support\Settings;
+use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -57,4 +61,32 @@ test('signed-in pages are not stored by the browser, and file downloads still wo
     expect($download->streamedContent())->toBe('scan');
 
     $this->get(route('reports.show', ['payments', 'format' => 'csv']))->assertOk()->assertDownload();
+});
+
+test('the contract page shows next due, instalment and subscription amounts with a currency', function () {
+    Carbon::setTestNow('2027-01-10 10:00:00');
+    $client = Client::factory()->create();
+    $this->actingAs(User::factory()->create());
+
+    $contract = new Contract([
+        'client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01',
+        'start_date' => '2027-01-01', 'value' => 1700.40, 'currency' => 'JOD',
+    ]);
+    $contract->number = Contract::nextNumber();
+    $contract->save();
+    $contract->instalments()->create(['due_date' => '2027-02-01', 'amount' => 1200.40]);
+    $contract->instalments()->create(['due_date' => '2027-03-01', 'amount' => 500]);
+    $client->payments()->create(['contract_id' => $contract->id, 'amount' => 50, 'currency' => 'JOD', 'paid_at' => '2027-01-05']);
+    $client->payments()->create(['contract_id' => $contract->id, 'amount' => 25.5, 'currency' => 'JOD', 'paid_at' => '2027-01-06']);
+    ClientProductSubscription::factory()->create(['client_id' => $client->id, 'contract_id' => $contract->id, 'price' => 99.5]);
+
+    $this->get(route('contracts.show', $contract))->assertOk()
+        ->assertSee('Next due: 2027-02-01 · 1,124.90 JOD')
+        ->assertSee('1,200.40 JOD')
+        ->assertSee('500.00 JOD')
+        ->assertSee('25.50 JOD')
+        // Subscription prices are in the Settings currency, as on the other pages.
+        ->assertSee('99.50 ' . Settings::currency() . '/mo');
+
+    Carbon::setTestNow();
 });
