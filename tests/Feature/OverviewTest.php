@@ -108,7 +108,10 @@ test('reports respect permissions and export CSV safely', function () {
     $this->actingAs($admin);
     $this->get(route('reports.index'))->assertOk()->assertSee('Contract balances')->assertSee('Live access log');
     $this->get(route('reports.show', 'balances'))->assertOk()->assertSee($this->contract->number)->assertSee('700.00');
-    $this->get(route('reports.show', 'payments', ['from' => '2027-01-01', 'to' => '2027-01-31']))->assertOk()->assertSee('INV-5501');
+    $this->get(route('reports.show', ['payments', 'from' => '2027-01-01', 'to' => '2027-01-31']))->assertOk()->assertSee('INV-5501');
+    Payment::create(['client_id' => $this->client->id, 'amount' => 90, 'paid_at' => '2026-12-20', 'invoice_reference' => 'INV-4400']);
+    $this->get(route('reports.show', ['payments', 'from' => '2026-12-01', 'to' => '2026-12-31']))->assertOk()
+        ->assertSee('INV-4400')->assertDontSee('INV-5501');
 
     // A formula-looking value is neutralised in the CSV.
     Payment::create(['client_id' => $this->client->id, 'amount' => 1, 'paid_at' => '2027-01-07', 'reference' => '=HYPERLINK("x")']);
