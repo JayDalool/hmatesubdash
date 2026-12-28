@@ -45,7 +45,7 @@ class SubscriptionController extends Controller
 
         $plan = SubscriptionPlan::findOrFail($data['subscription_plan_id']);
 
-        // A flash 'error', not withErrors(): the client page and /subscriptions show only flashes.
+        // A flash 'error' rather than a field error: the reason is not about one field.
         if (!$plan->product_id) {
             return back()->with('error', 'This plan is not linked to a product. Link it to a product first.');
         }
