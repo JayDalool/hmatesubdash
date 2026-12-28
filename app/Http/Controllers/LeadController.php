@@ -85,6 +85,8 @@ class LeadController extends Controller
             $from = $lead->stageLabel();
             $lead->stage = $data['stage'];
             $lead->lost_reason = $data['stage'] === 'lost' ? $data['lost_reason'] : null;
+            // Its own date, because updated_at moves with every later edit of a won lead.
+            $lead->won_at = $data['stage'] === 'won' ? now() : null;
             $lead->save();
             $lead->activities()->create([
                 'user_id' => $request->user()->id, 'type' => 'stage',

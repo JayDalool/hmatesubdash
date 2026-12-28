@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('stage')->default('new');
             $table->foreignId('owner_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->date('next_follow_up_on')->nullable();
+            $table->timestamp('won_at')->nullable();
             $table->string('lost_reason')->nullable();
             $table->text('notes')->nullable();
             $table->foreignId('client_id')->nullable()->constrained()->nullOnDelete();
