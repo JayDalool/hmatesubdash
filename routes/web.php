@@ -39,7 +39,8 @@ Route::redirect('/', '/dashboard');
 
 // Every route below checks a permission from config/permissions.php on the server.
 // Hiding a button in a view is only for convenience; these checks are the control.
-Route::middleware(['auth', 'active'])->group(function () {
+// no_store: after logout, Back must not show a signed-in page from the browser cache.
+Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(function () {
     // Profile (every signed-in user)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
