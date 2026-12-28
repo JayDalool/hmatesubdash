@@ -24,7 +24,8 @@ use App\Http\Controllers\{
     SubscriptionLifecycleController
 };
 
-Route::get('/', fn () => view('welcome'));
+// The app has no public page: the address on its own opens the dashboard (or the login).
+Route::redirect('/', '/dashboard');
 
 // Every route below checks a permission from config/permissions.php on the server.
 // Hiding a button in a view is only for convenience; these checks are the control.
