@@ -201,3 +201,24 @@ test('the pipeline value on the dashboard is totalled per lead currency', functi
     $csv = $this->get(route('reports.show', ['leads', 'format' => 'csv']))->streamedContent();
     expect($csv)->toContain('"Pearl Dental",,New,,2000,USD,')->toContain('"Euro Dental",,New,,500,EUR,');
 });
+
+test('ticket and access reports use the labels the screens show', function () {
+    $this->ticket->forceFill(['status' => 'in_progress'])->save();
+    $hmate = new Ticket(['client_id' => $this->client->id, 'source' => 'hmate', 'subject' => 'Sync stopped', 'priority' => 'high', 'status' => 'pending_customer']);
+    $hmate->forceFill(['number' => Ticket::nextNumber(), 'client_id' => $this->client->id])->save();
+    $tech = User::factory()->create(['role' => 'technical']);
+    $access = new AccessRequest(['client_id' => $this->client->id, 'environment' => 'training', 'reason' => 'Check printer', 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]);
+    $access->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id])->save();
+
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    $tickets = $this->get(route('reports.show', ['tickets', 'format' => 'csv']))->streamedContent();
+    expect($tickets)->toContain('"Printer offline",Staff,Critical,"In Progress",')
+        ->toContain('"Sync stopped",H-Mate,High,"Pending Customer",');
+    $this->get(route('reports.show', 'tickets'))->assertSee('H-Mate')->assertDontSee('>hmate<', false);
+
+    $log = $this->get(route('reports.show', ['access', 'format' => 'csv']))->streamedContent();
+    expect($log)->toContain('Training')->not->toContain(',training,');
+
+    ClientProductSubscription::factory()->for($this->client)->create(['term' => 'annual']);
+    expect($this->get(route('reports.show', ['subscriptions', 'format' => 'csv']))->streamedContent())->toContain(',Annual,');
+});

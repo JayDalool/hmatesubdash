@@ -43,7 +43,7 @@ class Reports
                 ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
                     ->when($product, fn ($q) => $q->where('product_id', $product))->orderBy('end_date')->get()
                     ->when($request->query('status'), fn ($rows, $status) => $rows->where('calculated_status', $status))
-                    ->map(fn ($s) => [$s->client?->name, $s->branch?->name, $s->product?->name, $s->plan?->name, $s->term,
+                    ->map(fn ($s) => [$s->client?->name, $s->branch?->name, $s->product?->name, $s->plan?->name, ucfirst((string) $s->term),
                         ClientProductSubscription::statusLabel($s->calculated_status), $d($s->start_date), $d($s->end_date), $s->price]),
             ],
             'renewals' => [
@@ -70,7 +70,7 @@ class Reports
             'tickets' => [
                 ['Ticket', 'Client', 'Subject', 'Source', 'Priority', 'Status', 'Assigned to', 'Opened', 'First reply', 'Resolved', 'Reply on time', 'Resolved on time'],
                 Ticket::with(['client', 'assignee'])->whereBetween('created_at', [$from, $to])->orderBy('created_at')->get()
-                    ->map(fn ($t) => [$t->number, $t->client?->name, $t->subject, $t->source, $t->priority, $t->status, $t->assignee?->name,
+                    ->map(fn ($t) => [$t->number, $t->client?->name, $t->subject, $t->source === 'hmate' ? 'H-Mate' : 'Staff', $t->priorityLabel(), $t->statusLabel(), $t->assignee?->name,
                         $t->created_at?->format('Y-m-d H:i'), $t->first_response_at?->format('Y-m-d H:i'), $t->resolved_at?->format('Y-m-d H:i'),
                         $t->first_response_at ? ($t->respondedLate() ? 'No' : 'Yes') : ($t->isResponseOverdue() ? 'No' : ''),
                         $t->resolved_at ? ($t->resolved_at->lte($t->resolutionDue()) ? 'Yes' : 'No') : ($t->isResolutionOverdue() ? 'No' : '')]),
@@ -90,7 +90,7 @@ class Reports
             'access' => [
                 ['Request', 'Client', 'Environment', 'Requested by', 'Technician', 'Approver', 'Status', 'Minutes approved', 'Started', 'Ended', 'Minutes used', 'Outcome', 'Reason'],
                 AccessRequest::with(['client', 'requester', 'technician', 'approver'])->whereBetween('created_at', [$from, $to])->orderBy('id')->get()
-                    ->map(fn ($a) => [$a->number, $a->client?->name, $a->environment, $a->requester?->name, $a->technician?->name, $a->approver?->name,
+                    ->map(fn ($a) => [$a->number, $a->client?->name, ucfirst($a->environment), $a->requester?->name, $a->technician?->name, $a->approver?->name,
                         $a->statusLabel(), $a->approved_minutes, $a->started_at?->format('Y-m-d H:i'), $a->ended_at?->format('Y-m-d H:i'), $a->durationMinutes(),
                         AccessRequest::OUTCOMES[$a->outcome] ?? null, $a->reason]),
             ],
