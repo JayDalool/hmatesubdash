@@ -12,6 +12,7 @@ use App\Models\WebhookDelivery;
 use App\Services\TicketWebhooks;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -548,4 +549,37 @@ test('attachment fields sent as arrays get a 422, not a server error', function 
     postTicket($this)->assertCreated();
     $this->withToken($this->key)->postJson('/api/v1/tickets/HM-1001/messages', ['body' => 'x', 'attachments' => [['name' => ['a.txt'], 'content_base64' => ['x']]]])
         ->assertStatus(422)->assertJsonValidationErrors(['attachments.0.name', 'attachments.0.content_base64']);
+});
+
+// The parallel request stores its row after this one's "already stored?" check and before its
+// transaction starts. (A model `creating` listener would insert inside that transaction, and the
+// failed insert would roll the competing row back with it.)
+function parallelRequestStores(Closure $insert): void
+{
+    $done = false;
+    DB::beforeStartingTransaction(function () use (&$done, $insert) {
+        if (! $done) {
+            $done = true;
+            $insert();
+        }
+    });
+}
+
+test('a ticket or message stored by a parallel retry is returned, not a server error', function () {
+    parallelRequestStores(fn () => DB::table('tickets')->insert([
+        'number' => 'T-RACE-1', 'client_id' => $this->client->id, 'installation_id' => $this->installation->id,
+        'external_id' => 'HM-1001', 'source' => 'hmate', 'subject' => 'Sent twice at once',
+        'priority' => 'high', 'status' => 'new', 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    postTicket($this)->assertOk()->assertJsonPath('number', 'T-RACE-1');
+    $ticket = Ticket::sole();
+    expect($ticket->messages()->count())->toBe(0);
+
+    parallelRequestStores(fn () => DB::table('ticket_messages')->insert([
+        'ticket_id' => $ticket->id, 'author_type' => 'customer', 'body' => 'Still broken', 'external_id' => 'MSG-7',
+        'is_internal' => false, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $this->withToken($this->key)->postJson("/api/v1/tickets/{$ticket->number}/messages", ['body' => 'Still broken', 'external_id' => 'MSG-7'])
+        ->assertOk()->assertJsonPath('external_id', 'MSG-7');
+    expect($ticket->messages()->count())->toBe(1);
 });

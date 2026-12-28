@@ -8,6 +8,8 @@ use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -24,12 +26,9 @@ class TicketDesk
      */
     public static function fromHmate(Installation $installation, array $data): array
     {
-        $existing = Ticket::where('installation_id', $installation->id)->where('external_id', $data['external_id'])->first();
-        if ($existing) {
-            return [$existing, false];
-        }
+        $find = fn () => Ticket::where('installation_id', $installation->id)->where('external_id', $data['external_id'])->first();
 
-        $ticket = DB::transaction(function () use ($installation, $data) {
+        [$ticket, $created] = self::createOnce($find, function () use ($installation, $data) {
             $ticket = new Ticket([
                 'client_id' => $installation->client_id,
                 'branch_id' => $installation->branch_id,
@@ -59,6 +58,10 @@ class TicketDesk
             return $ticket;
         });
 
+        if (! $created) {
+            return [$ticket, false];
+        }
+
         self::log($ticket, 'Ticket received from H-Mate', ['installation' => $installation->instance_id]);
 
         if ($to = config('tickets.notify')) {
@@ -80,14 +83,9 @@ class TicketDesk
      */
     public static function customerMessage(Ticket $ticket, array $data): array
     {
-        if (! empty($data['external_id'])) {
-            $existing = $ticket->messages()->where('external_id', $data['external_id'])->first();
-            if ($existing) {
-                return [$existing, false];
-            }
-        }
+        $find = fn () => empty($data['external_id']) ? null : $ticket->messages()->where('external_id', $data['external_id'])->first();
 
-        $message = DB::transaction(function () use ($ticket, $data) {
+        return self::createOnce($find, function () use ($ticket, $data) {
             $message = $ticket->messages()->create([
                 'author_type' => 'customer',
                 'author_name' => $data['author_name'] ?? $ticket->reporter_name,
@@ -111,8 +109,6 @@ class TicketDesk
 
             return $message;
         });
-
-        return [$message, true];
     }
 
     /**
@@ -191,6 +187,29 @@ class TicketDesk
 
         if (isset($labels['status'])) {
             TicketWebhooks::status($ticket);
+        }
+    }
+
+    /**
+     * H-Mate resends a request it got no answer to, so the same ticket or message can arrive
+     * twice at once and both pass the "already stored?" check. The unique index stops the second
+     * insert; that request then returns the row the first one stored. Returns [row, created].
+     */
+    private static function createOnce(Closure $find, Closure $create): array
+    {
+        if ($existing = $find()) {
+            return [$existing, false];
+        }
+
+        try {
+            return [DB::transaction($create), true];
+        } catch (UniqueConstraintViolationException $e) {
+            // Something else, such as a ticket number taken, is still an error.
+            if ($existing = $find()) {
+                return [$existing, false];
+            }
+
+            throw $e;
         }
     }
 
