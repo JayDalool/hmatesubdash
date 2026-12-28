@@ -97,15 +97,15 @@ class DemoSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->isProduction()) {
-            $this->command?->error('DemoSeeder does not run in production: it fills the database with made-up demo records.');
-
-            return;
+        // Only on a laptop or in tests: every demo account's password is "password" and the demo
+        // API key is public. Thrown, so the command exits with an error rather than 0.
+        if (! app()->environment('local', 'testing')) {
+            throw new \RuntimeException('DemoSeeder runs only where APP_ENV is local or testing (here it is "' . app()->environment()
+                . '"): it adds made-up records, accounts whose password is "password" and a public demo API key.');
         }
         if (User::exists() || Client::exists()) {
-            $this->command?->error('DemoSeeder needs an empty database. Run: php artisan migrate:fresh --seed --seeder=DemoSeeder');
-
-            return;
+            throw new \RuntimeException('DemoSeeder needs an empty database. To start over with demo data, run '
+                . 'php artisan migrate:fresh --seed --seeder=DemoSeeder. That deletes everything in this database first.');
         }
 
         $clockBefore = Carbon::getTestNow();

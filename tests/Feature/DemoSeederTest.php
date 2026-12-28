@@ -29,6 +29,8 @@ beforeEach(function () {
 });
 
 test('every menu page and every seeded record page opens for the admin', function () {
+    // An address to notify, so "nothing sent" shows the seeder switches ticket emails off itself.
+    config(['tickets.notify' => ['ops@example.com']]);
     $this->seed(DemoSeeder::class);
     $this->actingAs(User::where('email', 'test@example.com')->firstOrFail());
 
@@ -117,12 +119,14 @@ test('the printed curl call creates a ticket with the demo API key', function ()
         ->and($ticket->number)->toStartWith('T-' . now()->year . '-');
 });
 
-test('the demo seeder refuses to run in production', function () {
-    app()->detectEnvironment(fn () => 'production');
+test('the demo seeder runs only where APP_ENV is local or testing', function () {
+    foreach (['production', 'staging', 'demo'] as $environment) {
+        app()->detectEnvironment(fn () => $environment);
 
-    $this->artisan('db:seed', ['--class' => DemoSeeder::class, '--force' => true])
-        ->expectsOutputToContain('does not run in production')
-        ->assertExitCode(0);
+        // --force: past the "are you sure" that db:seed asks outside local, as a scripted run would be.
+        expect(fn () => $this->artisan('db:seed', ['--class' => DemoSeeder::class, '--force' => true])->run())
+            ->toThrow(RuntimeException::class, 'runs only where APP_ENV is local or testing (here it is "' . $environment . '")');
+    }
 
     expect(User::count())->toBe(0)->and(Client::count())->toBe(0);
 });
@@ -130,9 +134,8 @@ test('the demo seeder refuses to run in production', function () {
 test('the demo seeder refuses a database that already has data', function () {
     User::factory()->create();
 
-    $this->artisan('db:seed', ['--class' => DemoSeeder::class])
-        ->expectsOutputToContain('needs an empty database')
-        ->assertExitCode(0);
+    expect(fn () => $this->seed(DemoSeeder::class))
+        ->toThrow(RuntimeException::class, 'That deletes everything in this database first.');
 
     expect(Client::count())->toBe(0);
 });
