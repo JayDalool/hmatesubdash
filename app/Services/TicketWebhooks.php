@@ -50,8 +50,11 @@ class TicketWebhooks
             'name' => $attachment->original_name,
             'size' => $attachment->size,
             'mime_type' => $attachment->mime_type,
-            // H-Mate downloads the file from HUB with this link for 7 days.
-            'url' => URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $attachment->id]),
+            // H-Mate downloads the file from HUB with this link for 7 days. The signature covers the
+            // path and query only, so the link works at the public API address, whichever
+            // address the staff member (or the scheduler) was using when it was made.
+            'url' => rtrim(config('tickets.api_url') ?: config('app.url'), '/')
+                . URL::temporarySignedRoute('api.attachments.show', now()->addDays(7), ['attachment' => $attachment->id], absolute: false),
         ];
     }
 

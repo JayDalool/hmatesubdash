@@ -35,6 +35,11 @@ return [
     'webhook_retry_minutes' => [1, 5, 15, 30, 60, 120, 240, 480],
     'webhook_timeout_seconds' => 5,
 
+    // The address customer H-Mate servers reach HUB's /api/v1 at (the tunnel hostname), e.g.
+    // https://hub-api.example.com. Attachment links in webhooks and API answers start with it,
+    // since staff use HUB at an internal address H-Mate cannot open. Empty means APP_URL.
+    'api_url' => env('TICKETS_API_URL'),
+
     // Webhook URLs must point to public addresses, or a URL could reach HUB's own network
     // (localhost, the cloud metadata address, the LAN). Turn this on only to test against an
     // H-Mate on your own machine or LAN, never in production.
