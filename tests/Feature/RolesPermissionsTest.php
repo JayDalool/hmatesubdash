@@ -55,6 +55,35 @@ test('a viewer can read but cannot change anything', function () {
     expect(Client::find($client->id))->not->toBeNull();
 });
 
+test('a viewer sees no comment, contact or branch controls', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'Main']);
+    $contact = $client->contacts()->create(['name' => 'Desk', 'branch_id' => $branch->id]);
+    $client->notes()->create(['note' => 'Called', 'user_id' => User::factory()->create()->id]);
+
+    $this->actingAs(userWithRole('viewer'));
+    $this->get(route('clients.show', $client))->assertOk()
+        ->assertDontSee(route('clients.notes.store', $client))
+        ->assertDontSee(route('clients.contacts.store', $client))
+        ->assertDontSee(route('contacts.destroy', $contact))
+        ->assertDontSee('Save Branch')
+        ->assertDontSee('Add Comment');
+    $this->get(route('branches.show', [$client, $branch]))->assertOk()
+        ->assertDontSee(route('clients.contacts.store', $client))
+        ->assertDontSee(route('contacts.update', $contact));
+
+    $this->actingAs(userWithRole('staff'));
+    $this->get(route('clients.show', $client))->assertOk()
+        ->assertSee(route('clients.notes.store', $client))
+        ->assertSee(route('contacts.destroy', $contact));
+});
+
+test('the seeded account is an admin', function () {
+    $this->seed(\Database\Seeders\DatabaseSeeder::class);
+
+    expect(User::where('email', 'test@example.com')->sole()->role)->toBe('admin');
+});
+
 test('staff can edit clients and payments but not delete clients or touch database details', function () {
     $client = Client::factory()->create(['db_host' => 'old-host']);
     $branch = Branch::create(['client_id' => $client->id, 'name' => 'Main']);
