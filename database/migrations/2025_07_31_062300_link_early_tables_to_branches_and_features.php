@@ -30,13 +30,11 @@ return new class extends Migration
         }
     }
 
+    // Nothing to undo. On existing installs these links came from the original migrations, and
+    // removing them here would drop keys this migration never added. On new installs they go away
+    // with their tables when the earlier migrations are rolled back.
     public function down(): void
     {
-        foreach (self::LINKS as [$table, $column]) {
-            if ($this->isLinked($table, $column)) {
-                Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropForeign([$column]));
-            }
-        }
     }
 
     private function isLinked(string $table, string $column): bool
