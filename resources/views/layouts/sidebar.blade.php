@@ -35,6 +35,18 @@
             'can' => 'commercial.view',
         ],
         [
+            'label' => 'Tickets',
+            'route' => 'tickets.index',
+            'active' => str_starts_with($currentRoute, 'tickets.'),
+            'can' => 'tickets.view',
+        ],
+        [
+            'label' => 'Installations',
+            'route' => 'installations.index',
+            'active' => str_starts_with($currentRoute, 'installations.'),
+            'can' => 'installations.manage',
+        ],
+        [
             'label' => 'Expiry Alerts',
             'route' => 'expiry-alerts.index',
             'active' => str_starts_with($currentRoute, 'expiry-alerts.'),

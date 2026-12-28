@@ -237,6 +237,23 @@ Optional: `REMINDER_DAYS_BEFORE_END=30,14,3`, `REMINDER_COPY_TO=accounts@example
 - Attachments are stored on the `local` disk (`storage/app/private`), not in `public/`, and are
   downloaded through the app with permission checks. Include that folder in backups.
 
+### Support tickets from H-Mate
+
+- Each customer H-Mate is added under **Installations**; HUB issues it an API key and a webhook
+  secret. H-Mate posts tickets and customer replies to `/api/v1/tickets`; staff replies and
+  status changes go back to H-Mate as signed webhooks. The full contract for the H-Mate side is in
+  [docs/hmate-ticket-api.md](docs/hmate-ticket-api.md).
+- The API must be reachable from customer sites over HTTPS, and HUB must reach each customer's
+  tunnel address.
+- Webhook URLs must point to a public address: HUB refuses hosts that are, or resolve to,
+  localhost, private or reserved addresses, and does not follow redirects. To test against an
+  H-Mate on your own machine or LAN, set `TICKETS_WEBHOOK_ALLOW_PRIVATE=true` locally; never in
+  production.
+- The scheduler (same cron line as reminders) retries failed webhooks every minute.
+- `TICKETS_NOTIFY=support@example.com` emails new tickets to the support inbox. Response and
+  resolution targets per priority are in `config/tickets.php`.
+- Roles: `support` works tickets; `technical` also manages installations.
+
 ## Core Workflow Notes
 
 After signing in, the main workflows are:
