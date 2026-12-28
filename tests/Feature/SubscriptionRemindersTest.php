@@ -53,6 +53,62 @@ test('each reminder day is emailed once, and a rerun sends nothing new', functio
         ->toBe(['ends_in_30', 'ends_in_14', 'ends_in_3']);
 });
 
+test('a subscription renewed in place is reminded again before its new end date', function () {
+    $client = clientWithContact();
+    $subscription = ClientProductSubscription::factory()->for($client)->create(['end_date' => '2027-01-27']);
+    $this->artisan('reminders:send');
+
+    $subscription->update(['end_date' => '2028-01-27']); // renewed on the same row
+    Carbon::setTestNow('2027-12-28 08:00:00'); // 30 days before the new end
+    $this->artisan('reminders:send')->assertSuccessful();
+
+    Mail::assertSent(SubscriptionEndingReminder::class, 2);
+    expect(ReminderLog::orderBy('id')->get()->map(fn ($log) => $log->end_date->toDateString())->all())
+        ->toBe(['2027-01-27', '2028-01-27']);
+});
+
+test('two subscriptions to one product that start together are both reminded', function () {
+    $client = clientWithContact();
+    $short = ClientProductSubscription::factory()->for($client)->create(['start_date' => '2026-12-01', 'end_date' => '2027-01-27']);
+    ClientProductSubscription::factory()->for($client)->create(['product_id' => $short->product_id, 'start_date' => '2026-12-01', 'end_date' => '2027-12-01']);
+
+    $this->artisan('reminders:send');
+
+    expect(ReminderLog::where('remindable_id', $short->id)->count())->toBe(1);
+});
+
+test('a failed send is reported and does not stop the reminders after it', function () {
+    $bad = clientWithContact('bad@clinic.test');
+    ClientProductSubscription::factory()->for($bad)->create(['end_date' => '2027-01-27']);
+    $good = clientWithContact('good@clinic.test');
+    $goodSubscription = ClientProductSubscription::factory()->for($good)->create(['end_date' => '2027-01-27']);
+
+    $fake = Mail::getFacadeRoot();
+    Mail::swap(new class($fake) {
+        public function __construct(private $fake) {}
+
+        public function to($users)
+        {
+            if (collect($users)->contains('bad@clinic.test')) {
+                return new class {
+                    public function bcc($users) { return $this; }
+
+                    public function send($mailable) { throw new RuntimeException('550 mailbox unavailable'); }
+                };
+            }
+
+            return $this->fake->to($users);
+        }
+
+        public function __call($method, $arguments) { return $this->fake->{$method}(...$arguments); }
+    });
+
+    $this->artisan('reminders:send')->assertFailed();
+
+    $fake->assertSent(SubscriptionEndingReminder::class, fn ($mail) => $mail->hasTo('good@clinic.test'));
+    expect(ReminderLog::pluck('remindable_id')->all())->toBe([$goodSubscription->id]);
+});
+
 test('a missed day sends only the nearest reminder still ahead', function () {
     $client = clientWithContact();
     ClientProductSubscription::factory()->for($client)->create(['end_date' => '2026-12-30']); // added 2 days before the end
@@ -71,8 +127,8 @@ test('suspended, renewed, far-off and ended subscriptions get no reminder', func
 
     // Renewed as a new row that runs past the old one.
     $renewedClient = clientWithContact('renewed@clinic.test');
-    $old = ClientProductSubscription::factory()->for($renewedClient)->create(['end_date' => '2027-01-05']);
-    ClientProductSubscription::factory()->for($renewedClient)->create(['product_id' => $old->product_id, 'end_date' => '2028-01-05']);
+    $old = ClientProductSubscription::factory()->for($renewedClient)->create(['start_date' => '2026-01-05', 'end_date' => '2027-01-05']);
+    ClientProductSubscription::factory()->for($renewedClient)->create(['product_id' => $old->product_id, 'start_date' => '2027-01-05', 'end_date' => '2028-01-05']);
 
     $this->artisan('reminders:send')->assertSuccessful();
 

@@ -28,6 +28,11 @@
                     {{ session('success') }}
                 </div>
             @endif
+            @if(session('error'))
+                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {{ session('error') }}
+                </div>
+            @endif
 
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

@@ -9,7 +9,11 @@
         <div class="bg-green-100 text-green-800 p-3 rounded">{{ session('success') }}</div>
       @endif
 
+     @can('subscriptions.edit')
      <x-subscription-form :entity="$entity" :plans="$plans" :action="route('subscriptions.update', ['type' => $entity instanceof \App\Models\Branch ? 'branch' : 'client', 'id' => $entity->id])" />
+     @else
+     <p class="text-sm text-slate-500">Your role can view this subscription but not change it.</p>
+     @endcan
     </main>
   </div>
 </x-app-layout>

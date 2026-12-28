@@ -18,7 +18,7 @@ test('public sign-up is closed', function () {
 });
 
 test('public pages still load without a sign-up link', function () {
-    $this->get('/')->assertOk()->assertDontSee('/register');
+    $this->get('/')->assertRedirect('/dashboard');
     $this->get('/login')->assertOk()->assertDontSee('/register');
 });
 

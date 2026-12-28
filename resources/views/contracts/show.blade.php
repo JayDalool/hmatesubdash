@@ -159,6 +159,7 @@
                             <th class="px-4 py-2 text-left font-semibold">Invoice ref.</th>
                             <th class="px-4 py-2 text-left font-semibold">Branch</th>
                             <th class="px-4 py-2 text-left font-semibold">Scan</th>
+                            @if($canPay)<th class="px-4 py-2"><span class="sr-only">Actions</span></th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -181,6 +182,7 @@
                                         </form>
                                     @endif
                                 </td>
+                                @if($canPay)<td class="px-4 py-2">@include('payments.manage')</td>@endif
                             </tr>
                         @endforeach
                     </tbody>

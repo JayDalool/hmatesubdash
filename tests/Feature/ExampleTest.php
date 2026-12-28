@@ -1,7 +1,9 @@
 <?php
 
-it('returns a successful response', function () {
-    $response = $this->get('/');
+use App\Models\User;
 
-    $response->assertStatus(200);
+it('opens the dashboard from the bare address', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/')->assertRedirect('/dashboard');
 });

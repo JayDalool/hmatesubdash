@@ -21,6 +21,7 @@ class ClientProductSubscription extends Model
         'suspended' => 'Suspended',
         'cancelled' => 'Cancelled',
         'terminated' => 'Terminated',
+        'none' => 'No subscription',
     ];
 
     // Set by a person; the date rule never overrides them.
@@ -96,19 +97,22 @@ class ClientProductSubscription extends Model
         return $this->hasMany(Payment::class);
     }
 
-    // The subscription a client or branch screen shows: the one that runs the longest, so a
+    // The subscription a client or branch screen shows, and the one its plan, price, renew and
+    // suspend actions change. Those screens are about plans, so a subscription with a plan wins
+    // over a plain license of another product. Among those, the one that runs the longest, so a
     // renewal entered as a new row takes over from the row it renews.
     public static function primaryOf(Collection $subscriptions): ?self
     {
         return $subscriptions
-            ->sortByDesc(fn (self $s) => [$s->end_date?->toDateString() ?? '', $s->id])
+            ->sortByDesc(fn (self $s) => [$s->subscription_plan_id ? 1 : 0, $s->end_date?->toDateString() ?? '', $s->id])
             ->first();
     }
 
-    // No subscription counts as expired, as the client and branch screens always showed it.
+    // A client or branch with no subscription has nothing that expired: counting it as expired
+    // put every new client and lead under "needs attention".
     public static function statusOf(?self $subscription): string
     {
-        return $subscription?->calculated_status ?? 'expired';
+        return $subscription?->calculated_status ?? 'none';
     }
 
     public static function statusLabel(string $status): string
