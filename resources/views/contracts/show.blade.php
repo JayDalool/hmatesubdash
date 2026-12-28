@@ -134,7 +134,7 @@
                 <div><label class="form-label" for="pay-amount">Amount</label><input id="pay-amount" type="number" step="0.01" min="0" name="amount" value="{{ $next?->outstanding() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-date">Date</label><input id="pay-date" type="date" name="paid_at" value="{{ today()->toDateString() }}" class="input" required></div>
                 <div><label class="form-label" for="pay-method">Method</label>
-                    <select id="pay-method" name="method" class="input"><option value="">—</option><option value="bank transfer">Bank transfer</option><option value="cash">Cash</option><option value="cheque">Cheque</option><option value="card">Card</option><option value="other">Other</option></select>
+                    <select id="pay-method" name="method" class="input">@include('payments.method-options', ['blank' => '—'])</select>
                 </div>
                 <div><label class="form-label" for="pay-ref">Transaction ref.</label><input id="pay-ref" type="text" name="reference" class="input" maxlength="100"></div>
                 <div><label class="form-label" for="pay-invoice">Invoice ref.</label><input id="pay-invoice" type="text" name="invoice_reference" class="input" maxlength="100"></div>

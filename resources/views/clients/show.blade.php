@@ -392,9 +392,7 @@
                                     <input name="amount" type="number" step="0.01" placeholder="Amount" class="input" required>
                                     <input name="paid_at" type="date" value="{{ now()->toDateString() }}" class="input" required>
                                     <select name="method" class="input">
-                                        <option value="cash">Cash</option>
-                                        <option value="bank">Bank</option>
-                                        <option value="online">Online</option>
+                                        @include('payments.method-options')
                                     </select>
                                     <input name="reference" type="text" maxlength="100" placeholder="Transaction ref." class="input">
                                     <input name="invoice_reference" type="text" maxlength="100" placeholder="Invoice ref." class="input">

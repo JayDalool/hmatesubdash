@@ -576,3 +576,31 @@ test('deleting a payment removes its invoice scan rows and files', function () {
         Storage::disk('local')->assertMissing($path);
     }
 });
+
+test('editing a payment keeps its method, including methods recorded on another form', function () {
+    $contract = contractWith($this->client, 100, [['2027-01-01', 100]]);
+    $cheque = Payment::create(['client_id' => $this->client->id, 'contract_id' => $contract->id, 'amount' => 50, 'paid_at' => '2027-01-02', 'method' => 'cheque']);
+    $older = Payment::create(['client_id' => $this->client->id, 'contract_id' => $contract->id, 'amount' => 20, 'paid_at' => '2027-01-03', 'method' => 'bank']);
+    $this->actingAs(User::factory()->create());
+
+    // What a browser would send for each payment's Edit form, read from the page.
+    $sent = function (Payment $payment, string $page) {
+        $dom = new DOMDocument;
+        @$dom->loadHTML($page);
+        foreach ((new DOMXPath($dom))->query('//form[@action="' . route('payments.update', $payment) . '"]//select[@name="method"]/option') as $option) {
+            if ($option->hasAttribute('selected')) {
+                return $option->getAttribute('value');
+            }
+        }
+
+        return (new DOMXPath($dom))->query('//form[@action="' . route('payments.update', $payment) . '"]//select[@name="method"]/option')->item(0)?->getAttribute('value');
+    };
+
+    foreach ([route('contracts.show', $contract), route('clients.show', $this->client)] as $url) {
+        $page = $this->get($url)->assertOk()->getContent();
+        expect($sent($cheque, $page))->toBe('cheque')->and($sent($older, $page))->toBe('bank');
+    }
+
+    $this->put(route('payments.update', $cheque), ['amount' => 55, 'paid_at' => '2027-01-02', 'method' => 'cheque'])->assertSessionHas('success');
+    expect($cheque->fresh()->method)->toBe('cheque');
+});

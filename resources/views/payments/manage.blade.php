@@ -7,10 +7,7 @@
         <input name="amount" type="number" step="0.01" min="0" value="{{ $payment->amount }}" class="input" required aria-label="Amount">
         <input name="paid_at" type="date" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required aria-label="Paid on">
         <select name="method" class="input" aria-label="Method">
-            <option value="">No method</option>
-            @foreach(['cash' => 'Cash', 'bank' => 'Bank', 'online' => 'Online'] as $value => $label)
-                <option value="{{ $value }}" @selected($payment->method === $value)>{{ $label }}</option>
-            @endforeach
+            @include('payments.method-options', ['current' => $payment->method])
         </select>
         <input name="reference" type="text" maxlength="100" value="{{ $payment->reference }}" placeholder="Transaction ref." class="input" aria-label="Transaction reference">
         <input name="invoice_reference" type="text" maxlength="100" value="{{ $payment->invoice_reference }}" placeholder="Invoice ref." class="input" aria-label="Invoice reference">

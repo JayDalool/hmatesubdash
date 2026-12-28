@@ -21,9 +21,7 @@
     <input name="amount" type="number" placeholder="Amount" class="input" required />
     <input name="paid_at" type="date" class="input" value="{{ now()->toDateString() }}" required />
     <select name="method" class="input">
-      <option value="cash">Cash</option>
-      <option value="bank">Bank</option>
-      <option value="online">Online</option>
+      @include('payments.method-options')
     </select>
   </div>
   <div class="text-right pt-2">
@@ -69,9 +67,7 @@
               <input name="amount" value="{{ $payment->amount }}" class="input" required />
               <input name="paid_at" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required />
               <select name="method" class="input">
-                <option value="cash" {{ $payment->method === 'cash' ? 'selected' : '' }}>Cash</option>
-                <option value="bank" {{ $payment->method === 'bank' ? 'selected' : '' }}>Bank</option>
-                <option value="online" {{ $payment->method === 'online' ? 'selected' : '' }}>Online</option>
+                @include('payments.method-options', ['current' => $payment->method])
               </select>
               <div class="md:col-span-3 text-right pt-2">
                 <button type="submit" class="btn-primary">Update</button>
