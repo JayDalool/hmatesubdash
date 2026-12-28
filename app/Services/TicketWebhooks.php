@@ -226,6 +226,11 @@ class TicketWebhooks
             return null;
         }
         if (filter_var($host, FILTER_VALIDATE_IP)) {
+            // "8.8.8.8." is not an address to curl but a name it would look up itself, unchecked.
+            if ($requestHost !== $host) {
+                return null;
+            }
+
             return self::isAllowedAddress($host) ? [] : null;
         }
 
