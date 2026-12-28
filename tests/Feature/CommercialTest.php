@@ -371,3 +371,25 @@ test('a payment can carry an invoice number and a scan, added now or later', fun
         ->post(route('attachments.store', ['type' => 'payments', 'id' => $later->id]), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])
         ->assertForbidden();
 });
+
+test('deleting a payment removes its invoice scan rows and files', function () {
+    Storage::fake('local');
+    $client = Client::factory()->create();
+
+    $this->post(route('clients.payments.store', $client), [
+        'amount' => 400, 'paid_at' => '2027-01-05',
+        'invoice_scan' => UploadedFile::fake()->create('inv-90.pdf', 50, 'application/pdf'),
+    ])->assertSessionHasNoErrors();
+    $payment = Payment::sole();
+    $this->post(route('attachments.store', ['type' => 'payments', 'id' => $payment->id]), ['file' => UploadedFile::fake()->create('inv-90b.jpg', 20, 'image/jpeg')])
+        ->assertSessionHasNoErrors();
+    $paths = $payment->attachments()->pluck('path');
+    expect($paths)->toHaveCount(2);
+
+    $this->delete(route('payments.destroy', $payment))->assertRedirect();
+
+    expect(Payment::count())->toBe(0)->and(\App\Models\Attachment::count())->toBe(0);
+    foreach ($paths as $path) {
+        Storage::disk('local')->assertMissing($path);
+    }
+});
