@@ -135,7 +135,8 @@ office:
 must serve HUB for that hostname on port 80 (for example as the default site, or with the hostname
 in `server_name`) and must not redirect it to HTTPS: the tunnel already serves HTTPS.
 
-Set `TICKETS_API_URL` to the same public address (see the [checklist](#3-env-checklist)).
+Set `TICKETS_API_URL` to the same public address, scheme and host only (`https://hub-api.example.com`,
+not `.../api/v1`; see the [checklist](#3-env-checklist)).
 
 Give the H-Mate side the API address and the guide in `docs/hmate-ticket-api.md`. Each
 installation's key and webhook secret come from its page in HUB.
@@ -165,8 +166,10 @@ change the key, move the old one into `APP_PREVIOUS_KEYS` first, then set the ne
 4. `php artisan reminders:send --dry-run` lists what would be sent and to whom.
 5. Send a test email (for example, a live-access request) and confirm it arrives.
 6. Outside the office: the two API checks in [Publishing the API](#publishing-the-api).
-7. Create a test installation, post a ticket with its key as in `docs/hmate-ticket-api.md`, reply
-   to it, then retire the installation.
+7. Create a test installation, post a ticket with its key as in `docs/hmate-ticket-api.md`, and
+   reply to it with a file attached. Read the ticket back through the API and open the file's
+   `url` from outside the office: it must start with `TICKETS_API_URL` and download the file. Then
+   retire the installation.
 
 ## 8. Upgrading
 
@@ -180,7 +183,9 @@ php artisan config:cache && php artisan route:cache && php artisan view:cache
 php artisan up
 ```
 
-Take a database backup before `migrate`. Then run the checks above.
+Take a database backup before `migrate`. Before `config:cache`, compare `.env` with the new
+`.env.example` and add any new keys (for example `TICKETS_API_URL`): a key left out falls back to
+its default, which for `TICKETS_API_URL` is the internal `APP_URL`. Then run the checks above.
 
 ### Rolling back
 
