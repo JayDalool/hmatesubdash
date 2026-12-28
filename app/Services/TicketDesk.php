@@ -117,6 +117,7 @@ class TicketDesk
      */
     public static function staffReply(Ticket $ticket, User $user, string $body, bool $internal, ?string $statusAfter, array $files = []): array
     {
+        $wasStatus = $ticket->status;
         $message = DB::transaction(function () use ($ticket, $user, $body, $internal, $files) {
             $message = $ticket->messages()->create([
                 'author_type' => 'staff',
@@ -141,6 +142,11 @@ class TicketDesk
         });
 
         self::log($ticket, $internal ? 'Internal note added' : 'Reply sent', ['message_id' => $message->id], $user);
+        if ($ticket->status !== $wasStatus) {
+            // The first public reply moves a new ticket on; record it like any other status change.
+            $change = ['from' => $wasStatus, 'to' => $ticket->status];
+            self::log($ticket, self::describe('status', $change), $change + ['field' => 'status'], $user);
+        }
 
         $delivery = $internal ? null : TicketWebhooks::message($ticket, $message->load('attachments', 'user'));
 

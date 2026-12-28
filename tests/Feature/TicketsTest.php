@@ -643,3 +643,19 @@ test('H-Mate reading a ticket gets each attachment\'s type and a signed download
         ->and($attachment['url'] ?? null)->toBeString();
     $this->get($attachment['url'])->assertOk()->assertDownload('steps.pdf');
 });
+
+test('the automatic change to In Progress on the first reply is in the history', function () {
+    Http::fake(['north.example.test/*' => Http::response('ok', 200)]);
+    postTicket($this);
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post(route('tickets.reply', $ticket), ['body' => 'On it', 'internal' => 0]);
+
+    $entry = Activity::where('log_name', 'tickets')->where('description', 'Status: New → In Progress')->sole();
+    expect($entry->causer_id)->toBe($this->agent->id)
+        ->and($entry->properties['field'])->toBe('status')
+        ->and($entry->properties['to'])->toBe('in_progress');
+    $this->get(route('tickets.show', $ticket))->assertSee('Status: New → In Progress');
+
+    $this->post(route('tickets.reply', $ticket), ['body' => 'Again', 'internal' => 0]);
+    expect(Activity::where('log_name', 'tickets')->where('description', 'like', 'Status:%')->count())->toBe(1);
+});
