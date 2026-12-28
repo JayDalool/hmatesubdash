@@ -90,3 +90,39 @@ test('the contract page shows next due, instalment and subscription amounts with
 
     Carbon::setTestNow();
 });
+
+function qcCsv($response): array
+{
+    $lines = preg_split('/\R/', trim(substr($response->streamedContent(), 3)));
+
+    return array_map(fn ($line) => str_getcsv($line, ',', '"', ''), $lines);
+}
+
+test('CSV exports write amounts with two decimals and no thousands separator', function () {
+    Carbon::setTestNow('2027-01-10 10:00:00');
+    $client = Client::factory()->create(['name' => 'North Clinic']);
+    $this->actingAs(User::factory()->create());
+
+    $client->payments()->create(['amount' => 1200.4, 'currency' => 'USD', 'paid_at' => '2027-01-02']);
+    $client->payments()->create(['amount' => 12345, 'currency' => 'USD', 'paid_at' => '2027-01-03']);
+
+    $payments = qcCsv($this->get(route('reports.show', ['payments', 'format' => 'csv']))->assertOk());
+    expect(array_column(array_slice($payments, 1), 4))->toBe(['1200.40', '12345.00']);
+
+    foreach ([['C-1', 1000, null], ['C-2', 100, 150]] as [$number, $value, $paid]) {
+        $contract = new Contract(['client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01',
+            'start_date' => '2027-01-01', 'value' => $value, 'currency' => 'USD']);
+        $contract->number = $number;
+        $contract->save();
+        if ($paid) {
+            $client->payments()->create(['contract_id' => $contract->id, 'amount' => $paid, 'currency' => 'USD', 'paid_at' => '2026-12-01']);
+        }
+    }
+
+    $balances = qcCsv($this->get(route('reports.show', ['balances', 'format' => 'csv']))->assertOk());
+    // Value, Paid, Balance, Overdue
+    expect(array_slice($balances[1], 3, 4))->toBe(['1000.00', '0.00', '1000.00', '0.00'])
+        ->and(array_slice($balances[2], 3, 4))->toBe(['100.00', '150.00', '-50.00', '0.00']);
+
+    Carbon::setTestNow();
+});

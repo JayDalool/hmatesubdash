@@ -207,7 +207,7 @@ test('the pipeline value on the dashboard is totalled per lead currency', functi
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
         ->assertSee('Expected 500.00 EUR · 2,000.00 USD');
     $csv = $this->get(route('reports.show', ['leads', 'format' => 'csv']))->streamedContent();
-    expect($csv)->toContain('"Pearl Dental",,New,,2000,USD,')->toContain('"Euro Dental",,New,,500,EUR,');
+    expect($csv)->toContain('"Pearl Dental",,New,,2000.00,USD,')->toContain('"Euro Dental",,New,,500.00,EUR,');
 });
 
 test('ticket and access reports use the labels the screens show', function () {
