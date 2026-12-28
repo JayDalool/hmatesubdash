@@ -58,19 +58,25 @@ class SubscriptionController extends Controller
         $start = Carbon::parse($data['subscription_start_date']);
         $end = $term === 'annual' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
 
-        // The plan decides the product. Change that product's subscription for this client or
-        // branch, or start one if there is none yet.
-        $subscription = $this->subscriptionsOf($entity)
-            ->where('product_id', $plan->product_id)
-            ->get();
-        $subscription = ClientProductSubscription::primaryOf($subscription)
-            ?? new ClientProductSubscription([
-                'client_id' => $this->clientIdOf($entity),
-                'branch_id' => $entity instanceof Branch ? $entity->id : null,
-                'product_id' => $plan->product_id,
+        // This form only starts a subscription. An existing one is changed on its license page,
+        // where plan changes, suspensions and endings are logged with a reason; saving it here
+        // rewrote its end date (start + one term), price and status.
+        $existing = ClientProductSubscription::primaryOf(
+            $this->subscriptionsOf($entity)->where('product_id', $plan->product_id)->get()
+        );
+        if ($existing) {
+            return back()->withErrors([
+                'subscription' => ($entity instanceof Branch ? 'This branch' : 'This client') . ' already has a '
+                    . ($plan->product?->name ?? 'subscription for this product') . ' subscription. Change it on its license page.',
             ]);
+        }
 
-        $oldPrice = $subscription->price ?? 0;
+        $subscription = new ClientProductSubscription([
+            'client_id' => $this->clientIdOf($entity),
+            'branch_id' => $entity instanceof Branch ? $entity->id : null,
+            'product_id' => $plan->product_id,
+        ]);
+        $oldPrice = 0;
 
         $subscription->fill([
             'subscription_plan_id' => $plan->id,
@@ -83,9 +89,9 @@ class SubscriptionController extends Controller
             'status' => $data['is_suspended'] ? 'suspended' : $this->dateStatus($end),
         ])->save();
 
-        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription updated');
+        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription started');
 
-        return redirect($this->historyUrl($entity))->with('success', 'Subscription updated.');
+        return redirect($this->historyUrl($entity))->with('success', 'Subscription started.');
     }
 
     public function renew(string $type, $id)

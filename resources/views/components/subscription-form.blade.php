@@ -1,24 +1,53 @@
+@php
+    // Reads the subscription the client or branch screen shows (see primarySubscription()).
+    $subscription = $subscription ?? $entity->primarySubscription();
+@endphp
+
+@if($subscription)
+  {{-- An existing subscription is changed on its license page only, where plan changes,
+       suspensions and endings are recorded with a reason. This form used to rewrite its dates,
+       price and status on every save. --}}
+  @php
+      $statusKey = \App\Models\ClientProductSubscription::statusOf($subscription);
+      $per = $subscription->term === 'annual' ? 'year' : 'month';
+  @endphp
+  <div class="space-y-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm w-full">
+    <div class="flex items-center justify-between">
+      <h2 class="text-xl font-semibold">Current Status</h2>
+      <span class="px-3 py-1 rounded-full text-sm font-medium {{ \App\Models\ClientProductSubscription::statusBadge($statusKey) }}">{{ \App\Models\ClientProductSubscription::statusLabel($statusKey) }}</span>
+    </div>
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+      <div><dt class="text-slate-500">Product</dt><dd class="font-medium text-slate-900">{{ $subscription->product?->name ?? '—' }}</dd></div>
+      <div><dt class="text-slate-500">Plan</dt><dd class="font-medium text-slate-900">{{ $subscription->plan?->name ?? 'No plan' }}</dd></div>
+      <div><dt class="text-slate-500">Price</dt><dd class="font-medium text-slate-900">{{ \App\Support\Money::price($subscription->price) }} per {{ $per }}</dd></div>
+      <div><dt class="text-slate-500">Runs</dt><dd class="font-medium text-slate-900">{{ $subscription->start_date?->format('Y-m-d') ?? '—' }} to {{ $subscription->end_date?->format('Y-m-d') ?? '—' }}</dd></div>
+    </dl>
+    <p class="text-sm text-slate-600">Change the plan, price, dates or status on the license page. Changes there are kept in its history.</p>
+    <div class="flex flex-wrap justify-end gap-3">
+      <a href="{{ route('licenses.create') }}" class="btn-secondary">Add another product</a>
+      <a href="{{ route('licenses.edit', $subscription) }}" class="btn-primary">Open license</a>
+    </div>
+  </div>
+@else
 <form method="POST" action="{{ $action }}"
       class="space-y-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm w-full">
   @csrf
   @method('PUT')
 
   @php
-      // Reads the subscription the client or branch screen shows (see primarySubscription()).
-      $subscription = $subscription ?? $entity->primarySubscription();
-      $statusKey = old('is_suspended') ? 'suspended' : \App\Models\ClientProductSubscription::statusOf($subscription);
+      $statusKey = old('is_suspended') ? 'suspended' : \App\Models\ClientProductSubscription::statusOf(null);
       $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
       $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
-      $planId = old('subscription_plan_id', $subscription?->subscription_plan_id);
+      $planId = old('subscription_plan_id');
   @endphp
 
   <div class="flex items-center justify-between mb-4">
-    <h2 class="text-xl font-semibold">Current Status</h2>
+    <h2 class="text-xl font-semibold">Start a subscription</h2>
     <span class="px-3 py-1 rounded-full text-sm font-medium {{ $badge }}">{{ $status }}</span>
   </div>
 
   <div x-data="subscriptionForm()"
-       x-init="start(@js((int) $planId), @js((float) ($plans->find($planId)?->price ?? 0)), @js(old('subscription_start_date', $subscription?->start_date?->format('Y-m-d') ?? now()->toDateString())), @js((float) old('discount_percent', $subscription?->discount_percent ?? 0)), @js(old('term', $subscription?->term ?? 'monthly')), @js((bool) old('is_suspended', $subscription?->status === 'suspended')))"
+       x-init="start(@js((int) $planId), @js((float) ($plans->find($planId)?->price ?? 0)), @js(old('subscription_start_date', now()->toDateString())), @js((float) old('discount_percent', 0)), @js(old('term', 'monthly')), @js((bool) old('is_suspended', false)))"
        class="space-y-4">
 
     {{-- Plan Selection --}}
@@ -85,10 +114,11 @@
 
     {{-- Submit --}}
     <div class="flex justify-end">
-      <button type="submit" class="btn-primary">💾 Save Subscription</button>
+      <button type="submit" class="btn-primary">Start subscription</button>
     </div>
   </div>
 </form>
+@endif
 
 <script>
 function subscriptionForm() {
