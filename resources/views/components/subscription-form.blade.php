@@ -1,6 +1,10 @@
 @php
     // Reads the subscription the client or branch screen shows (see primarySubscription()).
     $subscription = $subscription ?? $entity->primarySubscription();
+    // The form only starts subscriptions, so it offers plans of products this client or branch
+    // has no subscription for yet (SubscriptionController::update refuses the others).
+    $taken = ($entity instanceof \App\Models\Branch ? $entity->subscriptions : $entity->clientSubscriptions)->pluck('product_id');
+    $plans = $plans->whereNotIn('product_id', $taken)->values();
 @endphp
 
 @if($subscription)
@@ -23,12 +27,13 @@
       <div><dt class="text-slate-500">Runs</dt><dd class="font-medium text-slate-900">{{ $subscription->start_date?->format('Y-m-d') ?? '—' }} to {{ $subscription->end_date?->format('Y-m-d') ?? '—' }}</dd></div>
     </dl>
     <p class="text-sm text-slate-600">Change the plan, price, dates or status on the license page. Changes there are kept in its history.</p>
-    <div class="flex flex-wrap justify-end gap-3">
-      <a href="{{ route('licenses.create') }}" class="btn-secondary">Add another product</a>
+    <div class="flex justify-end">
       <a href="{{ route('licenses.edit', $subscription) }}" class="btn-primary">Open license</a>
     </div>
   </div>
-@else
+@endif
+
+@if(! $subscription || $plans->isNotEmpty())
 <form method="POST" action="{{ $action }}"
       class="space-y-6 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm w-full">
   @csrf
@@ -42,8 +47,10 @@
   @endphp
 
   <div class="flex items-center justify-between mb-4">
-    <h2 class="text-xl font-semibold">Start a subscription</h2>
-    <span class="px-3 py-1 rounded-full text-sm font-medium {{ $badge }}">{{ $status }}</span>
+    <h2 class="text-xl font-semibold">{{ $subscription ? 'Start a subscription for another product' : 'Start a subscription' }}</h2>
+    @unless($subscription)
+      <span class="px-3 py-1 rounded-full text-sm font-medium {{ $badge }}">{{ $status }}</span>
+    @endunless
   </div>
 
   <div x-data="subscriptionForm()"

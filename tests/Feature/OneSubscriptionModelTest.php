@@ -194,7 +194,7 @@ test('the subscription form starts a subscription with the agreed price and reco
         'subscription_start_date' => '2027-01-01',
         'term' => 'monthly',
         'is_suspended' => 0,
-    ])->assertSessionHasErrors(['subscription' => 'This client already has a H-Mate subscription. Change it on its license page.']);
+    ])->assertSessionHas('error', 'This client already has a subscription for H-Mate. Change it on its license page.');
 
     $subscription->refresh();
     expect($client->clientSubscriptions()->count())->toBe(1)
@@ -266,33 +266,51 @@ test('with a plain license of another product, the plan subscription stays the o
 test('an existing subscription is shown with a link to its license page, not a form that rewrites it', function () {
     $this->actingAs(User::factory()->create());
     $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
+    $hrBasic = plan(product('HR-Mate', 'HRMATE'), 'HR Basic', 30);
     $client = Client::factory()->create();
     $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
     $updateUrl = route('subscriptions.update', ['type' => 'client', 'id' => $client->id]);
+    $page = route('subscriptions.show', ['type' => 'client', 'id' => $client->id]);
+    // The form's plan list is JSON in the page: which plans it offers.
+    $offers = fn ($plan) => '"id":' . $plan->id . ',';
 
-    // Nothing yet: the form starts one.
+    // Nothing yet: the form starts one, with every plan.
     $this->get(route('clients.show', $client))->assertOk()->assertSee($updateUrl)->assertSee('Start subscription');
+    $this->get($page)->assertSee($offers($plus), false)->assertSee($offers($hrBasic), false);
 
     // A 12-month subscription from a contract, terminated early with an agreed price.
     $sub = ClientProductSubscription::factory()->for($client)->create([
         'product_id' => $plus->product_id, 'subscription_plan_id' => $plus->id, 'term' => 'monthly',
         'start_date' => '2027-01-01', 'end_date' => '2028-01-01', 'price' => 10, 'status' => 'terminated',
     ]);
-    $this->get(route('clients.show', $client))->assertOk()
-        ->assertDontSee($updateUrl)
+    // This page shows only the subscription component, so these come from the summary.
+    $this->get($page)->assertOk()
         ->assertSee(route('licenses.edit', $sub))
         ->assertSee('Terminated')
-        ->assertSee('2027-01-01 to 2028-01-01');
-    $this->get(route('subscriptions.show', ['type' => 'client', 'id' => $client->id]))->assertOk()
-        ->assertDontSee($updateUrl)->assertSee(route('licenses.edit', $sub));
+        ->assertSee('2027-01-01 to 2028-01-01')
+        // The form stays for the other product only.
+        ->assertSee('Start a subscription for another product')
+        ->assertDontSee($offers($plus), false)
+        ->assertSee($offers($hrBasic), false);
 
-    // A save sent anyway (an old open tab) changes nothing.
-    $this->put($updateUrl, ['subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
-        ->assertSessionHasErrors('subscription');
+    // A save sent anyway (an old open tab) changes nothing, and says why on the page it came from.
+    $this->from(route('clients.show', $client))->followingRedirects()
+        ->put($updateUrl, ['subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
+        ->assertSee('This client already has a subscription for H-Mate. Change it on its license page.');
     $sub->refresh();
     expect($sub->status)->toBe('terminated')
         ->and($sub->end_date->toDateString())->toBe('2028-01-01')
         ->and((float) $sub->price)->toBe(10.0);
+
+    // The other product can still be started here; then there is nothing left to start.
+    $this->put($updateUrl, ['subscription_plan_id' => $hrBasic->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
+        ->assertSessionHasNoErrors()->assertSessionMissing('error');
+    expect($client->clientSubscriptions()->where('product_id', $hrBasic->product_id)->count())->toBe(1);
+    $this->get($page)->assertOk()->assertDontSee($updateUrl);
+    $this->from($page)->followingRedirects()
+        ->put($updateUrl, ['subscription_plan_id' => $hrBasic->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
+        ->assertSee('This client already has a subscription for HR-Mate. Change it on its license page.');
+    $this->get(route('clients.show', $client))->assertOk()->assertDontSee($updateUrl);
 
     // A branch without its own subscription still gets the form.
     $this->get(route('branches.show', [$client, $branch]))->assertOk()->assertSee(route('branches.subscription.update', $branch));
@@ -393,7 +411,7 @@ test('a plan that belongs to no product cannot be assigned', function () {
         'subscription_plan_id' => $orphan->id,
         'subscription_start_date' => '2027-01-01',
         'is_suspended' => 0,
-    ])->assertSessionHasErrors('subscription');
+    ])->assertSessionHas('error', 'This plan is not linked to a product. Link it to a product first.');
 
     expect($client->clientSubscriptions()->count())->toBe(0);
 });

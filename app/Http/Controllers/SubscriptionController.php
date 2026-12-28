@@ -45,10 +45,9 @@ class SubscriptionController extends Controller
 
         $plan = SubscriptionPlan::findOrFail($data['subscription_plan_id']);
 
+        // A flash 'error', not withErrors(): the client page and /subscriptions show only flashes.
         if (!$plan->product_id) {
-            return back()->withErrors([
-                'subscription' => 'This plan is not linked to a product. Link it to a product first.',
-            ]);
+            return back()->with('error', 'This plan is not linked to a product. Link it to a product first.');
         }
 
         $term = $data['term'] ?? 'monthly';
@@ -65,10 +64,8 @@ class SubscriptionController extends Controller
             $this->subscriptionsOf($entity)->where('product_id', $plan->product_id)->get()
         );
         if ($existing) {
-            return back()->withErrors([
-                'subscription' => ($entity instanceof Branch ? 'This branch' : 'This client') . ' already has a '
-                    . ($plan->product?->name ?? 'subscription for this product') . ' subscription. Change it on its license page.',
-            ]);
+            return back()->with('error', ($entity instanceof Branch ? 'This branch' : 'This client')
+                . ' already has a subscription for ' . $plan->product->name . '. Change it on its license page.');
         }
 
         $subscription = new ClientProductSubscription([
