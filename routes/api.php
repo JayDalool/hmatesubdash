@@ -14,6 +14,6 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::get('attachments/{attachment}', [TicketApiController::class, 'attachment'])
-        ->middleware('signed')
+        ->middleware('signed:relative')
         ->name('api.attachments.show');
 });

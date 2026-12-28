@@ -353,7 +353,31 @@ test('reply attachments reach H-Mate through a signed link only', function () {
     ]);
     $internal = $ticket->messages()->where('is_internal', true)->sole()->attachments()->sole();
     auth()->logout();
-    $this->get(URL::temporarySignedRoute('api.attachments.show', now()->addHour(), ['attachment' => $internal->id]))->assertNotFound();
+    $this->get(URL::temporarySignedRoute('api.attachments.show', now()->addHour(), ['attachment' => $internal->id], absolute: false))->assertNotFound();
+});
+
+test('attachment links in webhooks use the public API address, not the address staff use', function () {
+    config(['tickets.api_url' => 'https://hub-api.example.test/']);
+    Http::fake(['*' => Http::response('ok', 200)]);
+    postTicket($this)->assertCreated();
+    $ticket = Ticket::sole();
+    $this->actingAs($this->agent)->post('http://hub.office.test' . route('tickets.reply', $ticket, false), [
+        'body' => 'Steps attached', 'internal' => 0,
+        'files' => [\Illuminate\Http\UploadedFile::fake()->create('steps.pdf', 20, 'application/pdf')],
+    ])->assertSessionHasNoErrors();
+
+    $url = WebhookDelivery::sole()->payload['message']['attachments'][0]['url'];
+    expect($url)->toStartWith('https://hub-api.example.test/api/v1/attachments/');
+
+    // H-Mate fetches it through the tunnel, under the public hostname.
+    auth()->logout();
+    $this->get($url)->assertOk()->assertDownload('steps.pdf');
+    $this->get(str_replace('signature=', 'signature=0', $url))->assertForbidden();
+
+    // Without a public address set, links fall back to APP_URL.
+    config(['tickets.api_url' => null, 'app.url' => 'https://hub.example.test']);
+    expect(TicketWebhooks::attachmentPayload($ticket->messages()->whereHas('attachments')->sole()->attachments()->sole())['url'])
+        ->toStartWith('https://hub.example.test/api/v1/attachments/');
 });
 
 test('the API is rate limited per installation', function () {

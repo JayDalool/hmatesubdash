@@ -254,6 +254,9 @@ what would be sent with `php artisan reminders:send --dry-run`.
   (as the customer servers already are) so customer sites can reach `https://<hub host>/api/v1`
   without opening ports. Only `/api/v1/*` needs to be public; the staff screens can stay on the
   local network or behind Cloudflare Access.
+- Set `TICKETS_API_URL` to that public address (for example `https://hub-api.example.com`).
+  Attachment links sent to H-Mate start with it; without it they use `APP_URL`, which customer
+  sites cannot open when staff use HUB at an internal address.
 - Webhook URLs must point to a public address: HUB refuses hosts that are, or resolve to,
   localhost, private or reserved addresses, and does not follow redirects. To test against an
   H-Mate on your own machine or LAN, set `TICKETS_WEBHOOK_ALLOW_PRIVATE=true` locally; never in
