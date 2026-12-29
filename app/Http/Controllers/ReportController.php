@@ -6,6 +6,7 @@ use App\Models\ClientProductSubscription;
 use App\Models\Product;
 use App\Support\Reports;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ReportController extends Controller
 {
@@ -24,7 +25,8 @@ class ReportController extends Controller
 
         $request->validate([
             'from' => 'nullable|date',
-            'to' => 'nullable|date|after_or_equal:from',
+            // A list for from (from[]=x) is refused by its own rule; compared with, it is an error.
+            'to' => ['nullable', 'date', Rule::when(! is_array($request->input('from')), 'after_or_equal:from')],
             'days' => 'nullable|integer|min:1|max:730',
             'product_id' => 'nullable|integer',
         ]);

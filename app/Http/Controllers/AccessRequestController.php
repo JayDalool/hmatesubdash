@@ -117,10 +117,11 @@ class AccessRequestController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'installation_id' => ['nullable', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
-            'ticket_id' => ['nullable', Rule::exists('tickets', 'id')->where('client_id', $request->input('client_id'))],
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'installation_id' => ['nullable', 'integer', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
+            'ticket_id' => ['nullable', 'integer', Rule::exists('tickets', 'id')->where('client_id', $request->input('client_id'))],
             'environment' => 'required|in:production,test,training',
             'reason' => 'required|string|max:5000',
             'scope' => 'required|string|max:5000',
@@ -171,7 +172,8 @@ class AccessRequestController extends Controller
             'decision' => 'required|in:approve,reject',
             'approved_minutes' => 'nullable|required_if:decision,approve|integer|min:15|max:' . $access->requested_minutes,
             'decision_note' => 'nullable|required_if:decision,reject|string|max:2000',
-            'password' => 'required|current_password',
+            // bail|string: current_password checks a list (password[]=x) as a password, which is an error.
+            'password' => 'bail|required|string|current_password',
         ], ['decision_note.required_if' => 'Give a reason when rejecting.', 'password.current_password' => 'The password is incorrect.']);
 
         $values = ['approver_user_id' => $user->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null];
@@ -230,7 +232,7 @@ class AccessRequestController extends Controller
         abort_unless(in_array($access->status, AccessRequest::LIVE, true), 409, 'This access is not live.');
         $data = $request->validate([
             'end_reason' => 'required|string|max:2000',
-            'password' => 'required|current_password',
+            'password' => 'bail|required|string|current_password',
         ], ['password.current_password' => 'The password is incorrect.']);
 
         $this->transition($access, AccessRequest::LIVE, [

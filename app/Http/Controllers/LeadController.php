@@ -232,8 +232,9 @@ class LeadController extends Controller
             'phone' => 'nullable|string|max:50',
             'location' => 'nullable|string|max:255',
             'source' => 'nullable|string|max:100',
-            'product_id' => 'nullable|exists:products,id',
-            'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
+            // integer: exists alone accepts a list of ids (product_id[]=1), which cannot be saved.
+            'product_id' => 'nullable|integer|exists:products,id',
+            'subscription_plan_id' => ['nullable', 'integer', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'branches_count' => 'nullable|integer|min:0|max:10000',
             'expected_value' => 'nullable|numeric|min:0|max:9999999999.99', // decimal(12,2)
             'owner_user_id' => ['nullable', Rule::in($this->staff()->pluck('id')->all())],

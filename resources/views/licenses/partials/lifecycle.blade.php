@@ -4,6 +4,8 @@
     $currentStatus = $license->calculated_status;
     $renewsTo = $license->end_date && in_array($license->term, ['monthly', 'annual'], true)
         ? \App\Http\Controllers\SubscriptionLifecycleController::renewedEnd($license)->toDateString() : null;
+    // A tampered request can post a list (reason[]=x); old() gives it back, which is no text to show.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
 @endphp
 
 <section class="form-card w-full" x-data="{ action: @js(old('action', 'change_plan')) }">
@@ -29,7 +31,7 @@
         </div>
         <div class="md:col-span-3">
             <label class="form-label" for="lifecycle-date">Effective date</label>
-            <input id="lifecycle-date" type="date" name="effective_date" value="{{ old('effective_date', today()->toDateString()) }}" class="input" required
+            <input id="lifecycle-date" type="date" name="effective_date" value="{{ $oldStr('effective_date', today()->toDateString()) }}" class="input" required
                 aria-describedby="lifecycle-date-help"
                 :max="['change_plan', 'renew', 'suspend', 'reactivate'].includes(action) ? '{{ today()->toDateString() }}' : null">
             {{-- Shown before Alpine starts as well, for the action the form opens with. --}}
@@ -54,11 +56,11 @@
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
             <label class="form-label" for="lifecycle-price">Agreed price per {{ $license->term === 'annual' ? 'year' : 'month' }} <span class="text-slate-400 font-normal">(optional)</span></label>
-            <input id="lifecycle-price" type="number" step="0.01" min="0" name="new_price" value="{{ old('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
+            <input id="lifecycle-price" type="number" step="0.01" min="0" name="new_price" value="{{ $oldStr('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
         </div>
         <div class="md:col-span-12">
             <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="['change_plan', 'reactivate', 'renew'].includes(action)">(optional)</span></label>
-            <input id="lifecycle-reason" type="text" name="reason" value="{{ old('reason') }}" class="input" maxlength="1000">
+            <input id="lifecycle-reason" type="text" name="reason" value="{{ $oldStr('reason') }}" class="input" maxlength="1000">
         </div>
         <div class="md:col-span-12 flex justify-end">
             <button type="submit" class="btn-primary"

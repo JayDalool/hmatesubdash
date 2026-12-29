@@ -2,7 +2,9 @@
      ticket with the request; a link from a client fills the customer (AccessRequestController::create).
      The branch and installation lists follow the chosen customer (Alpine). --}}
 @php
-    $clientId = (string) old('client_id', $access->client_id);
+    // A tampered request can post a list (client_id[]=1); old() gives it back, and it is no id.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
+    $clientId = $oldStr('client_id', $access->client_id);
     $fields = [
         'client_id' => 'Customer', 'environment' => 'Environment', 'branch_id' => 'Branch', 'installation_id' => 'Target installation',
         'technician_user_id' => 'Technician', 'requested_minutes' => 'Duration needed', 'reason' => 'Reason', 'scope' => 'Scope',
@@ -50,7 +52,7 @@
                         <x-form.select>
                             <option value="">Not set</option>
                             <template x-for="b in branches.filter(b => String(b.client_id) === clientId)" :key="b.id">
-                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js((string) old('branch_id', $access->branch_id))"></option>
+                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js($oldStr('branch_id', $access->branch_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>
@@ -59,7 +61,7 @@
                         <x-form.select>
                             <option value="">Not set</option>
                             <template x-for="i in installations.filter(i => String(i.client_id) === clientId)" :key="i.id">
-                                <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js((string) old('installation_id', $access->installation_id))"></option>
+                                <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js($oldStr('installation_id', $access->installation_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>

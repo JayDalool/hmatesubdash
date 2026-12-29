@@ -103,6 +103,10 @@
 
         {{-- DB Credentials Tab (an edit form, so it needs credentials.edit) --}}
         @can('credentials.edit')
+        @php
+          // A tampered request can post a list (db_host[]=x); old() gives it back, which is no text to show.
+          $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
+        @endphp
         <div id="db" class="tab-content hidden space-y-6">
           <h2 class="text-xl font-semibold text-gray-700">Branch Database Credentials</h2>
 
@@ -113,16 +117,16 @@
             @method('PUT')
 
             <div><label class="block text-sm font-medium text-gray-700">DB Host</label>
-              <input type="text" name="db_host" value="{{ old('db_host', $branch->db_host) }}" class="input w-full" required>
+              <input type="text" name="db_host" value="{{ $oldStr('db_host', $branch->db_host) }}" class="input w-full" required>
             </div>
             <div><label class="block text-sm font-medium text-gray-700">DB Port</label>
-              <input type="text" name="db_port" value="{{ old('db_port', $branch->db_port) }}" class="input w-full" required>
+              <input type="text" name="db_port" value="{{ $oldStr('db_port', $branch->db_port) }}" class="input w-full" required>
             </div>
             <div><label class="block text-sm font-medium text-gray-700">DB Name</label>
-              <input type="text" name="db_name" value="{{ old('db_name', $branch->db_name) }}" class="input w-full" required>
+              <input type="text" name="db_name" value="{{ $oldStr('db_name', $branch->db_name) }}" class="input w-full" required>
             </div>
             <div><label class="block text-sm font-medium text-gray-700">DB Username</label>
-              <input type="text" name="db_username" value="{{ old('db_username', $branch->db_username) }}" class="input w-full" required>
+              <input type="text" name="db_username" value="{{ $oldStr('db_username', $branch->db_username) }}" class="input w-full" required>
             </div>
             <div><label class="block text-sm font-medium text-gray-700">DB Password</label>
               <input type="password" name="db_password" class="input w-full" autocomplete="new-password">
@@ -130,7 +134,7 @@
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>
-              <input name="link" type="url" value="{{ old('link', $branch->link) }}" class="input" placeholder="https://example.com">
+              <input name="link" type="url" value="{{ $oldStr('link', $branch->link) }}" class="input" placeholder="https://example.com">
             </div>
 
 

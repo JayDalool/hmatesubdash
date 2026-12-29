@@ -104,14 +104,16 @@ class ClientProductSubscriptionController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'product_id' => ['required', 'exists:products,id'],
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
+            // integer: exists alone accepts a list of ids (product_id[]=1), which cannot be saved.
+            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'subscription_plan_id' => ['nullable', 'integer', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'term' => ['required', Rule::in(['monthly', 'annual'])],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
+            'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
         ], [], self::ATTRIBUTES);
@@ -162,13 +164,15 @@ class ClientProductSubscriptionController extends Controller
     public function update(Request $request, ClientProductSubscription $license)
     {
         $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'product_id' => ['required', 'exists:products,id'],
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
+            // integer: exists alone accepts a list of ids (product_id[]=1), which cannot be saved.
+            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'subscription_plan_id' => ['nullable', 'integer', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
+            'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],

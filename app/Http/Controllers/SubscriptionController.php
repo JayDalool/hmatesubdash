@@ -36,7 +36,8 @@ class SubscriptionController extends Controller
         $entity = $this->resolveEntity($type, $id);
 
         $data = $request->validate([
-            'subscription_plan_id'    => 'required|exists:subscription_plans,id',
+            // integer: exists alone accepts a list of ids, and findOrFail would then return a collection.
+            'subscription_plan_id'    => 'required|integer|exists:subscription_plans,id',
             'subscription_start_date' => 'required|date',
             'discount_percent'        => 'nullable|numeric|min:0|max:100',
             'term'                    => 'nullable|string|in:monthly,annual',

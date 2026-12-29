@@ -1,3 +1,7 @@
+@php
+    // A tampered request can post a list (db_host[]=x); old() gives it back, which is no text to show.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
+@endphp
 <form method="POST"
     action="{{ $entity->db_host
         ? route('clients.db.update', ['client' => $entity->id])
@@ -12,22 +16,22 @@
     <div class="space-y-4">
         <div>
             <label class="form-label">DB Host</label>
-            <input type="text" name="db_host" value="{{ old('db_host', $entity->db_host) }}" class="input" placeholder="e.g. 127.0.0.1">
+            <input type="text" name="db_host" value="{{ $oldStr('db_host', $entity->db_host) }}" class="input" placeholder="e.g. 127.0.0.1">
         </div>
 
         <div>
             <label class="form-label">DB Port</label>
-            <input type="text" name="db_port" value="{{ old('db_port', $entity->db_port) }}" class="input" placeholder="e.g. 3306">
+            <input type="text" name="db_port" value="{{ $oldStr('db_port', $entity->db_port) }}" class="input" placeholder="e.g. 3306">
         </div>
 
         <div>
             <label class="form-label">DB Name</label>
-            <input type="text" name="db_name" value="{{ old('db_name', $entity->db_name) }}" class="input">
+            <input type="text" name="db_name" value="{{ $oldStr('db_name', $entity->db_name) }}" class="input">
         </div>
 
         <div>
             <label class="form-label">DB Username</label>
-            <input type="text" name="db_username" value="{{ old('db_username', $entity->db_username) }}" class="input">
+            <input type="text" name="db_username" value="{{ $oldStr('db_username', $entity->db_username) }}" class="input">
         </div>
 
         <div>
@@ -38,7 +42,7 @@
 
         <div>
             <label class="form-label">Connection URL</label>
-            <input type="url" name="link" value="{{ old('link', $entity->link) }}" class="input" placeholder="https://example.com">
+            <input type="url" name="link" value="{{ $oldStr('link', $entity->link) }}" class="input" placeholder="https://example.com">
         </div>
 
         <div class="flex justify-end pt-2">

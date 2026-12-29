@@ -17,7 +17,7 @@ class ContactController extends Controller
             'phone' => 'nullable|string|max:20',
             'location' => 'nullable|string|max:255',
             'branch_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
         ]);

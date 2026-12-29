@@ -190,7 +190,7 @@ class ContractController extends Controller
 
         return $request->validate([
             'client_id' => [
-                'required', 'exists:clients,id',
+                'required', 'integer', 'exists:clients,id',
                 // Payments, subscriptions and the quotation belong to the client; the contract cannot
                 // move away from them.
                 Rule::when($contract && ($contract->quotation_id || $contract->payments()->exists() || $contract->subscriptions()->exists()),
@@ -199,7 +199,8 @@ class ContractController extends Controller
             'status' => ['required', Rule::in(array_keys(Contract::STATUSES))],
             'issue_date' => 'required|date',
             'start_date' => 'required|date',
-            'end_date' => 'nullable|date|after_or_equal:start_date',
+            // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
+            'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
             'value' => 'required|numeric|min:0',
             'currency' => 'required|string|size:3|alpha',
             'terms' => 'nullable|string|max:10000',

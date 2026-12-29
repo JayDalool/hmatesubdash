@@ -22,11 +22,11 @@ class PaymentController extends Controller
             'reference' => 'nullable|string|max:100',
             'invoice_reference' => 'nullable|string|max:100',
             'contract_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('contracts', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
             'branch_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
             'invoice_scan' => 'nullable|file|max:' . config('commercial.attachment_max_kb') . '|mimes:pdf,jpg,jpeg,png',
@@ -73,7 +73,7 @@ class PaymentController extends Controller
             'reference' => 'nullable|string|max:100',
             'invoice_reference' => 'nullable|string|max:100',
             'contract_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('contracts', 'id')->where(fn ($query) => $query->where('client_id', $payment->client_id)),
             ],
         ]);
