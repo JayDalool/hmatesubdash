@@ -1,6 +1,6 @@
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
+    <div class="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
       <h2 class="text-xl font-semibold">Subscription Price History – {{ $client->name }}</h2>
     </div>
   </x-slot>
@@ -10,7 +10,7 @@
 
     @can('subscriptions.edit')
     <div class="bg-white p-6 rounded-xl shadow-md space-y-4">
-      <h3 class="text-lg font-semibold text-indigo-800">Add New Price Change</h3>
+      <h3 class="text-lg font-semibold text-blue-800">Add New Price Change</h3>
       <form action="{{ route('subscription-history.store', $client) }}" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
         @csrf
         <div>
@@ -52,7 +52,7 @@
     @endif
 
     <div class="bg-white p-6 rounded-xl shadow-md">
-      <h3 class="text-lg font-semibold text-indigo-800 mb-4">Change Log</h3>
+      <h3 class="text-lg font-semibold text-blue-800 mb-4">Change Log</h3>
       <div class="relative overflow-x-auto">
         <table class="min-w-full table-auto text-sm text-left text-gray-700">
           <thead class="bg-gray-100 text-gray-600">
@@ -101,10 +101,10 @@
 
   <style>
     .input {
-      @apply border border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm;
+      @apply border border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm;
     }
     .btn-primary {
-      @apply bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded font-medium transition;
+      @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-medium transition;
     }
     .btn-secondary {
       @apply bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-medium transition;

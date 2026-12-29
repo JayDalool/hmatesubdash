@@ -4,9 +4,9 @@
     </x-slot>
 
     <section class="flex flex-wrap gap-2 text-sm">
-        <a href="{{ route('clients.timeline', $client) }}" class="px-3 py-1.5 rounded-xl border {{ ! $type ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">All</a>
+        <a href="{{ route('clients.timeline', $client) }}" class="px-3 py-1.5 rounded-xl border {{ ! $type ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">All</a>
         @foreach($types as $key => $label)
-            <a href="{{ route('clients.timeline', [$client, 'type' => $key]) }}" class="px-3 py-1.5 rounded-xl border {{ $type === $key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
+            <a href="{{ route('clients.timeline', [$client, 'type' => $key]) }}" class="px-3 py-1.5 rounded-xl border {{ $type === $key ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
         @endforeach
     </section>
 

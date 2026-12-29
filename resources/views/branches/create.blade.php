@@ -1,9 +1,9 @@
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 py-4 px-6 rounded shadow text-white flex justify-between items-center">
+    <div class="bg-gradient-to-r from-sky-600 via-blue-600 to-purple-600 py-4 px-6 rounded shadow text-white flex justify-between items-center">
       <h2 class="font-bold text-xl">➕ Add Branch for {{ $client->name }}</h2>
       <a href="{{ route('branches.index', $client) }}"
-         class="bg-white text-indigo-600 px-3 py-1.5 text-sm font-medium rounded hover:bg-indigo-50 transition">
+         class="bg-white text-blue-600 px-3 py-1.5 text-sm font-medium rounded hover:bg-blue-50 transition">
         ← Back
       </a>
     </div>
@@ -40,7 +40,7 @@
             Cancel
           </a>
           <button type="submit"
-                  class="px-4 py-2 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transition text-sm font-medium">
+                  class="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 transition text-sm font-medium">
             💾 Save Branch
           </button>
         </div>
@@ -51,7 +51,7 @@
   <!-- Tailwind Input Style Shortcut -->
   <style>
     .input {
-      @apply border border-gray-300 rounded-md shadow-sm p-2 focus:ring-indigo-500 focus:border-indigo-500;
+      @apply border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500;
     }
   </style>
 </x-app-layout>

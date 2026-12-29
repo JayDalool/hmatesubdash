@@ -68,7 +68,7 @@
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-sm">
             <div class="flex items-center justify-between mb-2">
                 <h2 class="font-semibold text-slate-900">Credentials</h2>
-                @can('credentials.edit')<a href="{{ route('vault.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-indigo-700 hover:underline">+ Add</a>@endcan
+                @can('credentials.edit')<a href="{{ route('vault.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-blue-700 hover:underline">+ Add</a>@endcan
             </div>
             @can('credentials.view')
                 <ul class="space-y-1">
@@ -85,12 +85,12 @@
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-sm">
             <div class="flex items-center justify-between mb-2">
                 <h2 class="font-semibold text-slate-900">Backups</h2>
-                @can('backups.edit')<a href="{{ route('backups.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-indigo-700 hover:underline">+ Add</a>@endcan
+                @can('backups.edit')<a href="{{ route('backups.create', ['client_id' => $installation->client_id, 'installation_id' => $installation->id]) }}" class="text-blue-700 hover:underline">+ Add</a>@endcan
             </div>
             <ul class="space-y-1">
                 @forelse($installation->backupTargets as $target)
                     <li class="flex justify-between gap-2">
-                        <a href="{{ route('backups.show', $target) }}" class="text-indigo-700 hover:underline">{{ $target->name }}</a>
+                        <a href="{{ route('backups.show', $target) }}" class="text-blue-700 hover:underline">{{ $target->name }}</a>
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ $target->healthBadge() }}">{{ $target->healthLabel() }}</span>
                     </li>
                 @empty
@@ -121,7 +121,7 @@
                         <tr class="border-t border-slate-100 align-top">
                             <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $delivery->created_at->format('Y-m-d H:i') }}</td>
                             <td class="px-5 py-3">{{ $delivery->event }}</td>
-                            <td class="px-5 py-3">@if($delivery->ticket)<a href="{{ route('tickets.show', $delivery->ticket) }}" class="text-indigo-700 hover:underline">{{ $delivery->ticket->number }}</a>@else — @endif</td>
+                            <td class="px-5 py-3">@if($delivery->ticket)<a href="{{ route('tickets.show', $delivery->ticket) }}" class="text-blue-700 hover:underline">{{ $delivery->ticket->number }}</a>@else — @endif</td>
                             <td class="px-5 py-3">
                                 <span class="{{ $delivery->status === 'delivered' ? 'text-emerald-700' : ($delivery->status === 'failed' ? 'text-rose-700 font-semibold' : 'text-amber-700') }}">{{ ucfirst($delivery->status) }}</span>
                                 <span class="text-slate-500">· {{ $delivery->attempts }} {{ Str::plural('try', $delivery->attempts) }}{{ $delivery->last_response_code ? ' · HTTP ' . $delivery->last_response_code : '' }}</span>
@@ -134,7 +134,7 @@
                             </td>
                             <td class="px-5 py-3 text-right">
                                 @if($delivery->status !== 'delivered')
-                                    <form method="POST" action="{{ route('webhook-deliveries.retry', $delivery) }}">@csrf <button class="text-indigo-700 hover:underline">Retry now</button></form>
+                                    <form method="POST" action="{{ route('webhook-deliveries.retry', $delivery) }}">@csrf <button class="text-blue-700 hover:underline">Retry now</button></form>
                                 @endif
                             </td>
                         </tr>

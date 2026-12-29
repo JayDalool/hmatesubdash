@@ -46,7 +46,7 @@
                             name="q"
                             value="{{ request('q') }}"
                             placeholder="Search products..."
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                         />
                         <button type="submit" class="btn-primary btn-sm">Search</button>
                     </form>

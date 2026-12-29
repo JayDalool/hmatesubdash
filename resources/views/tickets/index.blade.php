@@ -8,7 +8,7 @@
     <section class="flex flex-wrap gap-2 text-sm">
         @foreach(['open' => 'All open', 'mine' => 'Mine', 'escalated' => 'Escalated', 'all' => 'All'] as $key => $label)
             <a href="{{ route('tickets.index', ['view' => $key]) }}"
-               class="px-4 py-2 rounded-xl border {{ $view === $key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
+               class="px-4 py-2 rounded-xl border {{ $view === $key ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
         @endforeach
         <span class="px-2 py-2 text-slate-500">
             @foreach(\App\Models\Ticket::OPEN_STATUSES as $s)
@@ -61,7 +61,7 @@
                     @forelse($tickets as $ticket)
                         <tr class="border-t border-slate-100 hover:bg-slate-50 align-top">
                             <td class="px-5 py-3">
-                                <a href="{{ route('tickets.show', $ticket) }}" class="font-medium text-indigo-700 hover:underline">{{ $ticket->number }}</a>
+                                <a href="{{ route('tickets.show', $ticket) }}" class="font-medium text-blue-700 hover:underline">{{ $ticket->number }}</a>
                                 <div class="text-slate-900">{{ $ticket->subject }}</div>
                             </td>
                             <td class="px-5 py-3 text-slate-700">{{ $ticket->client?->name }}{{ $ticket->branch ? ' · ' . $ticket->branch->name : '' }}</td>

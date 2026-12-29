@@ -2,7 +2,7 @@
   <div class="flex bg-gray-50 min-h-screen">
 
     <div class="flex-1 min-w-0 p-6 space-y-6">
-      <h1 class="text-2xl font-bold text-indigo-700">Subscription Management for {{ $entity->name }}</h1>
+      <h1 class="text-2xl font-bold text-blue-700">Subscription Management for {{ $entity->name }}</h1>
 
       <x-flash />
 

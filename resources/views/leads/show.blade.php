@@ -35,7 +35,7 @@
                 <h2 class="text-lg font-semibold text-slate-900 mb-3">History</h2>
                 <ol class="space-y-3 text-sm">
                     @foreach($lead->activities as $activity)
-                        <li class="border-l-2 {{ $activity->type === 'stage' ? 'border-indigo-300' : 'border-slate-200' }} pl-3">
+                        <li class="border-l-2 {{ $activity->type === 'stage' ? 'border-blue-300' : 'border-slate-200' }} pl-3">
                             <div class="text-slate-500 text-xs">{{ $activity->created_at->format('Y-m-d H:i') }} · {{ config('leads.activity_types.' . $activity->type, $activity->type === 'stage' ? 'Update' : ucfirst($activity->type)) }} · {{ $activity->user?->name ?? 'System' }}</div>
                             <div class="text-slate-800 whitespace-pre-line">{{ $activity->body }}</div>
                         </li>
@@ -84,7 +84,7 @@
                 </form>
             @endif
             @if($lead->client)
-                <p class="text-sm text-slate-600">Converted to <a href="{{ route('clients.show', $lead->client) }}" class="text-indigo-700 hover:underline">{{ $lead->client->name }}</a> on {{ $lead->converted_at?->format('Y-m-d') }}.</p>
+                <p class="text-sm text-slate-600">Converted to <a href="{{ route('clients.show', $lead->client) }}" class="text-blue-700 hover:underline">{{ $lead->client->name }}</a> on {{ $lead->converted_at?->format('Y-m-d') }}.</p>
             @endif
         </aside>
     </div>

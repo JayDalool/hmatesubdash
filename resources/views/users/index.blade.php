@@ -46,7 +46,7 @@
                                 <td class="px-4 py-3 font-semibold text-slate-900">{{ $user->name }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $user->email }}</td>
                                 <td class="px-4 py-3">
-                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $user->isDisabled() ? 'bg-rose-100 text-rose-700' : 'bg-indigo-100 text-indigo-700' }}">
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $user->isDisabled() ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700' }}">
                                         {{ $user->roleLabel() }}
                                     </span>
                                 </td>

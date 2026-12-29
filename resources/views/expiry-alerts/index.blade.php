@@ -34,12 +34,12 @@
                         name="q"
                         value="{{ $search ?? '' }}"
                         placeholder="Search by client, product, or license key..."
-                        class="w-full sm:w-80 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                        class="w-full sm:w-80 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                     >
 
                     <select
                         name="status"
-                        class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                        class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                     >
                         <option value="">All Alerts</option>
 

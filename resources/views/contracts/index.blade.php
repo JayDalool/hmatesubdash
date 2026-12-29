@@ -50,7 +50,7 @@
                     @forelse($contracts as $contract)
                         @php $next = $contract->nextDue(); $overdue = $contract->overdueAmount(); @endphp
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
-                            <td class="px-5 py-3 font-medium"><a href="{{ route('contracts.show', $contract) }}" class="text-indigo-700 hover:underline">{{ $contract->number }}</a></td>
+                            <td class="px-5 py-3 font-medium"><a href="{{ route('contracts.show', $contract) }}" class="text-blue-700 hover:underline">{{ $contract->number }}</a></td>
                             <td class="px-5 py-3 text-slate-900">{{ $contract->client?->name }}</td>
                             <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $contract->start_date->format('Y-m-d') }} → {{ $contract->end_date?->format('Y-m-d') ?? 'open' }}</td>
                             <td class="px-5 py-3 text-right whitespace-nowrap">{{ Money::format($contract->value, $contract->currency) }}</td>

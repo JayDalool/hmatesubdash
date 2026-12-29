@@ -34,7 +34,7 @@
             @forelse($client->contracts as $contract)
                 @php $contractOverdue = $contract->overdueAmount(); @endphp
                 <tr class="border-t border-slate-100">
-                    <td class="px-4 py-2"><a href="{{ route('contracts.show', $contract) }}" class="text-indigo-700 hover:underline font-medium">{{ $contract->number }}</a></td>
+                    <td class="px-4 py-2"><a href="{{ route('contracts.show', $contract) }}" class="text-blue-700 hover:underline font-medium">{{ $contract->number }}</a></td>
                     <td class="px-4 py-2 text-slate-600 whitespace-nowrap">{{ $contract->start_date->format('Y-m-d') }} → {{ $contract->end_date?->format('Y-m-d') ?? 'open' }}</td>
                     <td class="px-4 py-2 text-right whitespace-nowrap">{{ Money::format($contract->value, $contract->currency) }}</td>
                     <td class="px-4 py-2 text-right whitespace-nowrap">{{ Money::format($contract->balance()) }}</td>
@@ -61,7 +61,7 @@
         <tbody>
             @forelse($client->quotations as $quotation)
                 <tr class="border-t border-slate-100">
-                    <td class="px-4 py-2"><a href="{{ route('quotations.show', $quotation) }}" class="text-indigo-700 hover:underline font-medium">{{ $quotation->number }}</a></td>
+                    <td class="px-4 py-2"><a href="{{ route('quotations.show', $quotation) }}" class="text-blue-700 hover:underline font-medium">{{ $quotation->number }}</a></td>
                     <td class="px-4 py-2 text-slate-600">{{ $quotation->issue_date->format('Y-m-d') }}</td>
                     <td class="px-4 py-2 text-right whitespace-nowrap">{{ Money::format($quotation->total(), $quotation->currency) }}</td>
                     <td class="px-4 py-2 text-slate-600">{{ $quotation->statusLabel() }}</td>

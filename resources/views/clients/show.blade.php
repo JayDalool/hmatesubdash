@@ -97,7 +97,7 @@
                     @foreach($tabs as $key => $label)
                         <button
                             data-tab="{{ $key }}"
-                            class="tab-btn w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition"
+                            class="tab-btn w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition"
                         >
                             {{ $label }}
                         </button>
@@ -211,7 +211,7 @@
                                                                     'created' => 'bg-emerald-100 text-emerald-700',
                                                                     'edited' => 'bg-amber-100 text-amber-700',
                                                                     'deleted' => 'bg-rose-100 text-rose-700',
-                                                                    'renewed', 'renew' => 'bg-indigo-100 text-indigo-700',
+                                                                    'renewed', 'renew' => 'bg-blue-100 text-blue-700',
                                                                     'suspended' => 'bg-blue-100 text-blue-700',
                                                                     default => 'bg-slate-100 text-slate-700',
                                                                 };
@@ -323,7 +323,7 @@
                                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
                                             <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-5 space-y-3">
                                                 <div class="flex items-center space-x-3">
-                                                    <div class="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-sm font-bold text-indigo-700">
+                                                    <div class="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center text-sm font-bold text-blue-700">
                                                         {{ strtoupper(substr($branch->name, 0, 1)) }}
                                                     </div>
                                                     <div>
@@ -419,10 +419,10 @@
                                                     <span class="text-xs text-slate-500 ml-2">· Inv. {{ $payment->invoice_reference }}</span>
                                                 @endif
                                                 @foreach($payment->attachments as $scan)
-                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-indigo-700 hover:underline ml-2">· Scan</a>
+                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-blue-700 hover:underline ml-2">· Scan</a>
                                                 @endforeach
                                                 @if($payment->branch)
-                                                    <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
+                                                    <span class="text-xs italic text-blue-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif
                                             </span>
                                             <span class="flex items-start gap-3">

@@ -8,13 +8,13 @@
     <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3">
         @foreach(config('leads.stages') as $key => $label)
             @php($row = $pipeline->get($key))
-            <a href="{{ route('leads.index', ['stage' => $key]) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === $key ? 'border-indigo-400' : 'border-slate-200' }}">
+            <a href="{{ route('leads.index', ['stage' => $key]) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === $key ? 'border-blue-400' : 'border-slate-200' }}">
                 <p class="text-sm text-slate-500">{{ $label }}</p>
                 <p class="mt-1 text-xl font-bold text-slate-900">{{ $row->leads ?? 0 }}</p>
                 <p class="text-xs text-slate-500">{{ \App\Support\Money::formatTotals($row->value ?? []) }}</p>
             </a>
         @endforeach
-        <a href="{{ route('leads.index', ['stage' => 'due']) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === 'due' ? 'border-indigo-400' : 'border-slate-200' }}">
+        <a href="{{ route('leads.index', ['stage' => 'due']) }}" class="bg-white rounded-2xl border shadow-sm p-4 hover:bg-slate-50 {{ $stage === 'due' ? 'border-blue-400' : 'border-slate-200' }}">
             <p class="text-sm text-slate-500">Follow-up due</p>
             <p class="mt-1 text-xl font-bold {{ $due ? 'text-rose-600' : 'text-slate-900' }}">{{ $due }}</p>
             <p class="text-xs text-slate-500">today or earlier</p>
@@ -53,7 +53,7 @@
                     @forelse($leads as $lead)
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
                             <td class="px-5 py-3">
-                                <a href="{{ route('leads.show', $lead) }}" class="font-medium text-indigo-700 hover:underline">{{ $lead->company_name }}</a>
+                                <a href="{{ route('leads.show', $lead) }}" class="font-medium text-blue-700 hover:underline">{{ $lead->company_name }}</a>
                                 <div class="text-xs text-slate-500">{{ $lead->contact_name }}</div>
                             </td>
                             <td class="px-5 py-3"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold {{ $lead->stageBadge() }}">{{ $lead->stageLabel() }}</span></td>

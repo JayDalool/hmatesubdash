@@ -22,7 +22,7 @@
 
     <section class="flex gap-2 text-sm">
         @foreach(['all' => 'All', 'at_risk' => 'Need attention'] as $key => $label)
-            <a href="{{ route('backups.index', ['show' => $key]) }}" class="px-4 py-2 rounded-xl border {{ $show === $key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
+            <a href="{{ route('backups.index', ['show' => $key]) }}" class="px-4 py-2 rounded-xl border {{ $show === $key ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
         @endforeach
     </section>
 
@@ -42,7 +42,7 @@
                 <tbody>
                     @forelse($targets as $target)
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
-                            <td class="px-5 py-3"><a href="{{ route('backups.show', $target) }}" class="font-medium text-indigo-700 hover:underline">{{ $target->name }}</a></td>
+                            <td class="px-5 py-3"><a href="{{ route('backups.show', $target) }}" class="font-medium text-blue-700 hover:underline">{{ $target->name }}</a></td>
                             <td class="px-5 py-3 text-slate-700">{{ $target->client?->name }}{{ $target->branch ? ' · ' . $target->branch->name : '' }}</td>
                             <td class="px-5 py-3 text-slate-600">{{ config('backups.types.' . $target->type) }}{{ $target->schedule ? ' · ' . $target->schedule : '' }}</td>
                             <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $target->last_success_at?->format('Y-m-d H:i') ?? 'never' }}</td>

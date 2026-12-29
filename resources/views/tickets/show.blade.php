@@ -16,7 +16,7 @@
         <div class="xl:col-span-2 space-y-4">
             @foreach($ticket->messages as $message)
                 @php
-                    $tone = $message->is_internal ? 'border-amber-200 bg-amber-50' : ($message->author_type === 'staff' ? 'border-indigo-200 bg-indigo-50' : 'border-slate-200 bg-white');
+                    $tone = $message->is_internal ? 'border-amber-200 bg-amber-50' : ($message->author_type === 'staff' ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-white');
                 @endphp
                 <article class="rounded-2xl border {{ $tone }} p-4 shadow-sm">
                     <header class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mb-2">
@@ -30,7 +30,7 @@
                     @if($message->attachments->isNotEmpty())
                         <ul class="mt-3 flex flex-wrap gap-2 text-xs">
                             @foreach($message->attachments as $attachment)
-                                <li><a href="{{ route('attachments.download', $attachment) }}" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-indigo-700 hover:underline">{{ $attachment->original_name }}</a></li>
+                                <li><a href="{{ route('attachments.download', $attachment) }}" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-blue-700 hover:underline">{{ $attachment->original_name }}</a></li>
                             @endforeach
                         </ul>
                     @endif
@@ -149,7 +149,7 @@
                             </li>
                             @if($canEdit && $delivery->status !== 'delivered')
                                 <li class="text-right">
-                                    <form method="POST" action="{{ route('tickets.deliveries.retry', [$ticket, $delivery]) }}">@csrf <button class="text-indigo-700 hover:underline">Retry now</button></form>
+                                    <form method="POST" action="{{ route('tickets.deliveries.retry', [$ticket, $delivery]) }}">@csrf <button class="text-blue-700 hover:underline">Retry now</button></form>
                                 </li>
                             @endif
                         @endforeach

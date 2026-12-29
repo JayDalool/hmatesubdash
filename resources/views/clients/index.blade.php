@@ -45,7 +45,7 @@
                             name="q"
                             placeholder="Search clients..."
                             value="{{ $search }}"
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                         />
                         <button type="submit" class="btn-primary btn-sm">
                             Search
@@ -57,7 +57,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                    <div class="bg-indigo-50 text-indigo-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-indigo-100">
+                    <div class="bg-blue-50 text-blue-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-blue-100">
                         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z" />
                         </svg>

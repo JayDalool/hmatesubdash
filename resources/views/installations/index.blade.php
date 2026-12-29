@@ -19,7 +19,7 @@
                     @forelse($installations as $installation)
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
                             <td class="px-5 py-3">
-                                <a href="{{ route('installations.show', $installation) }}" class="font-medium text-indigo-700 hover:underline">{{ $installation->name }}</a>
+                                <a href="{{ route('installations.show', $installation) }}" class="font-medium text-blue-700 hover:underline">{{ $installation->name }}</a>
                                 <div class="text-xs text-slate-500">{{ $installation->instance_id }}{{ $installation->product ? ' · ' . $installation->product->name : '' }}</div>
                             </td>
                             <td class="px-5 py-3 text-slate-700">{{ $installation->client?->name }}{{ $installation->branch ? ' · ' . $installation->branch->name : '' }}</td>
