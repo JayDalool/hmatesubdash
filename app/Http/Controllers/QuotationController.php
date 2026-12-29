@@ -352,10 +352,19 @@ class QuotationController extends Controller
             'items.*.unit_price' => 'required|numeric|min:0',
             'items.*.discount_percent' => 'nullable|numeric|min:0|max:100',
         ], [], [
+            'client_id' => 'client',
+            'tax_percent' => 'tax / fees %',
+            'notes' => 'notes and terms',
             'items' => 'quotation lines',
             'items.*.product_id' => 'product',
-            'items.*.unit_price' => 'price',
+            'items.*.subscription_plan_id' => 'plan',
             'items.*.branch_id' => 'branch',
+            'items.*.description' => 'line description',
+            'items.*.term' => 'term',
+            'items.*.periods' => 'number of terms',
+            'items.*.quantity' => 'quantity',
+            'items.*.unit_price' => 'price per term',
+            'items.*.discount_percent' => 'discount',
         ]);
 
         // A plan must belong to the product on the same line.
