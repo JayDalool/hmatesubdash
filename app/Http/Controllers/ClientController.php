@@ -7,42 +7,117 @@ use App\Http\Requests\UpdateClientRequest;
 use App\Models\AccessRequest;
 use App\Models\Attachment;
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
 use App\Models\SubscriptionPlan;
+use App\Models\Ticket;
 use App\Support\ClientPage;
+use App\Support\ListPage;
+use App\Support\Money;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
 {
     public function index(Request $request)
     {
-        $search = trim($request->input('q', ''));
-        $now = now();
+        $user = $request->user();
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $canTickets = $user->can('tickets.view');
+        $canCommercial = $user->can('commercial.view');
 
-        $query = Client::latest();
+        // Everything the columns need, loaded up front so the number of queries does not grow with
+        // the number of clients. Open tickets and overdue amounts only for users who may see them.
+        $query = Client::query()
+            ->withCount('branches')
+            ->with(['clientSubscriptions', 'productSubscriptions.plan', 'productSubscriptions.product'])
+            ->when($canTickets, fn ($q) => $q->withCount(['tickets as open_tickets_count' => fn ($t) => $t->whereIn('status', Ticket::OPEN_STATUSES)]))
+            ->when($canCommercial, fn ($q) => $q->with(['contracts.instalments', 'contracts.payments']));
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search, $request) {
+            $query->where(function ($q) use ($search, $user) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('location', 'like', "%{$search}%");
 
                 // Searching by host would reveal database details to users who cannot see them.
-                if ($request->user()->can('credentials.view')) {
+                if ($user->can('credentials.view')) {
                     $q->orWhere('db_host', 'like', "%{$search}%");
                 }
             });
         }
 
-        $clients = $query->with('clientSubscriptions')->get();
+        // A client's status comes from its licenses' dates (calculated, not stored), so the views,
+        // the sort and the pages are worked out here over every matching client. JCT has tens to
+        // low hundreds of clients, which is fine to hold in memory.
+        $rows = $query->get()->map(fn (Client $client) => $this->listRow($client, $canTickets, $canCommercial));
 
-        $statusCounts = $clients->countBy(fn (Client $c) => $c->subscriptionStatus());
-        $activeCount = $statusCounts->get('active', 0);
-        $expiringCount = $statusCounts->get('expiring', 0);
-        $expiredCount = $statusCounts->get('expired', 0);
-        $suspendedCount = $statusCounts->get('suspended', 0);
+        $viewOf = fn (array $row) => in_array($row['status'], ClientProductSubscription::MANUAL_STATUSES, true) ? 'suspended' : $row['status'];
+        $counts = $rows->countBy($viewOf);
+        $views = [
+            'all' => ['All', $rows->count(), null],
+            'active' => ['Active', $counts->get('active', 0), null],
+            'expiring' => ['Expiring', $counts->get('expiring', 0), 'warning'],
+            'expired' => ['Expired', $counts->get('expired', 0), 'critical'],
+            'suspended' => ['Suspended or cancelled', $counts->get('suspended', 0), null],
+            'none' => ['No license', $counts->get('none', 0), null],
+        ];
+        $view = ListPage::view($request, $views);
 
-        return view('clients.index', compact(
-            'clients', 'search', 'activeCount', 'expiringCount', 'expiredCount', 'suspendedCount'
-        ));
+        // A column the user cannot see cannot be sorted by either.
+        $columns = ['name' => 'asc', 'renewal' => 'asc']
+            + ($canTickets ? ['tickets' => 'desc'] : [])
+            + ($canCommercial ? ['overdue' => 'desc'] : []);
+        [$sort, $dir] = ListPage::sort($request, $columns, 'name');
+        $currency = Settings::currency();
+        $key = match ($sort) {
+            'name' => fn ($row) => mb_strtolower($row['client']->name),
+            // The date the column shows: the next renewal, or when the last license ended.
+            'renewal' => fn ($row) => $row['renewal']?->end_date->toDateString(),
+            'tickets' => fn ($row) => $row['open_tickets'],
+            // Amounts in different currencies are not added: the Settings currency decides, the
+            // others only break ties.
+            'overdue' => fn ($row) => [$row['overdue'][$currency] ?? 0, array_sum($row['overdue']) - ($row['overdue'][$currency] ?? 0)],
+        };
+
+        $shown = $view === 'all' ? $rows : $rows->filter(fn ($row) => $viewOf($row) === $view);
+        $clients = ListPage::paginate(
+            ListPage::sortRows($shown, $key, $dir, fn ($row) => [mb_strtolower($row['client']->name), $row['client']->id]),
+            $request
+        );
+
+        return view('clients.index', [
+            'clients' => $clients,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'total' => $rows->count(),
+            'running' => $rows->where('running', '>', 0)->count(),
+            'canTickets' => $canTickets,
+            'canCommercial' => $canCommercial,
+        ]);
+    }
+
+    // One row of the clients list. 'renewal' is the license the Next renewal column shows: the next
+    // one to renew (the client page's rule), or else the latest one if it has expired ('ended').
+    private function listRow(Client $client, bool $tickets, bool $commercial): array
+    {
+        $licenses = $client->productSubscriptions;
+        $next = ClientPage::nextRenewal($licenses);
+        $latest = $next ? null : $licenses->filter(fn ($s) => $s->end_date)->sortBy(fn ($s) => [$s->end_date->toDateString(), $s->id])->last();
+        $ended = $latest?->calculated_status === 'expired' ? $latest : null;
+
+        return [
+            'client' => $client,
+            'status' => $client->subscriptionStatus(),
+            'licenses' => $licenses->count(),
+            'running' => $licenses->filter(fn ($s) => in_array($s->calculated_status, ['active', 'expiring'], true))->count(),
+            'renewal' => $next ?? $ended,
+            'ended' => $ended !== null,
+            'open_tickets' => $tickets ? (int) $client->open_tickets_count : null,
+            'overdue' => $commercial
+                ? array_filter(Money::byCurrency($client->contracts->filter->isOpen(), fn ($c) => $c->overdueAmount(), fn ($c) => $c->currency), fn ($v) => $v > 0)
+                : [],
+        ];
     }
 
     public function create()

@@ -1,0 +1,271 @@
+<?php
+
+use App\Models\Branch;
+use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Contract;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\SubscriptionPlan;
+use App\Models\Ticket;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+// Today is Monday 15 March 2027 in every test here.
+beforeEach(function () {
+    Carbon::setTestNow('2027-03-15 10:00:00');
+    \App\Support\Settings::put(['currency' => 'USD']);
+    $this->hmate = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    $this->plus = SubscriptionPlan::create(['product_id' => $this->hmate->id, 'name' => 'PLUS', 'price' => 499]);
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+function lpUser(string $role): User
+{
+    return User::factory()->role($role)->create();
+}
+
+function lpLicense(Client $client, array $attributes = []): ClientProductSubscription
+{
+    return ClientProductSubscription::factory()->for($client)->create($attributes + ['subscription_plan_id' => null]);
+}
+
+function lpTicket(Client $client, string $status = 'new'): Ticket
+{
+    $ticket = new Ticket(['client_id' => $client->id, 'source' => 'manual', 'subject' => 'Printer', 'priority' => 'medium', 'status' => $status]);
+    $ticket->forceFill(['number' => Ticket::nextNumber()])->save();
+
+    return $ticket;
+}
+
+// An open contract with one instalment due on $due, unpaid.
+function lpContract(Client $client, float $value, string $due): Contract
+{
+    $contract = new Contract(['client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => $value, 'currency' => 'USD']);
+    $contract->number = Contract::nextNumber();
+    $contract->save();
+    $contract->instalments()->create(['due_date' => $due, 'amount' => $value]);
+
+    return $contract;
+}
+
+// Names of the clients on the page, in order.
+function lpClientNames($response): array
+{
+    return collect($response->viewData('clients')->items())->map(fn ($row) => $row['client']->name)->all();
+}
+
+test('the clients list is a table with licenses, next renewal, status, open tickets and overdue', function () {
+    $northgate = Client::factory()->create(['name' => 'Northgate Dental', 'location' => 'Northgate']);
+    Branch::create(['client_id' => $northgate->id, 'name' => 'Westside']);
+    Branch::create(['client_id' => $northgate->id, 'name' => 'Airport Road']);
+    lpLicense($northgate, ['subscription_plan_id' => $this->plus->id, 'term' => 'monthly', 'end_date' => '2027-04-09']);
+    lpLicense($northgate, ['term' => 'annual', 'end_date' => '2027-12-01']);
+    lpTicket($northgate);
+    lpTicket($northgate, 'closed');
+    lpContract($northgate, 3994, '2027-02-01');
+
+    $lakeside = Client::factory()->create(['name' => 'Lakeside Lab', 'location' => 'Lakeside']);
+    lpLicense($lakeside, ['subscription_plan_id' => $this->plus->id, 'term' => 'monthly', 'end_date' => '2027-02-04']);
+
+    $harbor = Client::factory()->create(['name' => 'Harbor Physio']);
+    lpLicense($harbor, ['end_date' => '2027-09-01', 'status' => 'suspended']);
+
+    Client::factory()->create(['name' => 'Oakwood Health']);
+
+    $this->actingAs(lpUser('admin'));
+    $this->get(route('clients.index'))->assertOk()
+        ->assertSeeText('4 clients · 1 with a running license')
+        ->assertSeeInOrder(['Client', 'Licenses', 'Next renewal', 'Status', 'Open tickets', 'Overdue'])
+        // Northgate: two running licenses, the monthly one renews next; one open ticket; overdue.
+        ->assertSeeText('Northgate · 2 branches')
+        ->assertSeeText('2 active')
+        ->assertSeeText('9 Apr 2027')
+        ->assertSeeText('PLUS · monthly · in 25 days')
+        ->assertSeeText('3,994.00 USD')
+        // Lakeside: its only license ended.
+        ->assertSeeText('None running')
+        ->assertSeeText('Ended 4 Feb 2027')
+        ->assertSeeText('39 days ago')
+        // Oakwood: never had one.
+        ->assertSeeText('No license')
+        ->assertSee(route('clients.show', $northgate))
+        ->assertViewHas('clients', function ($clients) use ($northgate, $harbor) {
+            $rows = collect($clients->items())->keyBy(fn ($row) => $row['client']->id);
+
+            return $rows[$northgate->id]['open_tickets'] === 1 && $rows[$northgate->id]['status'] === 'active'
+                && $rows[$harbor->id]['licenses'] === 1 && $rows[$harbor->id]['running'] === 0 && $rows[$harbor->id]['renewal'] === null;
+        });
+});
+
+test('each role sees only the columns and buttons it may use, and no row has Edit or Delete', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    lpContract($client, 120, '2027-02-01');
+
+    $columns = fn () => $this->get(route('clients.index'))->assertOk();
+
+    $this->actingAs(lpUser('admin'));
+    $columns()->assertSee('Open tickets')->assertSee('Overdue')->assertSee(route('clients.create'))
+        ->assertDontSee(route('clients.edit', $client))->assertDontSee('value="DELETE"', false);
+
+    $this->actingAs(lpUser('staff'));
+    $columns()->assertSee('Open tickets')->assertSee('Overdue')->assertSee(route('clients.create'));
+
+    // Technical and support see tickets but not money.
+    foreach (['technical', 'support'] as $role) {
+        $this->actingAs(lpUser($role));
+        $columns()->assertSee('Open tickets')->assertDontSee('Overdue')->assertDontSee('120.00 USD')->assertDontSee(route('clients.create'));
+    }
+
+    $this->actingAs(lpUser('viewer'));
+    $columns()->assertDontSee('Open tickets')->assertDontSee('Overdue')->assertDontSee(route('clients.create'))
+        ->assertDontSee(route('clients.edit', $client));
+
+    // A column the user cannot see cannot order the rows either.
+    $this->get(route('clients.index', ['sort' => 'overdue', 'dir' => 'desc']))
+        ->assertViewHas('sorting', fn ($s) => $s['column'] === 'name' && $s['dir'] === 'desc');
+});
+
+test('the status views count clients for the current search and show only their own clients', function () {
+    $make = function (string $name, ?array $license) {
+        $client = Client::factory()->create(['name' => $name]);
+        if ($license) {
+            lpLicense($client, $license);
+        }
+
+        return $client;
+    };
+    $make('Active Clinic', ['end_date' => '2027-12-01']);
+    $make('Expiring Clinic', ['term' => 'monthly', 'end_date' => '2027-03-18']);
+    $make('Expired Clinic', ['end_date' => '2027-03-01']);
+    $make('Suspended Clinic', ['end_date' => '2027-12-01', 'status' => 'suspended']);
+    $make('Cancelled Clinic', ['end_date' => '2027-12-01', 'status' => 'cancelled']);
+    $make('Terminated Lab', ['end_date' => '2027-01-01', 'status' => 'terminated']);
+    $make('New Clinic', null);
+
+    $this->actingAs(lpUser('viewer'));
+    $this->get(route('clients.index'))->assertOk()->assertViewHas('views', fn ($views) => collect($views)->map(fn ($v) => $v[1])->all()
+        === ['all' => 7, 'active' => 1, 'expiring' => 1, 'expired' => 1, 'suspended' => 3, 'none' => 1]);
+
+    expect(lpClientNames($this->get(route('clients.index', ['view' => 'suspended']))))->toBe(['Cancelled Clinic', 'Suspended Clinic', 'Terminated Lab'])
+        ->and(lpClientNames($this->get(route('clients.index', ['view' => 'none']))))->toBe(['New Clinic'])
+        ->and(lpClientNames($this->get(route('clients.index', ['view' => 'expiring']))))->toBe(['Expiring Clinic']);
+
+    // The counts follow the search; the view link keeps it.
+    $this->get(route('clients.index', ['q' => 'Clinic', 'view' => 'expired']))->assertOk()
+        ->assertSee('aria-current="true"', false)
+        ->assertSee(e(route('clients.index', ['q' => 'Clinic', 'view' => 'suspended'])), false)
+        ->assertViewHas('views', fn ($views) => $views['all'][1] === 6 && $views['suspended'][1] === 2);
+
+    // An unknown view shows everything.
+    expect(lpClientNames($this->get(route('clients.index', ['view' => 'nonsense']))))->toHaveCount(7);
+});
+
+test('search matches the name and the location, and an empty result offers to clear it', function () {
+    Client::factory()->create(['name' => 'Cedar Pharmacy', 'location' => 'Cedar Park']);
+    Client::factory()->create(['name' => 'Midtown Pediatrics', 'location' => 'Midtown']);
+    Client::factory()->create(['name' => 'Riverside Eye', 'location' => 'Cedar Park']);
+
+    $this->actingAs(lpUser('viewer'));
+    expect(lpClientNames($this->get(route('clients.index', ['q' => 'midtown']))))->toBe(['Midtown Pediatrics'])
+        ->and(lpClientNames($this->get(route('clients.index', ['q' => 'Cedar Park']))))->toBe(['Cedar Pharmacy', 'Riverside Eye']);
+
+    $this->get(route('clients.index', ['q' => 'nowhere', 'sort' => 'renewal']))->assertOk()
+        ->assertSeeText('No clients match “nowhere”.')
+        ->assertSee('Clear filters')
+        ->assertSee(route('clients.index', ['sort' => 'renewal']), false);
+});
+
+test('a list with no clients at all says so without a clear link', function () {
+    $this->actingAs(lpUser('viewer'));
+    $this->get(route('clients.index'))->assertOk()->assertSeeText('No clients yet.')->assertDontSee('Clear filters');
+});
+
+test('clients sort by name and by next renewal, soonest first, with no renewal last', function () {
+    $soon = Client::factory()->create(['name' => 'b Soon']);
+    lpLicense($soon, ['end_date' => '2027-04-01']);
+    $later = Client::factory()->create(['name' => 'A Later']);
+    lpLicense($later, ['end_date' => '2027-10-01']);
+    // Ended in February: the column shows that date, so it sorts by it.
+    $ended = Client::factory()->create(['name' => 'C Ended']);
+    lpLicense($ended, ['end_date' => '2027-02-01']);
+    Client::factory()->create(['name' => 'D Nothing']);
+
+    $this->actingAs(lpUser('viewer'));
+    expect(lpClientNames($this->get(route('clients.index'))))->toBe(['A Later', 'b Soon', 'C Ended', 'D Nothing'])
+        ->and(lpClientNames($this->get(route('clients.index', ['sort' => 'name', 'dir' => 'desc']))))->toBe(['D Nothing', 'C Ended', 'b Soon', 'A Later'])
+        ->and(lpClientNames($this->get(route('clients.index', ['sort' => 'renewal']))))->toBe(['C Ended', 'b Soon', 'A Later', 'D Nothing'])
+        ->and(lpClientNames($this->get(route('clients.index', ['sort' => 'renewal', 'dir' => 'desc']))))->toBe(['A Later', 'b Soon', 'C Ended', 'D Nothing']);
+
+    // The sorted column says so; its link flips the direction and keeps the search.
+    $this->get(route('clients.index', ['q' => 'e', 'sort' => 'renewal']))
+        ->assertSee('aria-sort="ascending"', false)
+        ->assertSee(e(route('clients.index', ['q' => 'e', 'sort' => 'renewal', 'dir' => 'desc'])), false);
+});
+
+test('clients sort by open tickets and by overdue for users who may see them', function () {
+    $few = Client::factory()->create(['name' => 'Few']);
+    lpTicket($few);
+    $many = Client::factory()->create(['name' => 'Many']);
+    lpTicket($many);
+    lpTicket($many, 'in_progress');
+    $owing = Client::factory()->create(['name' => 'Owing']);
+    lpContract($owing, 500, '2027-03-01');
+    // Due later: not overdue yet.
+    lpContract($few, 900, '2027-05-01');
+
+    $this->actingAs(lpUser('admin'));
+    expect(lpClientNames($this->get(route('clients.index', ['sort' => 'tickets']))))->toBe(['Many', 'Few', 'Owing'])
+        ->and(lpClientNames($this->get(route('clients.index', ['sort' => 'overdue']))))->toBe(['Owing', 'Few', 'Many']);
+});
+
+test('the clients list shows 25 per page and its page links keep the view, search and sort', function () {
+    foreach (range(1, 26) as $i) {
+        Client::factory()->create(['name' => sprintf('Clinic %02d', $i)]);
+    }
+
+    $this->actingAs(lpUser('viewer'));
+    $first = $this->get(route('clients.index', ['q' => 'Clinic', 'sort' => 'name', 'dir' => 'desc']))->assertOk()
+        ->assertSeeText('Showing 1–25 of 26');
+    expect(lpClientNames($first))->toHaveCount(25)->and(lpClientNames($first)[0])->toBe('Clinic 26');
+    $first->assertSee(e(route('clients.index', ['q' => 'Clinic', 'sort' => 'name', 'dir' => 'desc', 'page' => 2])), false);
+
+    $second = $this->get(route('clients.index', ['q' => 'Clinic', 'sort' => 'name', 'dir' => 'desc', 'page' => 2]))->assertOk()
+        ->assertSeeText('Showing 26–26 of 26');
+    expect(lpClientNames($second))->toBe(['Clinic 01']);
+
+    // Past the last page: the last page.
+    expect(lpClientNames($this->get(route('clients.index', ['page' => 9]))))->toBe(['Clinic 26']);
+});
+
+test('the clients list runs the same number of queries for few and for many clients', function () {
+    $add = function (int $n) {
+        foreach (range(1, $n) as $i) {
+            $client = Client::factory()->create();
+            Branch::create(['client_id' => $client->id, 'name' => 'Branch']);
+            lpLicense($client, ['subscription_plan_id' => $this->plus->id, 'end_date' => '2027-06-01']);
+            lpLicense($client, ['end_date' => '2027-01-01']);
+            lpTicket($client);
+            $contract = lpContract($client, 100, '2027-02-01');
+            Payment::create(['client_id' => $client->id, 'contract_id' => $contract->id, 'amount' => 40, 'currency' => 'USD', 'paid_at' => '2027-01-02']);
+        }
+    };
+    $count = function () {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('clients.index'))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $this->actingAs(lpUser('admin'));
+    $add(2);
+    // The first request also loads what later ones find cached (settings).
+    $count();
+    $small = $count();
+    $add(10);
+    expect($count())->toBe($small);
+});

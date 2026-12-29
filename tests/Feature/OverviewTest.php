@@ -263,6 +263,7 @@ test('prices and payments show the Settings currency, not a dollar sign', functi
     Payment::create(['client_id' => $client->id, 'amount' => 40, 'paid_at' => today()]);
 
     $this->actingAs(User::factory()->create());
-    $this->get(route('clients.index'))->assertSee('25.00 JOD')->assertDontSee('$25');
+    // License prices are on the licenses list (the clients list no longer shows one license's price).
+    $this->get(route('licenses.index'))->assertSeeText('25.00 JOD')->assertDontSee('$25');
     $this->get(route('clients.show', $client))->assertSee('40.00 JOD')->assertDontSee('$40');
 });

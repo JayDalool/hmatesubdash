@@ -133,11 +133,13 @@ test('client and branch status come from their primary subscription', function (
         ->and($none->subscriptionStatus())->toBe('none')
         ->and($branch->subscriptionStatus())->toBe('active');
 
+    // The clients list's status views count the same statuses.
     $this->get(route('clients.index'))->assertOk()
-        ->assertViewHas('activeCount', 1)
-        ->assertViewHas('expiringCount', 1)
-        ->assertViewHas('expiredCount', 1) // the client with no subscription is not expired
-        ->assertViewHas('suspendedCount', 1);
+        ->assertViewHas('views', fn ($views) => $views['active'][1] === 1
+            && $views['expiring'][1] === 1
+            && $views['expired'][1] === 1 // the client with no subscription is not expired
+            && $views['suspended'][1] === 1
+            && $views['none'][1] === 1);
 
     $this->get(route('dashboard'))->assertOk();
 
@@ -148,7 +150,7 @@ test('a client without a subscription is not counted or shown as expired', funct
     $this->actingAs(User::factory()->create());
     $new = Client::factory()->create(['name' => 'Brand New Clinic']);
 
-    $this->get(route('clients.index'))->assertOk()->assertViewHas('expiredCount', 0);
+    $this->get(route('clients.index'))->assertOk()->assertViewHas('views', fn ($views) => $views['expired'][1] === 0 && $views['none'][1] === 1);
     $this->get(route('clients.show', $new))->assertOk()->assertSee('No subscription')->assertDontSee('Expired');
 });
 

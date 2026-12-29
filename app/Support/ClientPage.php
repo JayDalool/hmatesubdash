@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 /**
  * What the client page shows. As on the dashboard, each area is only loaded for users who may see
@@ -130,19 +131,23 @@ class ClientPage
             ->values();
         $byStatus = $rows->countBy(fn (ClientProductSubscription $s) => $s->calculated_status);
 
-        // Suspended, cancelled and terminated licenses are not renewing.
-        $next = $rows->reject(fn ($s) => in_array($s->status, ClientProductSubscription::MANUAL_STATUSES, true))
-            ->filter(fn ($s) => $s->end_date && $s->end_date->gte(today()))
-            ->sortBy(fn ($s) => [$s->end_date->toDateString(), $s->id])
-            ->first();
-
         return [
             'rows' => $rows,
             'active' => $byStatus->get('active', 0),
             'expiring' => $byStatus->get('expiring', 0),
             'expired' => $byStatus->get('expired', 0),
-            'next' => $next,
+            'next' => self::nextRenewal($rows),
         ];
+    }
+
+    // The license that renews soonest: still running out to an end date today or later. Suspended,
+    // cancelled and terminated licenses are not renewing. The clients list uses the same rule.
+    public static function nextRenewal(Collection $licenses): ?ClientProductSubscription
+    {
+        return $licenses->reject(fn ($s) => in_array($s->status, ClientProductSubscription::MANUAL_STATUSES, true))
+            ->filter(fn ($s) => $s->end_date && $s->end_date->gte(today()))
+            ->sortBy(fn ($s) => [$s->end_date->toDateString(), $s->id])
+            ->first();
     }
 
     private static function payments(Client $client): array
