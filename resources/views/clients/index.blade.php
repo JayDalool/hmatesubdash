@@ -1,180 +1,108 @@
+{{-- The clients list. Rows from ClientController::index; Open tickets and Overdue only for users who may see them. --}}
+@use('App\Support\ListPage')
+@use('App\Support\Money')
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $date = fn ($date) => $date->format('j M Y');
+        $days = fn (int $n) => match (true) { $n === 0 => 'today', $n === 1 => 'in 1 day', $n > 1 => "in {$n} days", $n === -1 => '1 day ago', default => abs($n) . ' days ago' };
+        $sub = 'mt-px block text-xs font-normal text-gray-600';
+        $notes = [
+            'name' => ['asc' => 'Sorted by name', 'desc' => 'Sorted by name, Z to A'],
+            'renewal' => ['asc' => 'Soonest renewal first', 'desc' => 'Latest renewal first'],
+            'tickets' => ['asc' => 'Fewest open tickets first', 'desc' => 'Most open tickets first'],
+            'overdue' => ['asc' => 'Least overdue first', 'desc' => 'Most overdue first'],
+        ];
+        $filtered = $search !== '' || $view !== 'all';
+        $columns = 4 + ($canTickets ? 1 : 0) + ($canCommercial ? 1 : 0);
+    @endphp
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            {{-- Hero Header --}}
-            <section>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Management</p>
-                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">All Clients</h1>
-                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
-                            Manage clients, monitor subscription status, and access each client workspace.
-                        </p>
-                    </div>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        {{-- The result of a save or delete, and a refused delete sent back here. --}}
+        <x-flash />
 
-                    <div class="flex flex-wrap gap-2">
-                        @can('clients.edit')
-                        <a href="{{ route('clients.create') }}" class="btn-primary">
-                            + Add Client
-                        </a>
-                        @endcan
-                    </div>
-                </div>
-            </section>
+        <x-list.header title="Clients" :count="$total . ' ' . Str::plural('client', $total) . ' · ' . $running . ' with a running license'">
+            @can('clients.edit')
+                <x-slot:actions>
+                    <a href="{{ route('clients.create') }}" class="btn-primary">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Add client</a>
+                </x-slot:actions>
+            @endcan
+        </x-list.header>
 
-            {{-- A refused delete comes back here; without this it would look as if nothing happened. --}}
-            @if(session('success'))
-                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
-            @endif
-            @if(session('error'))
-                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ session('error') }}</div>
-            @endif
+        <div class="space-y-3">
+            <x-list.views :views="$views" :current="$view" label="Clients by license status" />
 
-            {{-- Search + Stats --}}
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-5">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                    <div>
-                        <h2 class="text-lg font-semibold text-slate-900">Client Directory</h2>
-                        <p class="text-sm text-slate-500">Search and browse all registered clients.</p>
-                    </div>
+            <x-list.filters :search="$search" placeholder="Name or location…" label="Search clients"
+                            :clear="$search !== '' ? ListPage::url(['q' => null]) : null" :note="$notes[$sorting['column']][$sorting['dir']]" />
 
-                    <form method="GET" action="{{ route('clients.index') }}" class="flex gap-2 w-full lg:w-auto">
-                        <input
-                            type="text"
-                            name="q"
-                            placeholder="Search clients..."
-                            value="{{ $search }}"
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                        />
-                        <button type="submit" class="btn-primary btn-sm">
-                            Search
-                        </button>
-                        @if($search !== '')
-                            <a href="{{ route('clients.index') }}" class="btn-ghost btn-sm">Reset</a>
-                        @endif
-                    </form>
-                </div>
+            <x-list.table :rows="$clients" caption="Clients">
+                <x-slot:head>
+                    <x-list.sort column="name" label="Client" :sorting="$sorting" />
+                    <th scope="col">Licenses</th>
+                    <x-list.sort column="renewal" label="Next renewal" :sorting="$sorting" />
+                    <th scope="col">Status</th>
+                    @if($canTickets)
+                        <x-list.sort column="tickets" label="Open tickets" :sorting="$sorting" align="right" />
+                    @endif
+                    @if($canCommercial)
+                        <x-list.sort column="overdue" label="Overdue" :sorting="$sorting" align="right" />
+                    @endif
+                </x-slot:head>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                    <div class="bg-blue-50 text-blue-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-blue-100">
-                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z" />
-                        </svg>
-                        <div>
-                            <h4 class="text-xl font-bold leading-none">{{ $clients->count() }}</h4>
-                            <p class="text-xs mt-1">Total</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-emerald-50 text-emerald-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-emerald-100">
-                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2l4-4m6 2a9 9 0 11-18 0a9 9 0 0118 0z" />
-                        </svg>
-                        <div>
-                            <h4 class="text-xl font-bold leading-none">{{ $activeCount }}</h4>
-                            <p class="text-xs mt-1">Active</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-amber-50 text-amber-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-amber-100">
-                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0a9 9 0 0118 0z" />
-                        </svg>
-                        <div>
-                            <h4 class="text-xl font-bold leading-none">{{ $expiringCount }}</h4>
-                            <p class="text-xs mt-1">Expiring</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-rose-50 text-rose-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-rose-100">
-                        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                        <div>
-                            <h4 class="text-xl font-bold leading-none">{{ $expiredCount }}</h4>
-                            <p class="text-xs mt-1">Expired</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {{-- Client Grid --}}
-            <section class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h2 class="text-lg font-semibold text-slate-900">Client Cards</h2>
-                        <p class="text-sm text-slate-500">Open, edit, or remove client records.</p>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
-                    @forelse($clients as $client)
-                        @php
-                            $subscription = $client->primarySubscription();
-                            $statusKey = $client->subscriptionStatus();
-                            $status = [\App\Models\ClientProductSubscription::statusLabel($statusKey), \App\Models\ClientProductSubscription::statusBadge($statusKey)];
-                        @endphp
-
-                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
-                            <a href="{{ route('clients.show', $client) }}" class="block p-5 space-y-3">
-                                <div class="flex items-center gap-3">
-                                    @if($client->logo_path)
-                                        <img src="{{ asset('storage/'.$client->logo_path) }}" class="h-11 w-11 rounded-full object-cover" alt="Logo" />
-                                    @else
-                                        <div class="h-11 w-11 rounded-full bg-slate-200 flex items-center justify-center text-sm font-bold text-slate-700">
-                                            {{ strtoupper(substr($client->name, 0, 1)) }}
-                                        </div>
-                                    @endif
-
-                                    <div>
-                                        <h3 class="text-md font-semibold text-slate-900">{{ $client->name }}</h3>
-                                        @can('credentials.view')
-                                        <p class="text-xs text-slate-500">{{ $client->db_host }}</p>
-                                        @endcan
-                                    </div>
-                                </div>
-
-                                <div class="text-xs text-slate-600 space-y-1">
-                                    <p><strong>Start:</strong> {{ $subscription?->start_date?->toDateString() ?? 'N/A' }}</p>
-                                    <p><strong>End:</strong> {{ $subscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
-                                </div>
-
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $status[1] }}">
-                                    {{ $status[0] }}
-                                </span>
-                            </a>
-
-                            <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
-                                @can('clients.edit')
-                                <a href="{{ route('clients.edit', $client) }}" class="btn-primary btn-sm">
-                                    Edit
-                                </a>
-                                @endcan
-
-                                @can('clients.delete')
-                                <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Are you sure?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn-danger btn-sm">
-                                        Delete
-                                    </button>
-                                </form>
-                                @endcan
-                            </div>
-                        </div>
-                    @empty
-                        <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
-                            @if($search !== '')
-                                No clients found matching <strong>{{ $search }}</strong>.
-                            @else
-                                No clients have been added yet.
+                @forelse($clients as $row)
+                    @php
+                        $client = $row['client'];
+                        $place = collect([$client->location, $client->branches_count ? $client->branches_count . ' ' . Str::plural('branch', $client->branches_count) : null])->filter()->implode(' · ');
+                        $renewal = $row['renewal'];
+                    @endphp
+                    <tr>
+                        <td data-cell="main">
+                            <a href="{{ route('clients.show', $client) }}" class="rounded-sm font-medium text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $client->name }}</a>
+                            @if($place !== '')
+                                <span class="{{ $sub }}">{{ $place }}</span>
                             @endif
-                        </div>
-                    @endforelse
-                </div>
-            </section>
+                        </td>
+                        <td>{{ $row['running'] ? $row['running'] . ' active' : ($row['licenses'] ? 'None running' : 'None') }}</td>
+                        <td @class(['max-sm:!hidden' => ! $renewal])>
+                            @if($renewal)
+                                {{ $row['ended'] ? 'Ended ' : '' }}{{ $date($renewal->end_date) }}
+                                <span class="{{ $sub }} max-sm:inline"><span class="sm:hidden" aria-hidden="true">· </span>{{ $renewal->plan?->name ?? $renewal->product?->name }}{{ $renewal->term ? ' · ' . $renewal->term : '' }} · <span @class([
+                                    'font-medium text-[#7a5200]' => $renewal->calculated_status === 'expiring',
+                                    'font-medium text-[#a32222]' => $row['ended'],
+                                ])>{{ $days((int) today()->diffInDays($renewal->end_date, false)) }}</span></span>
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
+                        <td data-cell="status"><x-list.badge :status="$row['status']" /></td>
+                        @if($canTickets)
+                            <td @class(['text-right tabular-nums', 'max-sm:!hidden' => ! $row['open_tickets']])>
+                                <span class="text-gray-400 sm:hidden">Open tickets</span>
+                                <span @class(['text-gray-400' => ! $row['open_tickets']])>{{ $row['open_tickets'] }}</span>
+                            </td>
+                        @endif
+                        @if($canCommercial)
+                            <td @class(['text-right tabular-nums', 'max-sm:!hidden' => ! $row['overdue']])>
+                                @if($row['overdue'])
+                                    <span class="text-gray-400 sm:hidden">Overdue</span>
+                                    <span class="font-medium text-[#a32222]">{{ Money::formatTotals($row['overdue']) }}</span>
+                                @else
+                                    <span class="text-gray-400">—</span>
+                                @endif
+                            </td>
+                        @endif
+                    </tr>
+                @empty
+                    <x-list.empty :colspan="$columns" :clear="$filtered ? ListPage::url(['q' => null, 'view' => null]) : null">
+                        @if(! $filtered)
+                            No clients yet.
+                        @elseif($search !== '')
+                            No clients match “{{ $search }}”{{ $view !== 'all' ? ' in this view' : '' }}.
+                        @else
+                            No clients match this view.
+                        @endif
+                    </x-list.empty>
+                @endforelse
+            </x-list.table>
         </div>
     </div>
 </x-app-layout>

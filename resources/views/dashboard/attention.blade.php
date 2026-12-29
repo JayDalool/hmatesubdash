@@ -7,7 +7,7 @@
 <section class="{{ $card }} {{ $fill }}" aria-labelledby="attention-heading">
     <div class="flex items-baseline gap-2">
         <h2 id="attention-heading" class="text-sm font-semibold">Needs attention</h2>
-        <a href="{{ route('expiry-alerts.index') }}" class="{{ $link }} ml-auto">Expiry alerts</a>
+        <a href="{{ route('licenses.index', ['view' => 'renewal']) }}" class="{{ $link }} ml-auto">Licenses needing renewal</a>
     </div>
     <p class="mb-3 mt-0.5 text-[13px] text-gray-600">
         Most urgent first{{ $attention['total'] > count($attention['items']) ? ' · ' . count($attention['items']) . ' of ' . $attention['total'] . ' shown' : '' }}

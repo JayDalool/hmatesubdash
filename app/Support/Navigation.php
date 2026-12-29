@@ -18,7 +18,6 @@ class Navigation
         'Customers' => [
             ['Clients', 'clients.index', ['clients.*', 'branches.*'], 'clients.view', 'building-office-2'],
             ['Licenses', 'licenses.index', ['licenses.*'], 'clients.view', 'key'],
-            ['Expiry Alerts', 'expiry-alerts.index', ['expiry-alerts.*'], 'clients.view', 'bell'],
         ],
         'Sales' => [
             ['Leads', 'leads.index', ['leads.*'], 'leads.view', 'funnel'],

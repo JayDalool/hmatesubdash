@@ -6,8 +6,7 @@ This Laravel Subscription Portal is used to manage:
 
 - Clients
 - Products
-- Product Licenses
-- Expiry Alerts
+- Product Licenses (with a Needs renewal view for expiring and expired licenses)
 - Branches
 - Contacts
 - Payments
@@ -31,7 +30,7 @@ The system is intended for internal company use and gives staff a central place 
 - Client creation, editing, viewing, and deletion
 - Product management with active/inactive status
 - Product license management with expiry tracking
-- Expiry alert dashboard for expiring and expired licenses
+- Licenses list with a Needs renewal view for expiring and expired licenses
 - Branch, contact, and payment management per client
 - Subscription and price history tracking
 - Activity logging for license changes
@@ -327,7 +326,7 @@ After signing in, the main workflows are:
 2. Add branch, contact, and payment records as needed
 3. Add products
 4. Assign product licenses to clients
-5. Monitor expiry alerts
+5. Check Licenses → Needs renewal for expiring and expired licenses
 6. Review activity logs and subscription history
 7. Save client or branch database credentials when required
 

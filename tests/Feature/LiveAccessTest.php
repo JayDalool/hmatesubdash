@@ -291,10 +291,10 @@ test('a technician who is also an approver is not asked to approve their own wor
 test('a client named in access requests cannot be deleted, so the audit trail stays', function () {
     requestAccess($this);
 
-    $this->actingAs($this->admin)->from(route('clients.index'))->delete(route('clients.destroy', $this->client))
-        ->assertRedirect(route('clients.index'))->assertSessionHas('error');
+    $this->actingAs($this->admin)->from(route('clients.edit', $this->client))->delete(route('clients.destroy', $this->client))
+        ->assertRedirect(route('clients.edit', $this->client))->assertSessionHas('error');
     expect(Client::find($this->client->id))->not->toBeNull();
-    $this->get(route('clients.index'))->assertSee('kept for the audit trail, so it cannot be deleted');
+    $this->get(route('clients.edit', $this->client))->assertSee('kept for the audit trail, so it cannot be deleted');
 
     // Without access requests, a client can still be deleted.
     $unused = Client::factory()->create();

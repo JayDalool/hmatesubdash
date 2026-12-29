@@ -13,15 +13,8 @@
                     </div>
                 </section>
 
-                @if($errors->any())
-                    <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                        <ul class="list-disc pl-4 space-y-1">
-                            @foreach($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
+                {{-- Field errors, and a refused delete sent back here. --}}
+                <x-flash />
 
                 <section class="form-card w-full">
                     <form action="{{ route('clients.update', $client) }}" method="POST" class="space-y-6">
@@ -52,6 +45,24 @@
                         </div>
                     </form>
                 </section>
+
+                {{-- ClientController::destroy refuses a client with money, ticket or live-access records and
+                     comes back here with the reason. --}}
+                @can('clients.delete')
+                    <section class="rounded-[10px] border border-black/[.08] bg-white px-4 py-4 text-sm text-gray-900 sm:px-5" aria-labelledby="delete-client-heading">
+                        <h2 id="delete-client-heading" class="text-sm font-semibold">Delete client</h2>
+                        <p class="mt-0.5 text-[13px] text-gray-600">
+                            Deletes {{ $client->name }} with its branches, contacts, notes, licenses, attachments, installations, stored credentials and backup records.
+                            A client with quotations, contracts, payments, tickets or live-access requests cannot be deleted; those records are kept.
+                        </p>
+                        <form method="POST" action="{{ route('clients.destroy', $client) }}" class="mt-3"
+                              onsubmit="return confirm('Delete this client? Its branches, contacts, notes, licenses, attachments, installations, stored credentials and backup records are deleted with it. This cannot be undone.')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn-danger btn-sm">Delete client</button>
+                        </form>
+                    </section>
+                @endcan
             </div>
         </div>
     </div>
