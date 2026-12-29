@@ -221,3 +221,28 @@ test('a line under a gapped key is named by its place in the list', function () 
     expect(session('errors')->first('items.7.unit_price'))->toStartWith('Line 2: price per term × quantity')
         ->and(session('errors')->first('items.9.subscription_plan_id'))->toBe('Line 3: the plan belongs to a different product.');
 });
+
+test('a line whose list price is over the limit is refused even when its discount brings it under', function () {
+    // 60,000,000 × 2 = 120,000,000 before discount, the subscription's list price; 60,000,000 after.
+    $line = ['unit_price' => '60000000', 'quantity' => 2, 'discount_percent' => 50];
+
+    $this->post(route('quotations.store'), limitsQuotation($this->client, $this->product, [$line]))
+        ->assertSessionHasErrors('items.0.unit_price');
+    expect(Quotation::count())->toBe(0);
+
+    $quotation = overLimitQuotation($this->client, $this->product, $line);
+    $this->post(route('quotations.accept', $quotation), ['start_date' => '2027-01-10'])->assertSessionHas('error');
+    expect($quotation->fresh()->status)->toBe('sent')
+        ->and(Contract::count())->toBe(0)
+        ->and(ClientProductSubscription::count())->toBe(0);
+});
+
+test('the total is checked only once every line and the tax are valid', function (array $extraLine, array $overrides, string $error) {
+    $over = ['unit_price' => '99999999.99', 'periods' => 101]; // 10,099,999,998.99
+
+    $this->post(route('quotations.store'), limitsQuotation($this->client, $this->product, array_filter([$over, $extraLine]), $overrides))
+        ->assertSessionHasErrors($error)->assertSessionDoesntHaveErrors('total');
+})->with([
+    'a line with an invalid quantity' => [['unit_price' => '100', 'quantity' => 'x'], [], 'items.1.quantity'],
+    'an invalid tax' => [[], ['tax_percent' => 'abc'], 'tax_percent'],
+]);
