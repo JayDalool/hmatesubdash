@@ -95,7 +95,9 @@
         <section class="{{ $card }}" aria-labelledby="client-contacts-heading">
             <div class="flex items-baseline gap-2">
                 <h2 id="client-contacts-heading" class="text-sm font-semibold">Contacts</h2>
-                <a href="{{ $tabUrl('people') }}" class="{{ $link }} ml-auto" @click.prevent="open('people')">{{ $client->contacts->isEmpty() ? 'Manage' : 'All ' . $client->contacts->count() }}</a>
+                @if($client->contacts->isNotEmpty() || $user->can('clients.edit'))
+                    <a href="{{ $tabUrl('people') }}" class="{{ $link }} ml-auto" @click.prevent="open('people')">{{ $client->contacts->isEmpty() ? 'Manage' : 'All ' . $client->contacts->count() }}</a>
+                @endif
             </div>
             @if($client->contacts->isEmpty())
                 <p class="mt-2 text-[13px] text-gray-600">No contacts yet.</p>
@@ -121,7 +123,11 @@
         <section class="{{ $card }}" aria-labelledby="client-branches-heading">
             <div class="flex items-baseline gap-2">
                 <h2 id="client-branches-heading" class="text-sm font-semibold">Branches</h2>
-                <a href="{{ $tabUrl('people') }}" class="{{ $link }} ml-auto" @click.prevent="open('people')">Manage</a>
+                @if($user->can('clients.edit'))
+                    <a href="{{ $tabUrl('people') }}" class="{{ $link }} ml-auto" @click.prevent="open('people')">Manage</a>
+                @elseif($client->branches->isNotEmpty())
+                    <a href="{{ $tabUrl('people') }}" class="{{ $link }} ml-auto" @click.prevent="open('people')">All {{ $client->branches->count() }}</a>
+                @endif
             </div>
             @if($client->branches->isEmpty())
                 <p class="mt-2 text-[13px] text-gray-600">No branches.</p>

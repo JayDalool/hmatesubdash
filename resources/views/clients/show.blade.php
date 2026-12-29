@@ -43,8 +43,9 @@
 
         $status = $statuses[$client->subscriptionStatus()] ?? $statuses['none'];
         $website = $client->link && in_array(strtolower((string) parse_url($client->link, PHP_URL_SCHEME)), ['http', 'https'], true) ? $client->link : null;
+        $paymentButton = $user->can('payments.edit') && isset($page['payments']);
         // The record-payment form opens for a refused payment, or from the header button without JavaScript.
-        $paying = $user->can('payments.edit') && isset($page['payments']) && (old('_form') === 'payment' || request('record') === 'payment');
+        $paying = $paymentButton && (old('_form') === 'payment' || request('record') === 'payment');
     @endphp
 
     <div x-data="clientPage(@js(array_keys($tabs)), @js($tab), @js($paying))"
@@ -76,6 +77,7 @@
                         @endif
                     </div>
                 </div>
+                @if($user->can('tickets.edit') || $user->can('clients.edit') || $paymentButton)
                 <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
                     @can('tickets.edit')
                         <a href="{{ route('tickets.create', ['client_id' => $client->id]) }}" class="btn-secondary">+ Ticket</a>
@@ -83,11 +85,12 @@
                     @can('clients.edit')
                         <a href="{{ route('clients.edit', $client) }}" class="btn-secondary">Edit</a>
                     @endcan
-                    @if($user->can('payments.edit') && isset($page['payments']))
+                    @if($paymentButton)
                         <a href="{{ route('clients.show', [$client, 'tab' => 'money', 'record' => 'payment']) }}" class="btn-primary flex-1 sm:flex-none"
                            @click.prevent="recordPayment()">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Record payment</a>
                     @endif
                 </div>
+                @endif
             </div>
         </div>
 
