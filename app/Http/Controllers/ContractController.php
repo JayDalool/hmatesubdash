@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\DocumentNumber;
+use App\Support\ListPage;
 use App\Support\Money;
 use App\Support\Settings;
 use Carbon\Carbon;
@@ -17,31 +18,83 @@ class ContractController extends Controller
 {
     public function index(Request $request)
     {
-        $search = trim((string) $request->query('q', ''));
+        // The old status select and "Overdue only" box are views now; their addresses still work.
         $status = $request->query('status');
-        $onlyOverdue = $request->boolean('overdue');
+        $old = $request->boolean('overdue') ? 'overdue' : (is_string($status) && array_key_exists($status, Contract::STATUSES) ? $status : null);
+        if ($old && ! $request->has('view')) {
+            return redirect(ListPage::url(['overdue' => null, 'status' => null, 'view' => $old]));
+        }
 
-        $contracts = Contract::with(['client', 'instalments', 'payments'])
-            ->when($status, fn ($q) => $q->where('status', $status))
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        // Only clients that have contracts are worth filtering by.
+        $clients = Client::whereIn('id', Contract::select('client_id'))->orderBy('name')->pluck('name', 'id');
+        $client = $request->query('client_id');
+        $client = is_string($client) && $clients->has($client) ? (int) $client : null;
+
+        $contracts = Contract::with(['client:id,name', 'instalments', 'payments'])
+            ->when($client, fn ($q) => $q->where('client_id', $client))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('number', 'like', "%{$search}%")
                 ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))))
-            ->latest('start_date')->latest('id')
             ->get();
 
-        if ($onlyOverdue) {
-            $contracts = $contracts->filter(fn (Contract $c) => $c->overdueAmount() > 0)->values();
-        }
+        // Overdue, balance and next due come from the payment schedule (calculated, not stored), so
+        // the views, the sort and the pages are worked out here over every matching contract.
+        $rows = $contracts->map(fn (Contract $c) => [
+            'contract' => $c,
+            'paid' => $c->paidTotal(),
+            'balance' => $c->balance(),
+            'overdue' => $c->overdueAmount(),
+            'next' => $c->nextDue(),
+        ]);
 
-        $open = $contracts->filter->isOpen();
+        $counts = $rows->countBy(fn ($row) => $row['contract']->status);
+        $views = ['all' => ['All', $rows->count(), null], 'overdue' => ['Overdue', $rows->where('overdue', '>', 0)->count(), 'critical']];
+        foreach (Contract::STATUSES as $status => $label) {
+            $views[$status] = [$label, $counts->get($status, 0), null];
+        }
+        $view = ListPage::view($request, $views);
+
+        $columns = ['start' => 'desc', 'client' => 'asc', 'value' => 'desc', 'balance' => 'desc', 'overdue' => 'desc', 'next' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'start');
+        $key = match ($sort) {
+            'start' => fn ($row) => $row['contract']->start_date->toDateString(),
+            'client' => fn ($row) => mb_strtolower($row['contract']->client?->name ?? ''),
+            'value' => fn ($row) => (float) $row['contract']->value,
+            'balance' => fn ($row) => $row['balance'],
+            'overdue' => fn ($row) => $row['overdue'],
+            'next' => fn ($row) => $row['next']?->due_date->toDateString(),
+        };
+
+        $shown = match ($view) {
+            'all' => $rows,
+            'overdue' => $rows->where('overdue', '>', 0),
+            default => $rows->filter(fn ($row) => $row['contract']->status === $view),
+        };
+        // Ties: the latest start first, as the list was ordered before.
+        $then = fn ($row) => [-$row['contract']->start_date->getTimestamp(), -$row['contract']->id];
+
+        // Totals of the draft and active contracts in the view, per currency.
+        $open = $shown->filter(fn ($row) => $row['contract']->isOpen());
+        $currency = fn ($row) => $row['contract']->currency;
         $totals = [
-            'value' => Money::byCurrency($open, fn ($c) => $c->value, fn ($c) => $c->currency),
-            'paid' => Money::byCurrency($open, fn ($c) => $c->paidTotal(), fn ($c) => $c->currency),
-            'balance' => Money::byCurrency($open, fn ($c) => $c->balance(), fn ($c) => $c->currency),
-            'overdue' => Money::byCurrency($open, fn ($c) => $c->overdueAmount(), fn ($c) => $c->currency),
+            'value' => Money::byCurrency($open, fn ($row) => $row['contract']->value, $currency),
+            'paid' => Money::byCurrency($open, fn ($row) => $row['paid'], $currency),
+            'balance' => Money::byCurrency($open, fn ($row) => $row['balance'], $currency),
+            'overdue' => Money::byCurrency($open, fn ($row) => $row['overdue'], $currency),
         ];
 
-        return view('contracts.index', compact('contracts', 'totals', 'search', 'status', 'onlyOverdue'));
+        return view('contracts.index', [
+            'contracts' => ListPage::paginate(ListPage::sortRows($shown, $key, $dir, $then), $request),
+            'totals' => $totals,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'clients' => $clients,
+            'client' => $client,
+            'open' => $rows->filter(fn ($row) => $row['contract']->isOpen())->count(),
+        ]);
     }
 
     public function create(Request $request)
