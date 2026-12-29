@@ -38,15 +38,14 @@ class InstallationController extends Controller
         [$sort, $dir] = ListPage::sort($request, $columns, 'client');
 
         // $dir is asc or desc (ListPage::sort), never the request's own text.
-        $installations = $filtered()->with(['client:id,name', 'branch:id,name', 'product:id,name'])
+        $installations = ListPage::paginateQuery($filtered()->with(['client:id,name', 'branch:id,name', 'product:id,name'])
             ->withCount(['deliveries as failed_deliveries_count' => fn ($q) => $q->where('status', 'failed')])
             ->when($view !== 'all', fn ($q) => $q->where('status', $view))
             ->when($sort === 'name', fn ($q) => $q->orderBy('name', $dir))
             ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'installations.client_id'), $dir)->orderBy('name'))
             // Never called goes last either way.
             ->when($sort === 'seen', fn ($q) => $q->orderByRaw('last_seen_at is null')->orderBy('last_seen_at', $dir))
-            ->orderBy('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy('id'));
 
         return view('installations.index', [
             'installations' => $installations,

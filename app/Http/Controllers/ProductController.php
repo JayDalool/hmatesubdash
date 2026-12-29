@@ -36,10 +36,9 @@ class ProductController extends Controller
         [$sort, $dir] = ListPage::sort($request, $columns, 'name');
 
         // $dir is asc or desc (ListPage::sort), never the request's own text.
-        $products = $filtered()
+        $products = ListPage::paginateQuery($filtered()
             ->when($view !== 'all', fn ($q) => $q->where('is_active', $view === 'active'))
-            ->orderBy('name', $dir)->orderBy('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy('name', $dir)->orderBy('id'));
 
         return view('products.index', [
             'products' => $products,

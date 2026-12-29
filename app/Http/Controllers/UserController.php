@@ -38,11 +38,10 @@ class UserController extends Controller
         [$sort, $dir] = ListPage::sort($request, $columns, 'name');
 
         // $sort is a whitelisted column and $dir asc or desc (ListPage::sort).
-        $users = $filtered()
+        $users = ListPage::paginateQuery($filtered()
             ->when($view === 'active', fn ($q) => $q->where(fn ($q) => $q->where('role', '!=', 'disabled')->orWhereNull('role')))
             ->when($view === 'disabled', fn ($q) => $q->where('role', 'disabled'))
-            ->orderBy($sort, $dir)->orderBy('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy($sort, $dir)->orderBy('id'));
 
         return view('users.index', [
             'users' => $users,

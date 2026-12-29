@@ -5,8 +5,13 @@ use App\Models\AccessRequest;
 use App\Models\BackupTarget;
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\Installation;
+use App\Models\Lead;
+use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\VaultCredential;
 use Illuminate\Support\Facades\Mail;
 
 function followupsUser(string $role): User
@@ -214,3 +219,36 @@ test('a refused vault save does not keep the secret in the session', function ()
     $this->post(route('clients.db.store', $client), ['db_host' => '', 'db_password' => 'pw-marker-db'])->assertSessionHasErrors('db_host');
     expect(session()->getOldInput())->toHaveKey('db_host')->not->toHaveKey('db_password');
 });
+
+// The other lists paged in SQL: one row each is enough to show a page past the end lands on the
+// last page (the tickets test above covers a second page).
+test('the lists paged in SQL show the last page for a page past the end', function (string $route, string $rows, Closure $make) {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $make($client);
+    $this->actingAs(followupsUser('admin'));
+
+    $page = $this->get(route($route, ['sort' => 'nonsense', 'page' => 7]))->assertOk()->viewData($rows);
+    expect($page->total())->toBeGreaterThan(0)
+        ->and($page->currentPage())->toBe(1)
+        ->and($page->count())->toBe($page->total());
+})->with([
+    'products' => ['products.index', 'products', fn () => Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true])],
+    'users' => ['users.index', 'users', fn () => null],
+    'installations' => ['installations.index', 'installations', fn (Client $client) => (new Installation)->forceFill([
+        'client_id' => $client->id, 'name' => 'North H-Mate', 'instance_id' => 'hm-north-01', 'status' => 'active',
+    ])->save()],
+    'live access' => ['access.index', 'requests', function (Client $client) {
+        $tech = followupsUser('technical');
+        (new AccessRequest(['client_id' => $client->id, 'environment' => 'production', 'reason' => 'Check printer', 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]))
+            ->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id, 'status' => 'pending'])->save();
+    }],
+    'vault' => ['vault.index', 'credentials', function (Client $client) {
+        $credential = new VaultCredential(['client_id' => $client->id, 'label' => 'Server login', 'kind' => 'server']);
+        $credential->secret = 'Fake-Secret-9f3k';
+        $credential->save();
+    }],
+    'quotations' => ['quotations.index', 'quotations', fn (Client $client) => (new Quotation([
+        'client_id' => $client->id, 'status' => 'draft', 'issue_date' => '2027-03-01', 'currency' => 'USD', 'tax_percent' => 0,
+    ]))->forceFill(['number' => Quotation::nextNumber()])->save()],
+    'leads' => ['leads.index', 'leads', fn () => (new Lead(['company_name' => 'Lakeside Clinic']))->forceFill(['stage' => 'new'])->save()],
+]);

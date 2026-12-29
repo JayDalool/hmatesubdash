@@ -65,14 +65,13 @@ class LeadController extends Controller
 
         $columns = ['company' => 'asc', 'value' => 'desc', 'followup' => 'asc'];
         [$sort, $dir] = ListPage::sort($request, $columns, 'followup');
-        $leads = $scopes[$view]($filtered())->with(['product:id,name', 'owner:id,name'])
+        $leads = ListPage::paginateQuery($scopes[$view]($filtered())->with(['product:id,name', 'owner:id,name'])
             // $dir is asc or desc (ListPage::sort), never the request's own text.
             ->when($sort === 'company', fn ($q) => $q->orderByRaw('lower(company_name) ' . $dir))
             ->when($sort === 'value', fn ($q) => $q->orderByRaw('expected_value is null')->orderBy('expected_value', $dir))
             // The default, as before: the soonest follow-up first, leads without one last.
             ->when($sort === 'followup', fn ($q) => $q->orderByRaw('next_follow_up_on is null')->orderBy('next_follow_up_on', $dir))
-            ->latest('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->latest('id'));
 
         return view('leads.index', [
             'leads' => $leads,
