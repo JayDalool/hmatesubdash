@@ -108,3 +108,37 @@ test('Edit client refuses an empty name instead of failing to save it', function
         ->assertRedirect($edit)->assertSessionHasErrors(['name' => 'The name field is required.']);
     expect($client->fresh()->only('name', 'location'))->toBe(['name' => 'Cedar Pharmacy', 'location' => 'Winnipeg']);
 });
+
+// A page number past the end (an old bookmark, or rows closed since) shows the last page, as on
+// the lists paged in PHP, with the links keeping the rest of the query.
+test('the tickets list shows the last page for a page past the end', function () {
+    $client = Client::factory()->create();
+    foreach (range(1, 27) as $i) {
+        $ticket = new Ticket(['client_id' => $client->id, 'source' => 'manual', 'subject' => "Printer {$i}", 'priority' => 'medium', 'status' => 'new']);
+        $ticket->forceFill(['number' => sprintf('T-2027-%04d', $i), 'created_at' => now()->addMinutes($i)])->save();
+    }
+    $this->actingAs(followupsUser('support'));
+
+    $page = $this->get(route('tickets.index', ['view' => 'all', 'sort' => 'received', 'page' => 999]))->assertOk()
+        ->assertSeeText('Showing 26–27 of 27')->assertDontSeeText('No tickets');
+    expect($page->viewData('tickets')->currentPage())->toBe(2)
+        ->and(collect($page->viewData('tickets')->items())->pluck('number')->all())->toBe(['T-2027-0026', 'T-2027-0027'])
+        ->and($page->viewData('tickets')->previousPageUrl())->toContain('view=all')->toContain('sort=received')->toContain('page=1')
+        ->not->toContain('page=999');
+
+    // In range, as before; with no rows, the empty list.
+    expect($this->get(route('tickets.index', ['view' => 'all', 'page' => 1]))->viewData('tickets')->count())->toBe(25)
+        ->and($this->get(route('tickets.index', ['view' => 'escalated', 'page' => 5]))->assertOk()->viewData('tickets')->total())->toBe(0);
+});
+
+test('the branches list shows the last page for a page past the end', function () {
+    $client = Client::factory()->create();
+    foreach (range(1, 27) as $i) {
+        Branch::create(['client_id' => $client->id, 'name' => sprintf('Zone %02d', $i)]);
+    }
+    $this->actingAs(followupsUser('staff'));
+
+    $page = $this->get(route('branches.index', [$client, 'sort' => 'name', 'page' => 999]))->assertOk()
+        ->assertSeeText('Showing 26–27 of 27');
+    expect(collect($page->viewData('branches')->items())->map(fn ($row) => $row['branch']->name)->all())->toBe(['Zone 26', 'Zone 27']);
+});

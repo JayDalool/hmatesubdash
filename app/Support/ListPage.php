@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -78,5 +79,17 @@ class ListPage
         return (new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, [
             'path' => $request->url(),
         ]))->withQueryString();
+    }
+
+    // The same for the lists filtered and sorted in SQL: one page of the query's rows, and a page
+    // past the end shows the last page. Only then is the query run again, for that page's rows
+    // (the count is known).
+    public static function paginateQuery(Builder $query, int $perPage = self::PER_PAGE): LengthAwarePaginator
+    {
+        $rows = $query->paginate($perPage)->withQueryString();
+
+        return $rows->currentPage() > $rows->lastPage()
+            ? $query->paginate($perPage, ['*'], 'page', $rows->lastPage(), $rows->total())->withQueryString()
+            : $rows;
     }
 }

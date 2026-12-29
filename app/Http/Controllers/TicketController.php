@@ -66,7 +66,7 @@ class TicketController extends Controller
         $columns = ['priority' => 'desc', 'received' => 'asc', 'activity' => 'desc'];
         [$sort, $dir] = ListPage::sort($request, $columns, 'priority');
 
-        $tickets = $filtered()->with(['client:id,name', 'branch:id,name', 'assignee:id,name'])
+        $tickets = ListPage::paginateQuery($filtered()->with(['client:id,name', 'branch:id,name', 'assignee:id,name'])
             ->when($view !== 'all', fn ($q) => $q->whereIn('status', Ticket::OPEN_STATUSES))
             ->when($view === 'mine', fn ($q) => $q->where('assigned_user_id', $user->id))
             ->when($view === 'escalated', fn ($q) => $q->whereNotNull('escalated_at'))
@@ -76,8 +76,7 @@ class TicketController extends Controller
                 ->orderByRaw("case priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end " . ($dir === 'desc' ? 'asc' : 'desc'))
                 ->orderBy('created_at')->orderBy('id'))
             ->when($sort === 'received', fn ($q) => $q->orderBy('created_at', $dir)->orderBy('id', $dir))
-            ->when($sort === 'activity', fn ($q) => $q->orderByRaw('last_activity_at is null')->orderBy('last_activity_at', $dir)->orderBy('id', $dir))
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->when($sort === 'activity', fn ($q) => $q->orderByRaw('last_activity_at is null')->orderBy('last_activity_at', $dir)->orderBy('id', $dir)));
 
         // Open tickets by status for the status filter, as the old status line showed them.
         $byStatus = Ticket::whereIn('status', Ticket::OPEN_STATUSES)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
