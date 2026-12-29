@@ -65,4 +65,4 @@
     </div>
 </section>
 
-@include('attachments.list', ['owner' => $client, 'type' => 'clients', 'canEdit' => auth()->user()->can('commercial.edit')])
+@include('attachments.list', ['owner' => $client, 'type' => 'clients', 'canEdit' => auth()->user()->can('commercial.edit'), 'compact' => true])
