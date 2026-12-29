@@ -16,6 +16,15 @@ use Illuminate\Validation\Rule;
 
 class ClientProductSubscriptionController extends Controller
 {
+    // Names for the license form's validation messages: "The client field is required." rather
+    // than "The client id field is required.". Other fields read well as they are.
+    private const ATTRIBUTES = [
+        'client_id' => 'client',
+        'branch_id' => 'branch',
+        'product_id' => 'product',
+        'subscription_plan_id' => 'plan',
+    ];
+
     public function index(Request $request)
     {
         $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
@@ -105,7 +114,7 @@ class ClientProductSubscriptionController extends Controller
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
-        ]);
+        ], [], self::ATTRIBUTES);
 
         $validated['status'] = $this->determineStatus(
             $validated['end_date'] ?? null,
@@ -164,7 +173,7 @@ class ClientProductSubscriptionController extends Controller
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],
             'term' => ['nullable', Rule::in(['monthly', 'annual'])],
-        ]);
+        ], [], self::ATTRIBUTES);
 
         // The term is corrected here like the price and dates; nothing else changes it. Left empty
         // (a license added before the term was asked for), it stays as it is.

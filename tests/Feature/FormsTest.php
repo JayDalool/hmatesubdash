@@ -60,3 +60,26 @@ test('Add license for a client: a client error links to the fixed client name', 
         // The hidden input still sends the client.
         ->and(formsXpath($page, "//input[@type='hidden'][@name='client_id']")->item(0)->getAttribute('value'))->toBe((string) $client->id);
 });
+
+test('license validation messages name the field as the form does', function () {
+    $client = Client::factory()->create();
+    $license = \App\Models\ClientProductSubscription::factory()->for($client)->create(['subscription_plan_id' => null]);
+    $other = Product::create(['code' => 'HR', 'name' => 'HR', 'is_active' => true]);
+    $otherBranch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'Elsewhere']);
+    $this->actingAs(formsUser('staff'));
+
+    $this->post(route('licenses.store'), ['term' => 'monthly'])->assertSessionHasErrors([
+        'client_id' => 'The client field is required.',
+        'product_id' => 'The product field is required.',
+    ]);
+    $this->post(route('licenses.store'), [
+        'client_id' => $client->id, 'product_id' => $other->id, 'term' => 'monthly', 'branch_id' => $otherBranch->id,
+        'subscription_plan_id' => $this->plus->id, 'start_date' => '2027-02-01', 'end_date' => '2027-01-01',
+    ])->assertSessionHasErrors([
+        'branch_id' => 'The selected branch is invalid.',
+        'subscription_plan_id' => 'The selected plan is invalid.',
+        'end_date' => 'The end date field must be a date after or equal to start date.',
+    ]);
+    $this->put(route('licenses.update', $license), ['client_id' => '', 'product_id' => $this->hmate->id])
+        ->assertSessionHasErrors(['client_id' => 'The client field is required.']);
+});
