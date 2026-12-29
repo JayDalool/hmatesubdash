@@ -50,7 +50,7 @@ class ClientTimeline
         }
 
         if ($user->can('commercial.view')) {
-            foreach ($client->quotations()->with('createdBy')->get() as $q) {
+            foreach ($client->quotations()->with(['createdBy', 'items'])->get() as $q) {
                 $add('quotation', $q->created_at, "Quotation {$q->number} created", Money::format($q->total(), $q->currency), route('quotations.show', $q), $q->createdBy?->name);
                 if ($q->decided_at) {
                     $add('quotation', $q->decided_at, "Quotation {$q->number} {$q->status}", null, route('quotations.show', $q));
