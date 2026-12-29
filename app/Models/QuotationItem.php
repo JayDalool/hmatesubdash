@@ -36,6 +36,16 @@ class QuotationItem extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    // Accepting writes listPrice() and pricePerTerm() to the line's subscription
+    // (client_product_subscriptions.list_price and price, decimal(10,2)).
+    public const MAX_PRICE_PER_TERM = 99999999.99;
+
+    // Price of one term before discount, for the quantity quoted.
+    public function listPrice(): float
+    {
+        return round((float) $this->unit_price * $this->quantity, 2);
+    }
+
     // Price of one term after discount, for the quantity quoted.
     public function pricePerTerm(): float
     {

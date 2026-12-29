@@ -12,6 +12,7 @@ use App\Models\DocumentNumber;
 use App\Models\Lead;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Models\QuotationItem;
 use App\Support\ListPage;
 use App\Support\Settings;
 use App\Models\SubscriptionPlan;
@@ -229,6 +230,13 @@ class QuotationController extends Controller
         $quotation->load('items.plan');
         $start = Carbon::parse($data['start_date']);
 
+        // One saved before the save checked these limits can come to more than the contract or a
+        // subscription holds. Refused here, before anything is written.
+        if ($overLimits = $quotation->overLimits($request->boolean('create_subscriptions', true))) {
+            return back()->with('error', 'This quotation cannot be accepted as it is. ' . implode(' ', $overLimits)
+                . (isset($overLimits['total']) ? ' Edit the quotation first.' : ' Edit the quotation first, or accept it without creating subscriptions.'));
+        }
+
         try {
             $contract = DB::transaction(fn () => $this->createContract($quotation, $start, $request));
         } catch (UniqueConstraintViolationException $e) {
@@ -293,7 +301,7 @@ class QuotationController extends Controller
                     'term' => $item->term,
                     'start_date' => $start,
                     'end_date' => $this->endOf($start, $item->term, $item->periods),
-                    'list_price' => round((float) $item->unit_price * $item->quantity, 2),
+                    'list_price' => $item->listPrice(),
                     'discount_percent' => $item->discount_percent,
                     'price' => $item->pricePerTerm(),
                     'status' => 'active',
@@ -350,7 +358,7 @@ class QuotationController extends Controller
             'items.*.term' => 'required|in:monthly,annual',
             'items.*.periods' => 'required|integer|min:1|max:120',
             'items.*.quantity' => 'required|integer|min:1|max:1000',
-            'items.*.unit_price' => 'required|numeric|min:0|max:9999999999.99', // decimal(12,2)
+            'items.*.unit_price' => 'required|numeric|min:0|max:99999999.99', // a subscription price; × quantity is checked below
             'items.*.discount_percent' => 'nullable|numeric|min:0|max:100',
         ], [], [
             'client_id' => 'client',
@@ -379,6 +387,31 @@ class QuotationController extends Controller
                         $validator->errors()->add("items.{$i}.subscription_plan_id", 'Line ' . ($i + 1) . ': the plan belongs to a different product.');
                     }
                 }
+            }
+        });
+
+        // What accepting would write that its columns cannot hold (Quotation::overLimits()), worked
+        // out from the lines whose numbers are valid; the total only once all of them and the tax are.
+        $validator->after(function (Validator $validator) use ($request) {
+            $items = (array) $request->input('items', []);
+            $numbers = ['unit_price', 'quantity', 'periods', 'discount_percent'];
+            $valid = collect($items)->filter(fn ($item, $i) => is_array($item)
+                && ! collect($numbers)->contains(fn ($field) => $validator->errors()->has("items.{$i}.{$field}")));
+
+            $quotation = new Quotation(['tax_percent' => (float) $request->input('tax_percent')]);
+            $quotation->setRelation('items', $valid->map(fn ($item) => new QuotationItem([
+                'unit_price' => (float) $item['unit_price'],
+                'quantity' => (int) $item['quantity'],
+                'periods' => (int) $item['periods'],
+                'discount_percent' => (float) ($item['discount_percent'] ?? 0),
+            ])));
+
+            $overLimits = $quotation->overLimits();
+            if ($valid->count() < count($items) || $validator->errors()->has('tax_percent')) {
+                unset($overLimits['total']);
+            }
+            foreach ($overLimits as $key => $message) {
+                $validator->errors()->add($key, $message);
             }
         });
 

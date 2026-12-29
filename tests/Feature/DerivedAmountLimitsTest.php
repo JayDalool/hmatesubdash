@@ -2,7 +2,11 @@
 
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
+use App\Models\Contract;
+use App\Models\PaymentInstalment;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\SubscriptionHistory;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPriceHistory;
@@ -10,8 +14,9 @@ use App\Models\User;
 use Carbon\Carbon;
 
 // Amounts the code works out and writes to a column of its own: a price change logs the license
-// price in the price history. MySQL in strict mode refuses a value its column cannot hold ("Out of
-// range value", a 500) while SQLite stores it, so run this on MariaDB too.
+// price in the price history, and accepting a quotation writes each line's price to a
+// subscription and the total to the contract. MySQL in strict mode refuses a value its column
+// cannot hold ("Out of range value", a 500) while SQLite stores it, so run this on MariaDB too.
 
 beforeEach(function () {
     Carbon::setTestNow('2027-01-10 10:00:00');
@@ -72,4 +77,114 @@ test('suspending the features of a license at the largest price is logged in the
     $history = SubscriptionHistory::sole();
     expect(cents($history->old_price))->toBe('99999999.99')
         ->and(cents($history->new_price))->toBe('99999999.99');
+});
+
+function limitsQuotation(Client $client, Product $product, array $lines, array $overrides = []): array
+{
+    return $overrides + [
+        'client_id' => $client->id, 'issue_date' => '2027-01-10', 'valid_until' => '2027-02-10', 'tax_percent' => 0,
+        'items' => array_map(fn (array $line) => $line + ['product_id' => $product->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1], $lines),
+    ];
+}
+
+test('a quotation line that comes to more than a subscription price holds is refused on the line', function () {
+    $form = route('quotations.create');
+    $payload = limitsQuotation($this->client, $this->product, [
+        ['unit_price' => '100'],
+        ['unit_price' => '50000000', 'quantity' => 2], // 100,000,000.00 a term
+    ]);
+
+    $this->from($form)->post(route('quotations.store'), $payload)
+        ->assertRedirect($form)->assertSessionHasErrors('items.1.unit_price')->assertSessionDoesntHaveErrors(['items.0.unit_price', 'total']);
+    expect(session('errors')->first('items.1.unit_price'))
+        ->toBe('Line 2: price per term × quantity comes to more than 99,999,999.99, the most a subscription can be priced at.')
+        ->and(Quotation::count())->toBe(0);
+
+    // Shown beside the line's price, and named in the summary.
+    $this->get($form)->assertOk()
+        ->assertSee('Line 2 price per term</a>', false)
+        ->assertSee('id="items.1.unit_price-error"', false);
+
+    // The same on edit.
+    $this->post(route('quotations.store'), limitsQuotation($this->client, $this->product, [['unit_price' => '100']]));
+    $quotation = Quotation::sole();
+    $this->put(route('quotations.update', $quotation), $payload)->assertSessionHasErrors('items.1.unit_price');
+    expect($quotation->items()->count())->toBe(1);
+});
+
+test('a quotation whose total is more than a contract value holds is refused with a message for the form', function (array $lines, array $overrides) {
+    $form = route('quotations.create');
+
+    $this->from($form)->post(route('quotations.store'), limitsQuotation($this->client, $this->product, $lines, $overrides))
+        ->assertRedirect($form)->assertSessionHasErrors('total')->assertSessionDoesntHaveErrors('items.0.unit_price');
+    expect(session('errors')->first('total'))
+        ->toBe('The total comes to more than 9,999,999,999.99, the most a contract can be worth.')
+        ->and(Quotation::count())->toBe(0);
+
+    $this->get($form)->assertOk()->assertSee('The total comes to more than 9,999,999,999.99');
+})->with([
+    'terms' => [[['unit_price' => '99999999.99', 'periods' => 101]], []],
+    'tax' => [[['unit_price' => '90000000', 'periods' => 100]], ['tax_percent' => 12]],
+]);
+
+test('a quotation exactly at the limits saves and accepts', function () {
+    // 33,333,333.33 × 3 = 99,999,999.99 a term, for 100 terms, plus 0.99: 9,999,999,999.99.
+    $this->post(route('quotations.store'), limitsQuotation($this->client, $this->product, [
+        ['unit_price' => '33333333.33', 'quantity' => 3, 'periods' => 100],
+        ['unit_price' => '0.99'],
+    ]))->assertSessionHasNoErrors()->assertRedirect();
+    $quotation = Quotation::sole();
+    expect(cents($quotation->total()))->toBe('9999999999.99');
+
+    $this->post(route('quotations.accept', $quotation), ['start_date' => '2027-01-10'])
+        ->assertSessionHasNoErrors()->assertSessionMissing('error')->assertRedirect();
+
+    $contract = Contract::with('instalments', 'subscriptions')->sole();
+    expect($quotation->fresh()->status)->toBe('accepted')
+        ->and(cents($contract->value))->toBe('9999999999.99')
+        ->and(cents($contract->instalments->sole()->amount))->toBe('9999999999.99')
+        ->and($contract->subscriptions->map(fn ($s) => [cents($s->list_price), cents($s->price)])->sort()->values()->all())
+        ->toBe([['0.99', '0.99'], ['99999999.99', '99999999.99']]);
+});
+
+// Saved before the limits were checked (or straight into the database).
+function overLimitQuotation(Client $client, Product $product, array $line): Quotation
+{
+    $quotation = new Quotation(['client_id' => $client->id, 'issue_date' => '2027-01-10', 'valid_until' => '2027-02-10', 'currency' => 'USD', 'tax_percent' => 0]);
+    $quotation->forceFill(['status' => 'sent', 'number' => Quotation::nextNumber()])->save();
+    $quotation->items()->create($line + ['product_id' => $product->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'discount_percent' => 0]);
+
+    return $quotation;
+}
+
+test('accepting a quotation saved over the limits is refused and writes nothing', function (array $line, array $post, string $message) {
+    $quotation = overLimitQuotation($this->client, $this->product, $line);
+    $page = route('quotations.show', $quotation);
+
+    $this->from($page)->post(route('quotations.accept', $quotation), $post + ['start_date' => '2027-01-10'])
+        ->assertRedirect($page)->assertSessionHas('error', "This quotation cannot be accepted as it is. {$message}");
+    $this->get($page)->assertOk()->assertSee('This quotation cannot be accepted as it is.');
+
+    expect($quotation->fresh()->status)->toBe('sent')
+        ->and($quotation->fresh()->decided_at)->toBeNull()
+        ->and(Contract::count())->toBe(0)
+        ->and(PaymentInstalment::count())->toBe(0)
+        ->and(ClientProductSubscription::count())->toBe(0)
+        ->and(ClientProductSubscriptionLog::count())->toBe(0);
+})->with([
+    'a line' => [['unit_price' => '50000000', 'quantity' => 2], [],
+        'Line 1: price per term × quantity comes to more than 99,999,999.99, the most a subscription can be priced at. Edit the quotation first, or accept it without creating subscriptions.'],
+    'the total' => [['unit_price' => '99999999.99', 'periods' => 101], ['create_subscriptions' => 0],
+        'The total comes to more than 9,999,999,999.99, the most a contract can be worth. Edit the quotation first.'],
+]);
+
+test('a quotation with a line over the subscription limit can still be accepted without subscriptions', function () {
+    $quotation = overLimitQuotation($this->client, $this->product, ['unit_price' => '50000000', 'quantity' => 2]);
+
+    $this->post(route('quotations.accept', $quotation), ['start_date' => '2027-01-10', 'create_subscriptions' => 0])
+        ->assertSessionMissing('error')->assertRedirect();
+
+    expect($quotation->fresh()->status)->toBe('accepted')
+        ->and(cents(Contract::sole()->value))->toBe('100000000.00')
+        ->and(ClientProductSubscription::count())->toBe(0);
 });

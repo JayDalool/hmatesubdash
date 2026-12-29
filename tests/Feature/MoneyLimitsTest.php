@@ -57,7 +57,7 @@ function moneyForms(array $w): array
         'quotation line' => ['post', route('quotations.store'), [
             'client_id' => $client->id, 'issue_date' => '2027-03-01', 'valid_until' => '2027-04-01',
             'items' => [['product_id' => $product->id, 'subscription_plan_id' => $plan->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1]],
-        ], 'items.0.unit_price', '9999999999.99', fn () => QuotationItem::latest('id')->value('unit_price')],
+        ], 'items.0.unit_price', '99999999.99', fn () => QuotationItem::latest('id')->value('unit_price')],
         'license' => ['post', route('licenses.store'), $licensePost, 'price', '99999999.99',
             fn () => ClientProductSubscription::latest('id')->value('price')],
         'license edit' => ['put', route('licenses.update', $license), $licensePost + ['status' => 'active'], 'price', '99999999.99',
@@ -102,7 +102,7 @@ test('the money number inputs carry the column limit', function () {
         route('branches.show', [$w['client'], $branch, 'tab' => 'payments']) => ['name="amount"' => ['99999999.99', 2]],
         route('contracts.show', $w['contract']) => ['name="amount"' => ['9999999999.99', 2, '99999999.99', 1]],
         route('contracts.edit', $w['contract']) => ['name="value"' => ['9999999999.99', 1]],
-        route('quotations.create') => ['[unit_price]"' => ['9999999999.99', 2]], // the first line and the template for new ones
+        route('quotations.create') => ['[unit_price]"' => ['99999999.99', 2]], // the first line and the template for new ones
         route('licenses.edit', $w['license']) => ['name="price"' => ['99999999.99', 1], 'name="new_price"' => ['99999999.99', 1]],
         route('subscription-history.index', $w['client']) => ['name="new_price"' => ['99999999.99', 1]],
         route('leads.create') => ['name="expected_value"' => ['9999999999.99', 1]],
