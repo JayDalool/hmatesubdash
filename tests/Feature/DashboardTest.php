@@ -218,12 +218,14 @@ test('the overview runs the same number of queries however many records there ar
     };
     $count(); // settings are loaded once per request
     dashAttentionData($this->client);
+    dashSession($this->client, 'expired');
     $before = $count();
 
     $other = Client::factory()->create();
     $other->branches()->create(['name' => 'North']);
     foreach (range(1, 5) as $i) {
         dashAttentionData($other);
+        dashSession($other, 'revoked');
     }
 
     expect($count())->toBe($before)->and($before)->toBeLessThan(45);
@@ -372,10 +374,14 @@ test('the backups card counts overdue follow-ups', function () {
     $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()->assertSee('1 follow-up overdue');
 });
 
-test('chart bars are not tab stops; the columns are read as images', function () {
+test('chart bars are not tab stops; columns are read as images and bar rows as one line', function () {
     Payment::create(['client_id' => $this->client->id, 'amount' => 250, 'paid_at' => '2027-03-02', 'currency' => 'USD']);
+    dashTicket($this->client, 'Printer offline', 'medium', '2027-03-15 08:00:00');
+    Lead::forceCreate(['company_name' => 'North Dental', 'stage' => 'new', 'currency' => 'USD', 'expected_value' => 500, 'next_follow_up_on' => '2027-04-01']);
 
     $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
         ->assertDontSee('tabindex', false)
-        ->assertSee('role="img" aria-label="Mar 2027 (to date): 250.00 USD"', false);
+        ->assertSee('role="img" aria-label="Mar 2027 (to date): 250.00 USD"', false)
+        // the lead count per stage is only in the hover tip and this line
+        ->assertSee('<span class="sr-only">New · 1 lead · USD: ', false);
 });
