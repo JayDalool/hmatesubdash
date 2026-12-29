@@ -112,7 +112,8 @@ class ClientProductSubscriptionController extends Controller
             'term' => ['required', Rule::in(['monthly', 'annual'])],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
+            'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
         ], [], self::ATTRIBUTES);
@@ -170,7 +171,8 @@ class ClientProductSubscriptionController extends Controller
             'subscription_plan_id' => ['nullable', 'integer', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
+            'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],

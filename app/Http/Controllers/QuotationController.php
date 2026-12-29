@@ -334,7 +334,8 @@ class QuotationController extends Controller
             // integer: exists alone accepts a list of ids (client_id[]=1), which cannot be saved.
             'client_id' => 'required|integer|exists:clients,id',
             'issue_date' => 'required|date',
-            'valid_until' => 'nullable|date|after_or_equal:issue_date',
+            // A list for the issue date (issue_date[]=x) is refused by its own rule; compared with, it is an error.
+            'valid_until' => ['nullable', 'date', Rule::when(! is_array($request->input('issue_date')), 'after_or_equal:issue_date')],
             'currency' => 'required|string|size:3|alpha',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:5000',
