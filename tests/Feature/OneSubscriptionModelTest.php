@@ -331,7 +331,8 @@ test('viewers see subscriptions without the controls they are not allowed to use
         ->assertDontSee(route('licenses.edit', $license))
         ->assertSee('can view these licenses but not change them');
     $this->get(route('licenses.index'))->assertOk()->assertDontSee(route('licenses.destroy', $license));
-    $this->get(route('subscription-history.index', $client))->assertOk()->assertDontSee('Add New Price Change');
+    $this->get(route('subscription-history.index', $client))->assertOk()->assertDontSee('Add a price change')
+        ->assertDontSee('action="' . route('subscription-history.store', $client) . '"', false);
 
     $this->actingAs(User::factory()->create());
     $this->get(route('clients.show', $client))->assertOk()->assertSee(route('licenses.destroy', $license));

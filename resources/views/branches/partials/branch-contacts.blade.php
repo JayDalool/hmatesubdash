@@ -1,119 +1,115 @@
-<!-- Section Header -->
-<div class="flex justify-between items-center mb-4">
-  <div>
-    <h2 class="text-2xl font-semibold text-gray-800">Branch Contacts</h2>
-    <p class="text-gray-500 text-sm">People associated with this branch.</p>
-  </div>
-  @can('clients.edit')
-  <button onclick="toggle('contact-form')" class="btn-primary">
-    ➕ Add Contact
-  </button>
-  @endcan
-</div>
-
-@can('clients.edit')
-<!-- Add Contact Form -->
-<form id="contact-form" class="hidden mt-4 bg-white rounded-xl shadow p-6 space-y-4"
-      method="POST" action="{{ route('clients.contacts.store', $client) }}">
-  @csrf
-  <input type="hidden" name="branch_id" value="{{ $branch->id }}">
-  <div class="grid gap-4 md:grid-cols-4">
-    <input name="name" type="text" placeholder="Name" class="input" required />
-    <input name="email" type="email" placeholder="Email" class="input" />
-    <input name="phone" type="text" placeholder="Phone" class="input" />
-    <input name="location" type="text" placeholder="Location" class="input" />
-  </div>
-  <div class="text-right pt-2">
-    <button type="submit" class="btn-success">💾 Save Contact</button>
-  </div>
-</form>
-@endcan
-
-<!-- Contacts Table -->
-<div class="overflow-x-auto mt-6 bg-white rounded-xl shadow">
-  <table class="min-w-full table-auto text-sm text-left">
-    <thead class="bg-gray-100 text-gray-600 uppercase text-xs">
-      <tr>
-        <th class="px-6 py-3">Name</th>
-        <th class="px-6 py-3">Email</th>
-        <th class="px-6 py-3">Phone</th>
-        <th class="px-6 py-3">Location</th>
-        <th class="px-6 py-3 text-center">Actions</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y">
-      @foreach($branch->contacts as $contact)
-        <tr class="hover:bg-gray-50">
-          <td class="px-6 py-4 font-medium text-gray-800">{{ $contact->name }}</td>
-          <td class="px-6 py-4 text-blue-600">
-            <a href="mailto:{{ $contact->email }}" class="hover:underline">{{ $contact->email }}</a>
-          </td>
-          <td class="px-6 py-4">{{ $contact->phone }}</td>
-          <td class="px-6 py-4 text-gray-500 italic">{{ $contact->location }}</td>
-          <td class="px-6 py-4 text-center space-x-2">
-            @can('clients.edit')
-            <button onclick="toggle('contact-{{ $contact->id }}')" class="btn-blue text-xs">✏️ Edit</button>
-            @endcan
-            <a href="mailto:{{ $contact->email }}" class="btn-success text-xs">📧 Email</a>
-            <button onclick="shareContact('{{ $contact->name }}','{{ $contact->email }}','{{ $contact->phone }}','{{ $contact->location }}')" class="btn-secondary text-xs">🔗 Share</button>
-            @can('clients.edit')
-            <form method="POST" action="{{ route('contacts.destroy', $contact) }}" class="inline">
-              @csrf @method('DELETE')
-              <button type="submit" onclick="return confirm('Delete this contact?')" class="btn-danger text-xs">🗑️ Delete</button>
-            </form>
-            @endcan
-          </td>
-        </tr>
-
+{{-- The branch's contacts (branch page, Contacts tab). Adding, editing and deleting need clients.edit. --}}
+<div class="space-y-3" x-data="{ adding: false, editing: null }">
+    <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-0">
+            <h2 class="text-sm font-semibold">Contacts</h2>
+            <p class="mt-0.5 text-[13px] text-gray-600">People associated with this branch.</p>
+        </div>
         @can('clients.edit')
-        <!-- Inline Edit Row -->
-        <tr id="contact-{{ $contact->id }}" class="hidden bg-gray-50">
-          <td colspan="5" class="px-6 py-4">
-            <form method="POST" action="{{ route('contacts.update', $contact) }}" class="grid gap-4 md:grid-cols-4">
-              @csrf @method('PUT')
-              <input name="name" value="{{ $contact->name }}" class="input" required />
-              <input name="email" value="{{ $contact->email }}" class="input" />
-              <input name="phone" value="{{ $contact->phone }}" class="input" />
-              <input name="location" value="{{ $contact->location }}" class="input" />
-              <div class="md:col-span-4 text-right pt-2">
-                <button type="submit" class="btn-primary">Update</button>
-              </div>
-            </form>
-          </td>
-        </tr>
+            <button type="button" class="btn-primary btn-sm ml-auto" @click="adding = ! adding; adding && $nextTick(() => $refs.contactName.focus())" :aria-expanded="adding.toString()" aria-controls="contact-form">
+                @include('dashboard.icon', ['name' => 'plus', 'class' => 'h-3.5 w-3.5'])Add contact
+            </button>
         @endcan
-      @endforeach
-    </tbody>
-  </table>
+    </div>
+
+    @can('clients.edit')
+        <form id="contact-form" method="POST" action="{{ route('clients.contacts.store', $client) }}" x-show="adding" style="display: none"
+              class="grid grid-cols-1 gap-3 rounded-[10px] border border-black/[.08] bg-white p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
+            @csrf
+            <input type="hidden" name="branch_id" value="{{ $branch->id }}">
+            <div>
+                <label for="contact-name" class="{{ $label }}">Name</label>
+                <input id="contact-name" x-ref="contactName" name="name" type="text" class="{{ $input }}" required>
+            </div>
+            <div>
+                <label for="contact-email" class="{{ $label }}">Email</label>
+                <input id="contact-email" name="email" type="email" class="{{ $input }}">
+            </div>
+            <div>
+                <label for="contact-phone" class="{{ $label }}">Phone</label>
+                <input id="contact-phone" name="phone" type="text" class="{{ $input }}">
+            </div>
+            <div>
+                <label for="contact-location" class="{{ $label }}">Location</label>
+                <input id="contact-location" name="location" type="text" class="{{ $input }}">
+            </div>
+            <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
+                <button type="submit" class="btn-primary btn-sm">Save contact</button>
+                <button type="button" class="btn-secondary btn-sm" @click="adding = false">Cancel</button>
+            </div>
+        </form>
+    @endcan
+
+    <x-list.table :caption="'Contacts of ' . $branch->name">
+        <x-slot:head>
+            <th scope="col">Name</th>
+            <th scope="col">Email</th>
+            <th scope="col">Phone</th>
+            <th scope="col">Location</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+        </x-slot:head>
+
+        @forelse($branch->contacts as $contact)
+            <tr>
+                <td data-cell="main" class="font-medium max-sm:!basis-full">{{ $contact->name }}</td>
+                <td @class(['max-sm:!hidden' => ! $contact->email])>
+                    @if($contact->email)
+                        <a href="mailto:{{ $contact->email }}" class="rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $contact->email }}</a>
+                    @else
+                        <span class="text-gray-400">—</span>
+                    @endif
+                </td>
+                <td @class(['max-sm:!hidden' => ! $contact->phone])>{{ $contact->phone ?: '—' }}</td>
+                <td @class(['max-sm:!hidden' => ! $contact->location])>{{ $contact->location ?: '—' }}</td>
+                <td class="text-right max-sm:basis-full">
+                    <span class="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        @can('clients.edit')
+                            <button type="button" class="{{ $link }}" @click="editing = editing === {{ $contact->id }} ? null : {{ $contact->id }}"
+                                    :aria-expanded="(editing === {{ $contact->id }}).toString()" aria-controls="contact-{{ $contact->id }}">Edit<span class="sr-only">: {{ $contact->name }}</span></button>
+                        @endcan
+                        <a href="mailto:{{ $contact->email }}" class="{{ $link }}">Email<span class="sr-only">: {{ $contact->name }}</span></a>
+                        <button type="button" class="{{ $link }}" onclick="shareContact(@js(['name' => $contact->name, 'email' => $contact->email ?? '', 'phone' => $contact->phone ?? '', 'location' => $contact->location ?? '']))">Share<span class="sr-only">: {{ $contact->name }}</span></button>
+                        @can('clients.edit')
+                            <form method="POST" action="{{ route('contacts.destroy', $contact) }}" onsubmit="return confirm('Delete this contact?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="{{ $danger }}">Delete<span class="sr-only">: {{ $contact->name }}</span></button>
+                            </form>
+                        @endcan
+                    </span>
+                </td>
+            </tr>
+            @can('clients.edit')
+                <tr x-show="editing === {{ $contact->id }}" x-cloak>
+                    <td colspan="5" data-cell="main" class="!whitespace-normal max-sm:!basis-full">
+                        <form id="contact-{{ $contact->id }}" method="POST" action="{{ route('contacts.update', $contact) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-2 lg:grid-cols-4">
+                            @csrf
+                            @method('PUT')
+                            <input name="name" value="{{ $contact->name }}" class="{{ $input }}" required aria-label="Name">
+                            <input name="email" value="{{ $contact->email }}" class="{{ $input }}" aria-label="Email">
+                            <input name="phone" value="{{ $contact->phone }}" class="{{ $input }}" aria-label="Phone">
+                            <input name="location" value="{{ $contact->location }}" class="{{ $input }}" aria-label="Location">
+                            <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
+                                <button type="submit" class="btn-primary btn-sm">Update</button>
+                                <button type="button" class="btn-secondary btn-sm" @click="editing = null">Cancel</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+            @endcan
+        @empty
+            <x-list.empty colspan="5">No contacts for this branch yet.</x-list.empty>
+        @endforelse
+    </x-list.table>
 </div>
 
 <script>
-  function shareContact(name, email, phone, location) {
-    const text = `👤 Contact Info\nName: ${name}\nEmail: ${email}\nPhone: ${phone}\nLocation: ${location}`;
-    if (navigator.share) {
-      navigator.share({ title: 'Contact Info', text }).catch(console.error);
-    } else {
-      prompt('Copy and share:', text);
+    function shareContact(contact) {
+        const text = `👤 Contact Info\nName: ${contact.name}\nEmail: ${contact.email}\nPhone: ${contact.phone}\nLocation: ${contact.location}`;
+        if (navigator.share) {
+            navigator.share({ title: 'Contact Info', text }).catch(console.error);
+        } else {
+            prompt('Copy and share:', text);
+        }
     }
-  }
 </script>
-<style>
-  .input {
-    @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500;
-  }
-  .btn-primary {
-    @apply bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-medium;
-  }
-  .btn-blue {
-    @apply bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600;
-  }
-  .btn-success {
-    @apply bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700;
-  }
-  .btn-secondary {
-    @apply bg-purple-500 text-white px-3 py-1 rounded hover:bg-purple-600;
-  }
-  .btn-danger {
-    @apply bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700;
-  }
-</style>
