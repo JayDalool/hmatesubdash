@@ -404,7 +404,7 @@ test('a client can hold several subscriptions to one product, with checked branc
     $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
     $otherBranch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'Elsewhere']);
 
-    $base = ['client_id' => $client->id, 'product_id' => $hmate->id, 'start_date' => '2027-01-01', 'end_date' => '2028-01-01'];
+    $base = ['client_id' => $client->id, 'product_id' => $hmate->id, 'term' => 'annual', 'start_date' => '2027-01-01', 'end_date' => '2028-01-01'];
 
     $this->post(route('licenses.store'), $base + ['subscription_plan_id' => $plus->id])->assertSessionHasNoErrors();
     $this->post(route('licenses.store'), $base + ['branch_id' => $branch->id])->assertSessionHasNoErrors();
@@ -440,4 +440,45 @@ test('a plan that belongs to no product cannot be assigned', function () {
     ])->assertSessionHas('error', 'This plan is not linked to a product. Link it to a product first.');
 
     expect($client->clientSubscriptions()->count())->toBe(0);
+});
+
+test('a license added with Add license has a term, so its own expiring window applies and it can be renewed', function () {
+    Carbon::setTestNow('2027-01-01 09:00:00');
+    $this->actingAs(User::factory()->create());
+    $client = Client::factory()->create();
+    $base = ['client_id' => $client->id, 'product_id' => product('H-Mate', 'HMATE')->id, 'start_date' => '2026-12-11', 'end_date' => '2027-01-11'];
+
+    $this->post(route('licenses.store'), $base)->assertSessionHasErrors('term');
+    $this->post(route('licenses.store'), $base + ['term' => 'weekly'])->assertSessionHasErrors('term');
+    $this->post(route('licenses.store'), $base + ['term' => 'monthly'])->assertSessionHasNoErrors();
+
+    // Ten days left: a monthly license is still active (without a term it was "expiring").
+    $license = ClientProductSubscription::sole();
+    expect($license->term)->toBe('monthly')->and($license->status)->toBe('active')
+        ->and($license->logs()->first()->note)->toContain('Term set to monthly');
+
+    $this->post(route('licenses.lifecycle', $license), ['action' => 'renew', 'effective_date' => '2027-01-01'])->assertSessionHasNoErrors();
+    expect($license->fresh()->end_date->toDateString())->toBe('2027-02-11');
+    Carbon::setTestNow();
+});
+
+test('the license page corrects the term, and gives one to a license that has none', function () {
+    $this->actingAs(User::factory()->create());
+    $client = Client::factory()->create();
+    // 30 days left: expiring in the default window, active for a monthly license.
+    $none = ClientProductSubscription::factory()->for($client)->create(['term' => null, 'end_date' => now()->addDays(30), 'status' => 'expiring']);
+    $annual = ClientProductSubscription::factory()->for($client)->create(['term' => 'annual', 'end_date' => now()->addMonths(3)]);
+    $fields = fn (ClientProductSubscription $l) => ['client_id' => $l->client_id, 'product_id' => $l->product_id, 'end_date' => $l->end_date->toDateString(), 'price' => $l->price];
+
+    $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('<option value="annual" selected>', false);
+
+    $this->put(route('licenses.update', $none), $fields($none) + ['term' => 'monthly'])->assertSessionHasNoErrors();
+    expect($none->fresh())->term->toBe('monthly')->status->toBe('active')
+        ->and($none->logs()->latest('id')->first()->note)->toContain('Term set to monthly')->toContain('Status changed from expiring to active');
+
+    $this->put(route('licenses.update', $annual), $fields($annual))->assertSessionHasNoErrors(); // left empty: unchanged
+    expect($annual->fresh()->term)->toBe('annual');
+    $this->put(route('licenses.update', $annual), $fields($annual) + ['term' => 'monthly'])->assertSessionHasNoErrors();
+    expect($annual->fresh()->term)->toBe('monthly')
+        ->and($annual->logs()->latest('id')->first()->note)->toContain('Term changed from annual to monthly');
 });
