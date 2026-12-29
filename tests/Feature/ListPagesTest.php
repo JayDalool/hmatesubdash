@@ -429,3 +429,98 @@ test('Expiry Alerts redirects to the Needs renewal view, keeps the search, and i
     $this->actingAs(User::factory()->role('viewer')->create(['revoked_permissions' => ['clients.view']]));
     $this->get('/expiry-alerts')->assertForbidden();
 });
+
+// The nodes in a page that match an XPath query.
+function lpXpath($response, string $query): DOMNodeList
+{
+    $dom = new DOMDocument;
+    @$dom->loadHTML($response->getContent());
+
+    return (new DOMXPath($dom))->query($query);
+}
+
+test('the license forms have the term as two radios and the price with its currency and term', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $license = lpLicense($client, ['term' => 'annual', 'price' => 17988]);
+    $this->actingAs(lpUser('staff'));
+
+    foreach ([route('licenses.create'), route('clients.licenses.create', $client)] as $url) {
+        $page = $this->get($url)->assertOk()->assertSeeInOrder(['Client', 'Covers', 'Product and term', 'Dates and price', 'Details']);
+        expect(lpXpath($page, "//input[@type='radio'][@name='term'][@required]")->length)->toBe(2)
+            ->and(lpXpath($page, "//input[@type='radio'][@name='term'][@checked]")->length)->toBe(0)
+            ->and(lpXpath($page, "//span[@id='price-currency']")->item(0)->textContent)->toBe('USD')
+            ->and(trim(lpXpath($page, "//span[@id='price-unit']")->item(0)->textContent))->toBe('/ term')
+            ->and(lpXpath($page, "//form//button[contains(., 'Delete license')]")->length)->toBe(0);
+    }
+    // Add license for a client: the client is fixed, its branches only.
+    $page = $this->get(route('clients.licenses.create', $client));
+    expect(lpXpath($page, "//input[@type='hidden'][@name='client_id']")->item(0)->getAttribute('value'))->toBe((string) $client->id)
+        ->and(lpXpath($page, "//select[@name='client_id']")->length)->toBe(0);
+
+    $page = $this->get(route('licenses.edit', $license))->assertOk()
+        ->assertSee('Changing the term does not convert the price: update it too.');
+    expect(lpXpath($page, "//input[@name='term'][@value='annual']")->item(0)->hasAttribute('checked'))->toBeTrue()
+        ->and(trim(lpXpath($page, "//span[@id='price-unit']")->item(0)->textContent))->toBe('/ year')
+        ->and(lpXpath($page, "//input[@name='price']")->item(0)->getAttribute('value'))->toBe('17988.00');
+});
+
+test('a refused license save keeps what was typed and marks the fields to fix', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $this->actingAs(lpUser('staff'));
+
+    $this->from(route('licenses.create'))->post(route('licenses.store'), [
+        'client_id' => $client->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plus->id, 'term' => 'annual',
+        'start_date' => '2027-01-01', 'end_date' => '2026-12-01', 'price' => '5988.00', 'license_key' => 'KEY-<b>"1"', 'notes' => 'Agreed by phone',
+    ])->assertRedirect(route('licenses.create'))->assertSessionHasErrors('end_date');
+
+    $page = $this->get(route('licenses.create'))->assertOk()
+        ->assertSee('role="alert"', false)
+        ->assertSeeText('The license was not saved.')
+        ->assertSee('href="#end_date"', false)
+        ->assertSee('id="end_date-error"', false)
+        ->assertSee('KEY-&lt;b&gt;&quot;1&quot;', false)
+        ->assertDontSee('KEY-<b>', false);
+    expect(lpXpath($page, "//input[@name='end_date']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(lpXpath($page, "//input[@name='end_date']")->item(0)->getAttribute('aria-describedby'))->toBe('end_date-help end_date-error')
+        ->and(lpXpath($page, "//input[@name='start_date']")->item(0)->getAttribute('value'))->toBe('2027-01-01')
+        ->and(lpXpath($page, "//input[@name='price']")->item(0)->getAttribute('value'))->toBe('5988.00')
+        ->and(lpXpath($page, "//input[@name='term'][@value='annual']")->item(0)->hasAttribute('checked'))->toBeTrue()
+        ->and(lpXpath($page, "//select[@name='client_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $client->id)
+        ->and(lpXpath($page, "//select[@name='subscription_plan_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $this->plus->id)
+        ->and(lpXpath($page, "//textarea[@name='notes']")->item(0)->textContent)->toBe('Agreed by phone');
+});
+
+test('the plan prices for the price suggestion are on the plan options, escaped', function () {
+    SubscriptionPlan::create(['product_id' => $this->hmate->id, 'name' => 'PRO <script>"x"</script>', 'price' => 999.5]);
+    $this->actingAs(lpUser('staff'));
+
+    $page = $this->get(route('licenses.create'))->assertOk()
+        ->assertDontSee('<script>"x"', false)
+        ->assertSee('PRO &lt;script&gt;&quot;x&quot;&lt;/script&gt;', false)
+        ->assertSee('x-data="licenseForm(', false)
+        ->assertSee('Suggested from the plan:');
+    $prices = collect(lpXpath($page, "//select[@name='subscription_plan_id']/option[@data-price]"))
+        ->mapWithKeys(fn ($o) => [trim($o->textContent) => $o->getAttribute('data-price')]);
+    expect($prices->all())->toBe([
+        'H-Mate · PLUS · 499.00 USD a month' => '499.00',
+        'H-Mate · PRO <script>"x"</script> · 999.50 USD a month' => '999.50',
+    ]);
+});
+
+test('the license page has a Delete license section that deletes the license', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $license = lpLicense($client);
+    $this->actingAs(lpUser('staff'));
+
+    $page = $this->get(route('licenses.edit', $license))->assertOk()->assertSeeText('Delete license')
+        ->assertSee("return confirm('Delete this license?')", false);
+    $form = lpXpath($page, "//form[@action='" . route('licenses.destroy', $license) . "'][.//input[@name='_method'][@value='DELETE']]");
+    expect($form->length)->toBe(1);
+
+    $this->delete(route('licenses.destroy', $license))->assertRedirect(route('clients.show', $client) . '?tab=product-licenses');
+    expect(ClientProductSubscription::find($license->id))->toBeNull();
+
+    // Without subscriptions.edit there is no license page at all.
+    $this->actingAs(lpUser('viewer'));
+    $this->get(route('licenses.edit', lpLicense($client)))->assertForbidden();
+});

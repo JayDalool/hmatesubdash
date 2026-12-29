@@ -475,8 +475,10 @@ test('the license page corrects the term, and gives one to a license that has no
     $annual = ClientProductSubscription::factory()->for($client)->create(['term' => 'annual', 'end_date' => now()->addMonths(3)]);
     $fields = fn (ClientProductSubscription $l) => ['client_id' => $l->client_id, 'product_id' => $l->product_id, 'end_date' => $l->end_date->toDateString(), 'price' => $l->price];
 
-    $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('<option value="annual" selected>', false)
-        ->assertSee('Changing the term does not convert the price');
+    // The term is a pair of radios, Annual checked.
+    $page = $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('Changing the term does not convert the price');
+    expect($page->getContent())->toMatch('/<input type="radio" name="term" value="annual"[^>]*\bchecked\b/')
+        ->not->toMatch('/<input type="radio" name="term" value="monthly"[^>]*\bchecked\b/');
 
     $this->put(route('licenses.update', $none), $fields($none) + ['term' => 'monthly'])->assertSessionHasNoErrors();
     expect($none->fresh())->term->toBe('monthly')->status->toBe('active')
