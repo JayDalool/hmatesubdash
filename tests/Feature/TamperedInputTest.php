@@ -157,6 +157,7 @@ test('a list in place of one value is refused and the form opens again', functio
     'access revoke: password' => ['access revoke', 'password', 'existing'],
     'password: current password' => ['password', 'current_password', 'existing'],
     'profile: email (lowercase)' => ['profile', 'email', 'existing'],
+    'profile: email (lowercase, not an address)' => ['profile', 'email', 'x'],
     'settings: currency' => ['settings', 'currency', 'existing'],
     'contract: start date (end date compare)' => ['contract', 'start_date', 'existing'],
     'quotation: issue date (valid-until compare)' => ['quotation', 'issue_date', 'existing'],
@@ -245,6 +246,19 @@ test('the sign-in and confirm-password forms refuse a list', function () {
         ->assertRedirect(route('password.confirm'))->assertSessionHasErrors('password');
     expect(session('auth.password_confirmed_at'))->toBeNull();
 });
+
+// The profile email guard skips lowercase for a list only; a refused string shows every rule it fails.
+test('a refused profile email string shows each message it shows on main', function (string $email, array $messages) {
+    $user = User::factory()->create(['email' => 'avery@example.com']);
+
+    $this->actingAs($user)->from(route('profile.edit'))->patch(route('profile.update'), ['name' => 'Avery', 'email' => $email])
+        ->assertRedirect(route('profile.edit'));
+    expect(session('errors')->get('email'))->toBe($messages);
+    expect($user->fresh()->email)->toBe('avery@example.com');
+})->with([
+    'upper case, not an address' => ['NOT-AN-EMAIL', ['The email field must be lowercase.', 'The email field must be a valid email address.']],
+    'too long, not an address' => [str_repeat('a', 260), ['The email field must be a valid email address.', 'The email field must not be greater than 255 characters.']],
+]);
 
 test('a report with a list for its start date is refused', function () {
     $this->actingAs(User::factory()->role('admin')->create());
