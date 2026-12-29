@@ -6,7 +6,7 @@
         <form method="POST" action="{{ route('clients.notes.store', $client) }}" class="mb-1.5 mt-2.5">
             @csrf
             <label for="note-new" class="{{ $label }}">Add a note for the team</label>
-            <textarea id="note-new" name="note" rows="3" maxlength="1000" class="{{ $input }}">{{ old('_form') === 'note' ? old('note') : '' }}</textarea>
+            <textarea id="note-new" name="note" rows="3" maxlength="1000" class="{{ $input }}">{{ old('_form') === 'note' && is_scalar(old('note')) ? old('note') : '' }}</textarea>
             <input type="hidden" name="_form" value="note">
             <div class="mt-2"><button type="submit" class="btn-primary btn-sm">Save note</button></div>
         </form>

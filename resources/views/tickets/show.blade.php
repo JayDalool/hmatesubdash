@@ -47,7 +47,7 @@
                     <p class="text-xs" :class="internal ? 'text-amber-700' : 'text-slate-500'"
                        x-text="internal ? 'Only JCT staff see internal notes.' : @js($syncs ? 'Sent to the customer\'s H-Mate when you save.' : 'This ticket is not linked to H-Mate; the reply is kept here only.')"></p>
                     <label class="sr-only" for="reply-body">Message</label>
-                    <textarea id="reply-body" name="body" rows="5" class="textarea-modern" required>{{ old('body') }}</textarea>
+                    <textarea id="reply-body" name="body" rows="5" class="textarea-modern" required>{{ is_scalar(old('body')) ? old('body') : '' }}</textarea>
                     <div class="flex flex-col md:flex-row md:items-end gap-3">
                         <div class="flex-1">
                             <label class="form-label" for="files">Attach files <span class="font-normal text-slate-400">(optional)</span></label>

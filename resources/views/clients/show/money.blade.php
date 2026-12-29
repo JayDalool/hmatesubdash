@@ -4,8 +4,9 @@
     @isset($page['payments'])
         @php
             $payments = $page['payments']['rows'];
-            // Refilled only for a refused record-payment form, not for another form's errors.
-            $old = fn (string $key, $default = null) => old('_form') === 'payment' ? old($key, $default) : $default;
+            // Refilled only for a refused record-payment form, not for another form's errors. A tampered
+            // list (amount[]=x) is no value to show.
+            $old = fn (string $key, $default = null) => old('_form') === 'payment' ? (is_scalar($v = old($key, $default)) ? $v : null) : $default;
         @endphp
         <section class="{{ $card }}" aria-labelledby="payments-heading">
             <div class="flex flex-wrap items-center gap-2">

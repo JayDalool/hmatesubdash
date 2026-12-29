@@ -1,7 +1,7 @@
 {{-- Contacts and branches. Adding and editing need clients.edit; deleting a branch needs clients.delete. --}}
 @php
-    // Refilled only for the form that was refused.
-    $oldFor = fn (string $form, string $key) => old('_form') === $form ? old($key) : null;
+    // Refilled only for the form that was refused. A tampered list (name[]=x) is no text to show.
+    $oldFor = fn (string $form, string $key) => old('_form') === $form && is_scalar($v = old($key)) ? $v : null;
     $wholeClient = $licenses['rows']->whereNull('branch_id')->reject(fn ($s) => in_array($s->status, ['cancelled', 'terminated'], true))->isNotEmpty();
 @endphp
 <div class="grid grid-cols-1 gap-4">

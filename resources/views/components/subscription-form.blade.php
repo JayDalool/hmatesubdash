@@ -46,6 +46,8 @@
       // Start on the first plan the select shows: with no change event (one plan left, picked
       // again) Alpine would otherwise send 0, which is refused.
       $planId = old('subscription_plan_id', $plans->first()?->id);
+      // A tampered request can post a list (subscription_plan_id[]=1); it is no plan, so start on the first.
+      $planId = is_array($planId) ? $plans->first()?->id : $planId;
   @endphp
 
   <div class="flex items-center justify-between mb-4">

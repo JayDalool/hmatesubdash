@@ -3,7 +3,9 @@
      installation lists follow the chosen client (Alpine). --}}
 @php
     $editing = $credential->exists;
-    $clientId = (string) old('client_id', $credential->client_id);
+    // A tampered request can post a list (client_id[]=1); old() gives it back, and it is no id.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
+    $clientId = $oldStr('client_id', $credential->client_id);
     $fields = [
         'client_id' => 'Client', 'branch_id' => 'Branch', 'installation_id' => 'Installation',
         'label' => 'Label', 'kind' => 'Kind', 'username' => 'Username', 'host' => 'Host / URL', 'notes' => 'Notes',
@@ -48,7 +50,7 @@
                         <x-form.select>
                             <option value="">Whole client</option>
                             <template x-for="b in branches.filter(b => String(b.client_id) === clientId)" :key="b.id">
-                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js((string) old('branch_id', $credential->branch_id))"></option>
+                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js($oldStr('branch_id', $credential->branch_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>
@@ -57,7 +59,7 @@
                         <x-form.select>
                             <option value="">None</option>
                             <template x-for="i in installations.filter(i => String(i.client_id) === clientId)" :key="i.id">
-                                <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js((string) old('installation_id', $credential->installation_id))"></option>
+                                <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js($oldStr('installation_id', $credential->installation_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>

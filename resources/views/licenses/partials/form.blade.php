@@ -11,10 +11,13 @@
     $license ??= null;
     $client ??= null;
     $editing = $license !== null;
+    // A tampered request can post a list (term[]=x); old() gives it back, and it is no value.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
     $term = old('term', $license?->term);
+    $term = is_array($term) ? null : $term;
     // A license added before the term was asked for may have none; it keeps none until one is chosen.
     $termRequired = ! $editing || $license->term !== null;
-    $price = (string) old('price', $license?->price);
+    $price = $oldStr('price', $license?->price);
     $currency = \App\Support\Settings::currency();
     $termHelp = 'Monthly licenses show as expiring in their last ' . ClientProductSubscription::EXPIRING_WITHIN_DAYS['monthly']
         . ' days; annual ones in their last ' . ClientProductSubscription::EXPIRING_WITHIN_DAYS_OTHERWISE . '.'
@@ -58,7 +61,7 @@
                         <option value="">Select client</option>
                     @endunless
                     @foreach($clients as $option)
-                        <option value="{{ $option->id }}" @selected((string) old('client_id', $license?->client_id) === (string) $option->id)>{{ $option->name }}</option>
+                        <option value="{{ $option->id }}" @selected($oldStr('client_id', $license?->client_id) === (string) $option->id)>{{ $option->name }}</option>
                     @endforeach
                 </x-form.select>
             </x-form.field>
@@ -68,7 +71,7 @@
             <x-form.select>
                 <option value="">Whole client</option>
                 @foreach($branches as $branch)
-                    <option value="{{ $branch->id }}" @selected((string) old('branch_id', $license?->branch_id) === (string) $branch->id)>{{ $client ? '' : $branch->client?->name . ' · ' }}{{ $branch->name }}</option>
+                    <option value="{{ $branch->id }}" @selected($oldStr('branch_id', $license?->branch_id) === (string) $branch->id)>{{ $client ? '' : $branch->client?->name . ' · ' }}{{ $branch->name }}</option>
                 @endforeach
             </x-form.select>
         </x-form.field>
@@ -81,7 +84,7 @@
                     <option value="">Select product</option>
                 @endunless
                 @foreach($products as $product)
-                    <option value="{{ $product->id }}" @selected((string) old('product_id', $license?->product_id) === (string) $product->id)>{{ $product->name }}</option>
+                    <option value="{{ $product->id }}" @selected($oldStr('product_id', $license?->product_id) === (string) $product->id)>{{ $product->name }}</option>
                 @endforeach
             </x-form.select>
         </x-form.field>
@@ -91,7 +94,7 @@
                 <option value="">No plan</option>
                 @foreach($plans as $plan)
                     <option value="{{ $plan->id }}" @if($plan->price !== null) data-price="{{ number_format((float) $plan->price, 2, '.', '') }}" @endif
-                            @selected((string) old('subscription_plan_id', $license?->subscription_plan_id) === (string) $plan->id)>
+                            @selected($oldStr('subscription_plan_id', $license?->subscription_plan_id) === (string) $plan->id)>
                         {{ $plan->product ? $plan->product->name . ' · ' : '' }}{{ $plan->name }}{{ $plan->price !== null ? ' · ' . Money::price($plan->price) . ' a month' : '' }}
                     </option>
                 @endforeach
