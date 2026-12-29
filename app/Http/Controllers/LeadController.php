@@ -7,6 +7,7 @@ use App\Models\Lead;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -15,29 +16,76 @@ class LeadController extends Controller
 {
     public function index(Request $request)
     {
+        // The old ?stage= (a stage, or "due") is ?view= now; its address still works.
         $stage = $request->query('stage');
-        $search = trim((string) $request->query('q', ''));
+        if (is_string($stage) && $stage !== '' && ! $request->has('view')) {
+            return redirect(ListPage::url(['stage' => null, 'view' => $stage]));
+        }
 
-        $leads = Lead::with(['product', 'owner'])
-            ->when($stage === 'due', fn ($q) => $q->open()->whereDate('next_follow_up_on', '<=', today()))
-            ->when($stage && $stage !== 'due', fn ($q) => $q->where('stage', $stage))
-            ->when(! $stage, fn ($q) => $q->open())
-            ->when($request->integer('owner'), fn ($q, $id) => $q->where('owner_user_id', $id))
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $staff = $this->staff();
+        $owner = $request->query('owner');
+        $owner = is_string($owner) && ctype_digit($owner) ? (int) $owner : null;
+        // The sources the leads have (the form offers config('leads.sources'), older leads may differ).
+        $sources = Lead::whereNotNull('source')->where('source', '!=', '')->distinct()->orderBy('source')->pluck('source');
+        $source = $request->query('source');
+        $source = is_string($source) && $sources->contains($source) ? $source : null;
+
+        $filtered = fn () => Lead::query()
+            ->when($owner, fn ($q, $id) => $q->where('owner_user_id', $id))
+            ->when($source, fn ($q, $s) => $q->where('source', $s))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('company_name', 'like', "%{$search}%")
                 ->orWhere('contact_name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")
-                ->orWhere('phone', 'like', "%{$search}%")))
-            ->orderByRaw('next_follow_up_on is null')->orderBy('next_follow_up_on')->latest('id')
-            ->paginate(30)->withQueryString();
+                ->orWhere('phone', 'like', "%{$search}%")));
 
-        // Totals per currency, so values entered under different currency settings are not added up.
-        $pipeline = Lead::select('stage', 'currency', DB::raw('count(*) as leads'), DB::raw('coalesce(sum(expected_value), 0) as value'))
-            ->groupBy('stage', 'currency')->get()->groupBy('stage')
-            ->map(fn ($rows) => (object) ['leads' => $rows->sum('leads'), 'value' => $rows->mapWithKeys(fn ($r) => [$r->currency => (float) $r->value])->sortKeys()->all()]);
-        $due = Lead::open()->whereDate('next_follow_up_on', '<=', today())->count();
+        // Open leads (the default), those with a follow-up due today or earlier, and each stage.
+        $scopes = [
+            'open' => fn ($q) => $q->open(),
+            'due' => fn ($q) => $q->open()->whereDate('next_follow_up_on', '<=', today()),
+        ];
+        foreach (array_keys(config('leads.stages')) as $key) {
+            $scopes[$key] = fn ($q) => $q->where('stage', $key);
+        }
+        $byStage = $filtered()->select('stage', DB::raw('count(*) as leads'))->groupBy('stage')->pluck('leads', 'stage');
+        $views = [
+            'open' => ['Open', (int) $byStage->except(Lead::CLOSED)->sum(), null],
+            'due' => ['Follow-up due', $scopes['due']($filtered())->count(), 'warning'],
+        ];
+        foreach (config('leads.stages') as $key => $label) {
+            $views[$key] = [$label, (int) $byStage->get($key, 0), null];
+        }
+        $view = ListPage::view($request, $views);
 
-        return view('leads.index', ['leads' => $leads, 'pipeline' => $pipeline, 'due' => $due, 'stage' => $stage, 'search' => $search, 'staff' => $this->staff()]);
+        // The expected value of the leads in the view, per currency, so values entered under
+        // different currency settings are not added up.
+        $value = $scopes[$view]($filtered())->select('currency', DB::raw('coalesce(sum(expected_value), 0) as value'))
+            ->groupBy('currency')->pluck('value', 'currency')->map(fn ($v) => (float) $v)->sortKeys()->all();
+
+        $columns = ['company' => 'asc', 'value' => 'desc', 'followup' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'followup');
+        $leads = $scopes[$view]($filtered())->with(['product:id,name', 'owner:id,name'])
+            // $dir is asc or desc (ListPage::sort), never the request's own text.
+            ->when($sort === 'company', fn ($q) => $q->orderByRaw('lower(company_name) ' . $dir))
+            ->when($sort === 'value', fn ($q) => $q->orderByRaw('expected_value is null')->orderBy('expected_value', $dir))
+            // The default, as before: the soonest follow-up first, leads without one last.
+            ->when($sort === 'followup', fn ($q) => $q->orderByRaw('next_follow_up_on is null')->orderBy('next_follow_up_on', $dir))
+            ->latest('id')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('leads.index', [
+            'leads' => $leads,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'value' => $value,
+            'staff' => $staff,
+            'owner' => $owner,
+            'sources' => $sources,
+            'source' => $source,
+        ]);
     }
 
     public function create()

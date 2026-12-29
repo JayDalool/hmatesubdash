@@ -3,6 +3,7 @@
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Quotation;
@@ -65,6 +66,19 @@ function l2Quotation(Client $client, float $amount, array $attributes = []): Quo
 function l2QuotationNumbers($response): array
 {
     return collect($response->viewData('quotations')->items())->pluck('number')->all();
+}
+
+function l2Lead(string $company, array $attributes = []): Lead
+{
+    $lead = new Lead(array_intersect_key($attributes, array_flip((new Lead)->getFillable())) + ['company_name' => $company]);
+    $lead->forceFill(array_diff_key($attributes, array_flip($lead->getFillable())) + ['stage' => 'new'])->save();
+
+    return $lead;
+}
+
+function l2LeadNames($response): array
+{
+    return collect($response->viewData('leads')->items())->pluck('company_name')->all();
 }
 
 // Numbers of the records on the page, in order: tickets, or the contracts' rows.
@@ -580,4 +594,140 @@ test('the quotations list runs the same number of queries for few and for many q
     $small = l2Queries($this, route('quotations.index'));
     $add(10);
     expect(l2Queries($this, route('quotations.index')))->toBe($small);
+});
+
+test('the leads list shows company and contact, stage, product, expected value, owner and next follow-up', function () {
+    $owner = l2User('staff', ['name' => 'Priya Raman']);
+    $hmate = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    l2Lead('Smile Dental', ['contact_name' => 'Dr. Rana', 'source' => 'Referral', 'product_id' => $hmate->id, 'expected_value' => 3000,
+        'owner_user_id' => $owner->id, 'next_follow_up_on' => '2027-03-12', 'stage' => 'negotiation']);
+    l2Lead('Pearl Clinic', ['expected_value' => 500, 'currency' => 'EUR', 'next_follow_up_on' => '2027-03-20', 'stage' => 'contacted']);
+    l2Lead('Lost Lab', ['expected_value' => 900, 'stage' => 'lost']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('leads.index'))->assertOk()
+        ->assertSeeText('2 open leads · 1 follow-up due · 500.00 EUR · 3,000.00 USD expected')
+        ->assertSeeInOrder(['Lead', 'Stage', 'Interested in', 'Expected value', 'Owner', 'Next follow-up'])
+        // Soonest follow-up first; closed leads only in their own view.
+        ->assertSeeInOrder(['Smile Dental', 'Pearl Clinic'])
+        ->assertDontSeeText('Lost Lab')
+        ->assertSeeText('Dr. Rana · Referral')
+        ->assertSeeText('Negotiation')
+        ->assertSeeText('H-Mate')
+        ->assertSeeText('3,000.00 USD')
+        ->assertSeeText('Priya Raman')
+        ->assertSeeText('12 Mar 2027')
+        ->assertSeeText('3 days ago')
+        ->assertSeeText('in 5 days')
+        ->assertSee(route('leads.show', Lead::where('company_name', 'Smile Dental')->sole()));
+
+    // The expected value follows the view.
+    $this->get(route('leads.index', ['view' => 'lost']))->assertSeeText('Lost: 900.00 USD expected')->assertSeeText('Lost Lab');
+});
+
+test('leads are for leads.view roles, and Add lead only for leads.edit', function () {
+    l2Lead('Smile Dental');
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('leads.index'))->assertOk()->assertSeeText('Smile Dental')->assertSee(route('leads.create'));
+    }
+
+    $this->actingAs(l2User('staff', ['revoked_permissions' => ['leads.edit']]));
+    $this->get(route('leads.index'))->assertOk()->assertDontSee(route('leads.create'));
+
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('leads.index'))->assertForbidden();
+    }
+});
+
+test('the lead views are Open, Follow-up due and each stage, with counts, and the old stage address leads to them', function () {
+    l2Lead('New One');
+    l2Lead('Due One', ['stage' => 'contacted', 'next_follow_up_on' => '2027-03-15']);
+    l2Lead('Later One', ['stage' => 'negotiation', 'next_follow_up_on' => '2027-04-01']);
+    l2Lead('Won One', ['stage' => 'won', 'next_follow_up_on' => '2027-03-01']); // closed: never due
+    l2Lead('Lost One', ['stage' => 'lost']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('leads.index'))->assertOk()
+        ->assertViewHas('views', fn ($v) => $v['open'][1] === 3 && $v['due'][1] === 1 && $v['new'][1] === 1 && $v['contacted'][1] === 1
+            && $v['negotiation'][1] === 1 && $v['follow_up'][1] === 0 && $v['won'][1] === 1 && $v['lost'][1] === 1);
+
+    $list = fn (array $query) => l2LeadNames($this->get(route('leads.index', $query)));
+    expect($list([]))->toEqualCanonicalizing(['New One', 'Due One', 'Later One'])
+        ->and($list(['view' => 'due']))->toBe(['Due One'])
+        ->and($list(['view' => 'won']))->toBe(['Won One'])
+        ->and($list(['view' => 'follow_up']))->toBe([])
+        ->and($list(['view' => 'nonsense']))->toHaveCount(3);
+
+    $this->get(route('leads.index', ['view' => 'follow_up']))->assertSeeText('No leads at Follow-up.');
+    $this->get(route('leads.index', ['stage' => 'due', 'q' => 'One']))->assertRedirect(route('leads.index', ['q' => 'One', 'view' => 'due']));
+});
+
+test('leads are searched by company, contact, email and phone and filtered by owner and source', function () {
+    $priya = l2User('staff', ['name' => 'Priya Raman']);
+    l2Lead('Smile Dental', ['contact_name' => 'Dr. Rana', 'email' => 'rana@example.com', 'phone' => '0790000001', 'owner_user_id' => $priya->id, 'source' => 'Referral']);
+    l2Lead('Pearl Clinic', ['source' => 'Website']);
+    l2Lead('Oak Lab');
+
+    $this->actingAs(l2User('staff'));
+    $list = fn (array $query) => l2LeadNames($this->get(route('leads.index', $query)));
+    expect($list(['q' => 'smile']))->toBe(['Smile Dental'])
+        ->and($list(['q' => 'Rana']))->toBe(['Smile Dental'])
+        ->and($list(['q' => 'rana@example']))->toBe(['Smile Dental'])
+        ->and($list(['q' => '0790000001']))->toBe(['Smile Dental'])
+        ->and($list(['owner' => $priya->id]))->toBe(['Smile Dental'])
+        ->and($list(['source' => 'Website']))->toBe(['Pearl Clinic'])
+        ->and($list(['source' => 'Nowhere']))->toHaveCount(3);
+
+    $this->get(route('leads.index', ['owner' => $priya->id, 'source' => 'Referral']))
+        ->assertSee('<option value="' . $priya->id . '" selected>Priya Raman</option>', false)
+        ->assertSee('<option value="Referral" selected>Referral</option>', false)
+        ->assertViewHas('views', fn ($v) => $v['open'][1] === 1);
+    $this->get(route('leads.index', ['q' => 'nothing']))->assertSeeText('No leads match “nothing” in this view.')->assertSeeText('Clear filters');
+});
+
+test('leads sort by next follow-up, company and expected value, and an unknown sort falls back to next follow-up', function () {
+    l2Lead('beta Clinic', ['next_follow_up_on' => '2027-03-20', 'expected_value' => 100]);
+    l2Lead('Alpha Lab', ['next_follow_up_on' => null, 'expected_value' => 900]);
+    l2Lead('Gamma Dental', ['next_follow_up_on' => '2027-03-16', 'expected_value' => null]);
+
+    $this->actingAs(l2User('staff'));
+    $list = fn (array $query = []) => l2LeadNames($this->get(route('leads.index', $query)));
+
+    expect($list())->toBe(['Gamma Dental', 'beta Clinic', 'Alpha Lab'])
+        ->and($list(['sort' => 'followup', 'dir' => 'desc']))->toBe(['beta Clinic', 'Gamma Dental', 'Alpha Lab'])
+        ->and($list(['sort' => 'company']))->toBe(['Alpha Lab', 'beta Clinic', 'Gamma Dental'])
+        ->and($list(['sort' => 'value']))->toBe(['Alpha Lab', 'beta Clinic', 'Gamma Dental'])
+        ->and($list(['sort' => 'value', 'dir' => 'asc']))->toBe(['beta Clinic', 'Alpha Lab', 'Gamma Dental'])
+        ->and($list(['sort' => 'id desc, (select 1)', 'dir' => 'asc']))->toBe(['Gamma Dental', 'beta Clinic', 'Alpha Lab']);
+});
+
+test('the leads list shows 25 per page and its page links keep the view, search and sort', function () {
+    foreach (range(1, 26) as $i) {
+        l2Lead(sprintf('Clinic %02d', $i), ['next_follow_up_on' => now()->addDays($i)->toDateString()]);
+    }
+
+    $this->actingAs(l2User('staff'));
+    $query = ['view' => 'new', 'q' => 'Clinic', 'sort' => 'company', 'dir' => 'desc'];
+    $first = $this->get(route('leads.index', $query))->assertOk()->assertSeeText('Showing 1–25 of 26');
+    $first->assertSee(e(route('leads.index', $query + ['page' => 2])), false);
+    expect(l2LeadNames($this->get(route('leads.index', $query + ['page' => 2]))))->toBe(['Clinic 01']);
+});
+
+test('the leads list runs the same number of queries for few and for many leads', function () {
+    $hmate = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    $add = function (int $n) use ($hmate) {
+        foreach (range(1, $n) as $i) {
+            l2Lead('Lead ' . uniqid(), ['product_id' => $hmate->id, 'owner_user_id' => l2User('staff')->id, 'expected_value' => 100, 'source' => 'Referral', 'next_follow_up_on' => '2027-03-20']);
+        }
+    };
+
+    $this->actingAs(l2User('admin'));
+    $add(2);
+    l2Queries($this, route('leads.index'));
+    $small = l2Queries($this, route('leads.index'));
+    $add(10);
+    expect(l2Queries($this, route('leads.index')))->toBe($small);
 });
