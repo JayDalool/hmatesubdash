@@ -1,82 +1,47 @@
+{{-- Add product. ProductController::store makes the code from the name when it is left empty. --}}
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $fields = ['name' => 'Name', 'code' => 'Code', 'description' => 'Description', 'is_active' => 'Active'];
+        // Ticked for a new product; after a refused save, as it was sent.
+        $active = session()->hasOldInput() ? (bool) old('is_active') : true;
+    @endphp
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash :with-errors="false" />
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8">
-            <div class="w-full space-y-6">
-                <section>
-                    <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Product Management</p>
-                    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Add Product</h1>
-                    <p class="mt-1 text-sm text-slate-500">
-                        Create a new system like HMATE, HRMATE, or Pharmacy.
-                    </p>
-                </section>
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('products.index') }}" class="hover:underline">Products</a> / <span aria-current="page">Add product</span>
+            </nav>
+            <h1 class="text-[22px] font-semibold tracking-tight">Add product</h1>
+            <p class="mt-0.5 text-[13px] text-gray-600">A system clients are licensed for, such as HMATE, HRMATE or Pharmacy.</p>
+        </div>
 
-                <section class="form-card w-full">
-                    <form method="POST" action="{{ route('products.store') }}" class="space-y-8">
-                        @csrf
+        <div class="max-w-[760px] space-y-4">
+            <x-form.errors subject="product" :fields="$fields" />
 
-                        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                            <div class="xl:col-span-5">
-                                <label class="form-label">Name</label>
-                                <input
-                                    type="text"
-                                    name="name"
-                                    value="{{ old('name') }}"
-                                    class="input"
-                                    placeholder="Enter product name"
-                                    required
-                                >
-                                @error('name')
-                                    <p class="mt-2 text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
+            <form method="POST" action="{{ route('products.store') }}" class="rounded-[10px] border border-black/[.08] bg-white">
+                @csrf
 
-                            <div class="xl:col-span-4">
-                                <label class="form-label">Code</label>
-                                <input
-                                    type="text"
-                                    name="code"
-                                    value="{{ old('code') }}"
-                                    class="input"
-                                    placeholder="Optional, auto-generate"
-                                >
-                                @error('code')
-                                    <p class="mt-2 text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
+                <x-form.section title="Product">
+                    <x-form.field name="name" label="Name">
+                        <x-form.input type="text" :value="old('name')" placeholder="e.g. H-Mate" required />
+                    </x-form.field>
 
-                            <div class="xl:col-span-3 flex items-end">
-                                <label class="inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 w-full xl:w-auto">
-                                    <input type="checkbox" name="is_active" value="1" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    Active Product
-                                </label>
-                            </div>
+                    <x-form.field name="code" label="Code" optional help="Left empty, it is made from the name.">
+                        <x-form.input type="text" :value="old('code')" placeholder="e.g. HMATE" />
+                    </x-form.field>
 
-                            <div class="xl:col-span-12">
-                                <label class="form-label">Description</label>
-                                <textarea
-                                    name="description"
-                                    rows="7"
-                                    class="textarea-modern"
-                                    placeholder="Write a short description for this product..."
-                                >{{ old('description') }}</textarea>
-                                @error('description')
-                                    <p class="mt-2 text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
+                    <x-form.field name="description" label="Description" optional full>
+                        <x-form.textarea rows="5" :value="old('description')" placeholder="What the product does, in a line or two" />
+                    </x-form.field>
+                </x-form.section>
 
-                        <div class="flex flex-wrap justify-end gap-3 pt-2">
-                            <a href="{{ route('products.index') }}" class="btn-secondary">
-                                Cancel
-                            </a>
-                            <button type="submit" class="btn-primary">
-                                Save Product
-                            </button>
-                        </div>
-                    </form>
-                </section>
-            </div>
+                <x-form.section title="Status">
+                    @include('products.partials.active', ['active' => $active])
+                </x-form.section>
+
+                <x-form.footer :cancel="route('products.index')" submit="Save product" />
+            </form>
         </div>
     </div>
 </x-app-layout>

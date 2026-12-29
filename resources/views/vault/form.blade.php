@@ -1,77 +1,122 @@
-@php $editing = $credential->exists; @endphp
-<x-page eyebrow="Credential vault" :title="$editing ? 'Edit ' . $credential->label : 'Add credential'" subtitle="The secret is encrypted when saved.">
-    <form method="POST" action="{{ $editing ? route('vault.update', $credential) : route('vault.store') }}" class="form-card grid grid-cols-1 md:grid-cols-12 gap-4" autocomplete="off"
-          x-data="{ clientId: @js((string) old('client_id', $credential->client_id)), branches: @js($branches), installations: @js($installations) }">
-        @csrf
-        @if($editing) @method('PUT') @endif
-        <div class="md:col-span-4">
-            <label class="form-label" for="client_id">Client</label>
-            <select id="client_id" name="client_id" class="input" x-model="clientId" required>
-                <option value="">Choose…</option>
-                @foreach($clients as $client)
-                    <option value="{{ $client->id }}">{{ $client->name }}</option>
-                @endforeach
-            </select>
+{{-- Add credential and Edit credential. The secret is never put back in the page, not even after a refused
+     save; on the edit page an empty secret keeps the stored one (VaultController::update). The branch and
+     installation lists follow the chosen client (Alpine). --}}
+@php
+    $editing = $credential->exists;
+    $clientId = (string) old('client_id', $credential->client_id);
+    $fields = [
+        'client_id' => 'Client', 'branch_id' => 'Branch', 'installation_id' => 'Installation',
+        'label' => 'Label', 'kind' => 'Kind', 'username' => 'Username', 'host' => 'Host / URL', 'notes' => 'Notes',
+        'secret' => $editing ? 'New secret' : 'Secret',
+    ];
+@endphp
+<x-app-layout>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash :with-errors="false" />
+
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('vault.index') }}" class="hover:underline">Credential vault</a> /
+                <span aria-current="page">{{ $editing ? $credential->label : 'Add credential' }}</span>
+            </nav>
+            <h1 class="text-[22px] font-semibold tracking-tight">{{ $editing ? 'Edit ' . $credential->label : 'Add credential' }}</h1>
+            <p class="mt-0.5 text-[13px] text-gray-600">The secret is encrypted when saved.</p>
         </div>
-        <div class="md:col-span-4">
-            <label class="form-label" for="branch_id">Branch</label>
-            <select id="branch_id" name="branch_id" class="input">
-                <option value="">Whole client</option>
-                <template x-for="b in branches.filter(b => String(b.client_id) === clientId)" :key="b.id">
-                    <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js((string) old('branch_id', $credential->branch_id))"></option>
-                </template>
-            </select>
-        </div>
-        <div class="md:col-span-4">
-            <label class="form-label" for="installation_id">Installation</label>
-            <select id="installation_id" name="installation_id" class="input">
-                <option value="">—</option>
-                <template x-for="i in installations.filter(i => String(i.client_id) === clientId)" :key="i.id">
-                    <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js((string) old('installation_id', $credential->installation_id))"></option>
-                </template>
-            </select>
-        </div>
-        <div class="md:col-span-6">
-            <label class="form-label" for="label">Label</label>
-            <input id="label" type="text" name="label" value="{{ old('label', $credential->label) }}" class="input" placeholder="e.g. Server administrator" required>
-        </div>
-        <div class="md:col-span-6">
-            <label class="form-label" for="kind">Kind</label>
-            <select id="kind" name="kind" class="input">
-                @foreach(\App\Models\VaultCredential::KINDS as $value => $label)
-                    <option value="{{ $value }}" @selected(old('kind', $credential->kind) === $value)>{{ $label }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="md:col-span-6">
-            <label class="form-label" for="username">Username</label>
-            <input id="username" type="text" name="username" value="{{ old('username', $credential->username) }}" class="input" autocomplete="off">
-        </div>
-        <div class="md:col-span-6">
-            <label class="form-label" for="host">Host / URL</label>
-            <input id="host" type="text" name="host" value="{{ old('host', $credential->host) }}" class="input">
-        </div>
-        <div class="md:col-span-12">
-            <label class="form-label" for="secret">{{ $editing ? 'New secret (leave empty to keep the current one)' : 'Password / key' }}</label>
-            <input id="secret" type="password" name="secret" class="input" autocomplete="new-password" @required(! $editing)>
-        </div>
-        <div class="md:col-span-12">
-            <label class="form-label" for="notes">Notes (not secret)</label>
-            <textarea id="notes" name="notes" rows="3" class="textarea-modern">{{ old('notes', $credential->notes) }}</textarea>
-        </div>
-        <div class="md:col-span-12 flex justify-between gap-3">
-            <div>
+
+        <div class="max-w-[760px] space-y-4">
+            <x-form.errors subject="credential" :fields="$fields" />
+
+            <form method="POST" action="{{ $editing ? route('vault.update', $credential) : route('vault.store') }}" autocomplete="off"
+                  class="rounded-[10px] border border-black/[.08] bg-white"
+                  x-data="{ clientId: @js($clientId), branches: @js($branches), installations: @js($installations) }">
+                @csrf
                 @if($editing)
-                    <button form="delete-credential" class="text-sm text-rose-600 hover:underline">Delete credential</button>
+                    @method('PUT')
                 @endif
-            </div>
-            <div class="flex gap-3">
-                <a href="{{ route('vault.index') }}" class="btn-secondary">Cancel</a>
-                <button class="btn-primary">Save</button>
-            </div>
+
+                <x-form.section title="Client" description="Whose credential this is.">
+                    <x-form.field name="client_id" label="Client">
+                        <x-form.select x-model="clientId" required>
+                            <option value="">Choose…</option>
+                            @foreach($clients as $client)
+                                <option value="{{ $client->id }}" @selected($clientId === (string) $client->id)>{{ $client->name }}</option>
+                            @endforeach
+                        </x-form.select>
+                    </x-form.field>
+
+                    <x-form.field name="branch_id" label="Branch" optional>
+                        <x-form.select>
+                            <option value="">Whole client</option>
+                            <template x-for="b in branches.filter(b => String(b.client_id) === clientId)" :key="b.id">
+                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js((string) old('branch_id', $credential->branch_id))"></option>
+                            </template>
+                        </x-form.select>
+                    </x-form.field>
+
+                    <x-form.field name="installation_id" label="Installation" optional>
+                        <x-form.select>
+                            <option value="">None</option>
+                            <template x-for="i in installations.filter(i => String(i.client_id) === clientId)" :key="i.id">
+                                <option :value="i.id" x-text="i.name" :selected="String(i.id) === @js((string) old('installation_id', $credential->installation_id))"></option>
+                            </template>
+                        </x-form.select>
+                    </x-form.field>
+                </x-form.section>
+
+                <x-form.section title="Credential">
+                    <x-form.field name="label" label="Label">
+                        <x-form.input type="text" :value="old('label', $credential->label)" placeholder="e.g. Server administrator" required />
+                    </x-form.field>
+
+                    <x-form.field name="kind" label="Kind">
+                        <x-form.select>
+                            @foreach(\App\Models\VaultCredential::KINDS as $value => $label)
+                                <option value="{{ $value }}" @selected(old('kind', $credential->kind) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-form.select>
+                    </x-form.field>
+
+                    <x-form.field name="username" label="Username" optional>
+                        <x-form.input type="text" :value="old('username', $credential->username)" autocomplete="off" />
+                    </x-form.field>
+
+                    <x-form.field name="host" label="Host / URL" optional>
+                        <x-form.input type="text" :value="old('host', $credential->host)" />
+                    </x-form.field>
+
+                    <x-form.field name="notes" label="Notes" optional full help="Not encrypted: keep secrets out of the notes.">
+                        <x-form.textarea rows="3" :value="old('notes', $credential->notes)" />
+                    </x-form.field>
+                </x-form.section>
+
+                {{-- No value attribute: the stored secret, or one typed before a refused save, is never sent to the browser. --}}
+                <x-form.section title="Secret">
+                    @if($editing)
+                        <x-form.field name="secret" label="New secret" optional help="Leave empty to keep the current one.">
+                            <x-form.input type="password" autocomplete="new-password" />
+                        </x-form.field>
+                    @else
+                        <x-form.field name="secret" label="Secret" help="The password, key or token.">
+                            <x-form.input type="password" autocomplete="new-password" required />
+                        </x-form.field>
+                    @endif
+                </x-form.section>
+
+                <x-form.footer :cancel="route('vault.index')" :submit="$editing ? 'Save changes' : 'Save credential'"
+                               :note="$editing ? 'Changes are logged with your name.' : 'The credential is logged with your name.'" />
+            </form>
+
+            @if($editing)
+                <section class="rounded-[10px] border border-black/[.08] bg-white px-4 py-4 sm:px-5 sm:py-[18px]" aria-labelledby="delete-credential-heading">
+                    <h2 id="delete-credential-heading" class="text-sm font-semibold">Delete credential</h2>
+                    <p class="mt-0.5 text-[13px] text-gray-600">The stored secret is deleted with it. The deletion is logged.</p>
+                    <form id="delete-credential" method="POST" action="{{ route('vault.destroy', $credential) }}" class="mt-3" onsubmit="return confirm('Delete this credential?')">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn-danger btn-sm">Delete credential</button>
+                    </form>
+                </section>
+            @endif
         </div>
-    </form>
-    @if($editing)
-        <form id="delete-credential" method="POST" action="{{ route('vault.destroy', $credential) }}" onsubmit="return confirm('Delete this credential?')">@csrf @method('DELETE')</form>
-    @endif
-</x-page>
+    </div>
+</x-app-layout>

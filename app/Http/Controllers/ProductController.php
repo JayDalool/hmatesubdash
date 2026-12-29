@@ -10,6 +10,9 @@ use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
+    // As the product form names them: "The active field must be true or false."
+    private const ATTRIBUTES = ['is_active' => 'active'];
+
     public function index(Request $request)
     {
         $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
@@ -59,7 +62,7 @@ class ProductController extends Controller
             'code' => ['nullable', 'string', 'max:255', 'unique:products,code'],
             'description' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
-        ]);
+        ], [], self::ATTRIBUTES);
 
         $validated['code'] = ($validated['code'] ?? null) ?: Str::upper(Str::slug($validated['name'], '_'));
         $validated['is_active'] = $request->boolean('is_active', true);
@@ -89,7 +92,7 @@ class ProductController extends Controller
             'code' => ['required', 'string', 'max:255', 'unique:products,code,' . $product->id],
             'description' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
-        ]);
+        ], [], self::ATTRIBUTES);
 
         $validated['is_active'] = $request->boolean('is_active');
 

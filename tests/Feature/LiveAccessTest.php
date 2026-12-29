@@ -149,7 +149,7 @@ test('access expires on time and the summary is still owed; revoke ends it at on
 test('a request from a ticket carries the ticket, and requests can only target the chosen customer', function () {
     $ticket = makeTicket($this->client->id);
     $this->actingAs($this->tech)->get(route('tickets.show', $ticket))->assertSee(route('access.create', ['ticket_id' => $ticket->id]));
-    $this->get(route('access.create', ['ticket_id' => $ticket->id]))->assertOk()->assertSee('ticket linked');
+    $this->get(route('access.create', ['ticket_id' => $ticket->id]))->assertOk()->assertSee('The ticket is linked to this request.');
 
     requestAccess($this, ['ticket_id' => $ticket->id])->assertSessionHasNoErrors();
     expect(AccessRequest::sole()->ticket_id)->toBe($ticket->id);

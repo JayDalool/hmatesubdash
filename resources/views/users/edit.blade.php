@@ -1,89 +1,99 @@
+{{-- Edit user: account, password, role and individual permissions. UserController::update ignores the
+     role and permissions on your own account, so they are read-only there. --}}
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $isSelf = $user->is(auth()->user());
+        $fields = ['name' => 'Name', 'email' => 'Email', 'password' => 'New password', 'role' => 'Role', 'permissions' => 'Individual permissions'];
+        $roleDefaults = \App\Models\User::rolePermissions($user->role);
+        // After a refused save, the boxes as they were sent: with none ticked nothing is sent. Your own
+        // boxes are read-only and never sent, so they always show what you can do now.
+        $ticked = ! $isSelf && session()->hasOldInput() ? (array) old('permissions', []) : $effective;
+        $permissionsError = $errors->first('permissions') ?: $errors->first('permissions.*');
+    @endphp
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash :with-errors="false" />
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6 max-w-3xl">
-            <div>
-                <a href="{{ route('users.index') }}" class="text-sm text-blue-600 hover:underline">&larr; Users</a>
-                <h1 class="mt-2 text-2xl font-bold text-slate-900">Edit {{ $user->name }}</h1>
-            </div>
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('users.index') }}" class="hover:underline">Users</a> / <span aria-current="page">{{ $user->name }}</span>
+            </nav>
+            <h1 class="text-[22px] font-semibold tracking-tight">Edit {{ $user->name }}</h1>
+        </div>
 
-            <form method="POST" action="{{ route('users.update', $user) }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+        <div class="max-w-[760px] space-y-4">
+            <x-form.errors subject="user" :fields="$fields" />
+
+            <form method="POST" action="{{ route('users.update', $user) }}" class="rounded-[10px] border border-black/[.08] bg-white">
                 @csrf
                 @method('PUT')
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label for="name" class="block text-sm font-medium text-slate-700">Name</label>
-                        <input id="name" type="text" name="name" value="{{ old('name', $user->name) }}" required class="input w-full">
-                        <x-input-error :messages="$errors->get('name')" class="mt-1" />
-                    </div>
-                    <div>
-                        <label for="email" class="block text-sm font-medium text-slate-700">Email</label>
-                        <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" required class="input w-full">
-                        <x-input-error :messages="$errors->get('email')" class="mt-1" />
-                    </div>
-                </div>
+                <x-form.section title="Account">
+                    <x-form.field name="name" label="Name">
+                        <x-form.input type="text" :value="old('name', $user->name)" required />
+                    </x-form.field>
 
-                @php $isSelf = $user->is(auth()->user()); @endphp
+                    <x-form.field name="email" label="Email">
+                        <x-form.input type="email" :value="old('email', $user->email)" required />
+                    </x-form.field>
+                </x-form.section>
 
-                @if($isSelf)
-                    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                        This is your own account. Another admin has to change your role or permissions.
-                    </div>
-                @endif
+                {{-- Never filled in: a password is not sent back to the page. --}}
+                <x-form.section title="Password" optional description="Leave both empty to keep the current password.">
+                    <x-form.field name="password" label="New password" help="At least 8 characters.">
+                        <x-form.input type="password" autocomplete="new-password" />
+                    </x-form.field>
 
-                <div>
-                    <label for="role" class="block text-sm font-medium text-slate-700">Role</label>
-                    <select id="role" name="role" class="input w-full" @disabled($isSelf)>
-                        @foreach($roles as $key => $role)
-                            <option value="{{ $key }}" @selected(old('role', $user->role) === $key)>{{ $role['label'] }}</option>
-                        @endforeach
-                    </select>
-                    <p class="mt-1 text-xs text-slate-500">Changing the role resets this user's individual permissions to the new role's defaults.</p>
-                    <x-input-error :messages="$errors->get('role')" class="mt-1" />
-                </div>
+                    <x-form.field name="password_confirmation" label="Confirm new password">
+                        <x-form.input type="password" autocomplete="new-password" />
+                    </x-form.field>
+                </x-form.section>
 
-                <fieldset>
-                    <legend class="text-sm font-medium text-slate-700">Permissions</legend>
-                    <p class="mt-1 text-xs text-slate-500">
-                        Ticked boxes are what this user can do now. Changes here apply to this user only.
-                    </p>
-                    @php
-                        $roleDefaults = \App\Models\User::rolePermissions($user->role);
-                        $ticked = old('permissions', $effective);
-                    @endphp
-                    <div class="mt-3 space-y-2">
-                        @foreach($permissions as $key => $label)
-                            <label class="flex items-start gap-3 text-sm">
-                                <input type="checkbox" name="permissions[]" value="{{ $key }}" class="mt-1" @checked(in_array($key, $ticked, true)) @disabled($isSelf)>
-                                <span>
-                                    <span class="text-slate-800">{{ $label }}</span>
-                                    <span class="block text-xs text-slate-400">
-                                        {{ $key }} &middot; {{ in_array($key, $roleDefaults, true) ? 'in role' : 'not in role' }}
-                                    </span>
-                                </span>
-                            </label>
-                        @endforeach
-                    </div>
-                    <x-input-error :messages="$errors->get('permissions')" class="mt-1" />
-                </fieldset>
+                <x-form.section title="Role">
+                    @if($isSelf)
+                        <div class="flex items-start gap-2.5 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-800 sm:col-span-2">
+                            <x-heroicon-o-information-circle class="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
+                            <p>This is your own account. Another admin has to change your role or permissions.</p>
+                        </div>
+                    @endif
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label for="password" class="block text-sm font-medium text-slate-700">New password (optional)</label>
-                        <input id="password" type="password" name="password" autocomplete="new-password" class="input w-full">
-                        <x-input-error :messages="$errors->get('password')" class="mt-1" />
-                    </div>
-                    <div>
-                        <label for="password_confirmation" class="block text-sm font-medium text-slate-700">Confirm new password</label>
-                        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" class="input w-full">
-                    </div>
-                </div>
+                    <x-form.field name="role" label="Role" help="Changing the role resets this user's individual permissions to the new role's defaults.">
+                        <x-form.select :disabled="$isSelf">
+                            @foreach($roles as $key => $role)
+                                <option value="{{ $key }}" @selected(old('role', $user->role) === $key)>{{ $role['label'] }}</option>
+                            @endforeach
+                        </x-form.select>
+                    </x-form.field>
+                </x-form.section>
 
-                <div class="flex justify-end gap-2">
-                    <a href="{{ route('users.index') }}" class="btn-secondary">Cancel</a>
-                    <button type="submit" class="btn-primary">Save</button>
-                </div>
+                <x-form.section title="Individual permissions" description="Ticked boxes are what this user can do now. Changes here apply to this user only.">
+                    <fieldset class="min-w-0 sm:col-span-2" @if($permissionsError) aria-describedby="permissions-error" @endif>
+                        <legend class="sr-only">Individual permissions</legend>
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                            @foreach($permissions as $key => $label)
+                                {{-- The first box takes the group's id, so the error summary can move to it. --}}
+                                @php $id = $loop->first ? 'permissions' : 'permissions-' . str_replace('.', '-', $key); @endphp
+                                <div class="flex items-start gap-2.5">
+                                    <input type="checkbox" id="{{ $id }}" name="permissions[]" value="{{ $key }}" aria-describedby="{{ $id }}-key"
+                                           @checked(in_array($key, $ticked, true)) @disabled($isSelf)
+                                           class="mt-0.5 h-4 w-4 shrink-0 rounded border-black/[.24] text-blue-600 focus:ring-blue-600 disabled:opacity-60">
+                                    <div class="min-w-0">
+                                        <label for="{{ $id }}" class="text-[13px] text-gray-900">{{ $label }}</label>
+                                        <p id="{{ $id }}-key" class="text-xs text-gray-600">
+                                            {{ $key }} · {{ in_array($key, $roleDefaults, true) ? 'in role' : 'not in role' }}
+                                        </p>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        @if($permissionsError)
+                            <p id="permissions-error" class="mt-2 flex items-start gap-1 text-xs font-medium text-[#a32222]">
+                                <x-heroicon-m-exclamation-circle class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ $permissionsError }}
+                            </p>
+                        @endif
+                    </fieldset>
+                </x-form.section>
+
+                <x-form.footer :cancel="route('users.index')" submit="Save changes" note="Access changes and password resets are logged with your name." />
             </form>
         </div>
     </div>
