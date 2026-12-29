@@ -240,7 +240,15 @@ class LeadController extends Controller
             'owner_user_id' => ['nullable', Rule::in($this->staff()->pluck('id')->all())],
             'next_follow_up_on' => 'nullable|date',
             'notes' => 'nullable|string|max:5000',
-        ], ['subscription_plan_id.exists' => 'The plan must belong to the chosen product.']);
+        ], ['subscription_plan_id.exists' => 'The plan must belong to the chosen product.'], [
+            'company_name' => 'company / clinic',
+            'contact_name' => 'contact person',
+            'product_id' => 'product',
+            'subscription_plan_id' => 'plan',
+            'branches_count' => 'branches',
+            'owner_user_id' => 'owner',
+            'next_follow_up_on' => 'next follow-up',
+        ]);
     }
 
     private function formData(Lead $lead): array

@@ -146,7 +146,8 @@ test('a lead keeps the currency it was entered in when the currency setting chan
     $this->get(route('leads.show', $usd))->assertOk()->assertSee('3,000.00 USD')->assertDontSee('3,000.00 EUR');
     $this->get(route('leads.index'))->assertOk()->assertSee('3,000.00 USD')->assertSee('500.00 EUR')
         ->assertSee('500.00 EUR · 3,000.00 USD'); // both are New: the stage total keeps currencies apart
-    $this->get(route('leads.edit', $usd))->assertOk()->assertSee('Expected value (USD)');
+    // The edit form shows the lead's own currency beside the expected value.
+    expect($this->get(route('leads.edit', $usd))->assertOk()->getContent())->toMatch('~<span id="expected_value-currency"[^>]*>USD</span>~');
 });
 
 test('converting a lead starts the quotation with its branch count and shows its expected value', function () {
