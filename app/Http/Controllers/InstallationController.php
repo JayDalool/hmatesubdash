@@ -8,19 +8,54 @@ use App\Models\Installation;
 use App\Models\Product;
 use App\Models\WebhookDelivery;
 use App\Services\TicketWebhooks;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class InstallationController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $installations = Installation::with(['client', 'branch', 'product'])
-            ->withCount(['deliveries as failed_deliveries_count' => fn ($q) => $q->where('status', 'failed')])
-            ->orderBy('client_id')->orderBy('name')
-            ->get();
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
 
-        return view('installations.index', compact('installations'));
+        // The installations matching the search; the views, the count line and the rows start here.
+        $filtered = fn () => Installation::query()
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('instance_id', 'like', "%{$search}%")
+                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))));
+
+        $counts = $filtered()->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
+        $views = [
+            'all' => ['All', (int) $counts->sum(), null],
+            'active' => ['Active', (int) $counts->get('active', 0), null],
+            'retired' => ['Retired', (int) $counts->get('retired', 0), null],
+        ];
+        $view = ListPage::view($request, $views);
+
+        $columns = ['name' => 'asc', 'client' => 'asc', 'seen' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'client');
+
+        // $dir is asc or desc (ListPage::sort), never the request's own text.
+        $installations = $filtered()->with(['client:id,name', 'branch:id,name', 'product:id,name'])
+            ->withCount(['deliveries as failed_deliveries_count' => fn ($q) => $q->where('status', 'failed')])
+            ->when($view !== 'all', fn ($q) => $q->where('status', $view))
+            ->when($sort === 'name', fn ($q) => $q->orderBy('name', $dir))
+            ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'installations.client_id'), $dir)->orderBy('name'))
+            // Never called goes last either way.
+            ->when($sort === 'seen', fn ($q) => $q->orderByRaw('last_seen_at is null')->orderBy('last_seen_at', $dir))
+            ->orderBy('id')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('installations.index', [
+            'installations' => $installations,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'failing' => $filtered()->whereHas('deliveries', fn ($q) => $q->where('status', 'failed'))->count(),
+        ]);
     }
 
     public function create(Request $request)
