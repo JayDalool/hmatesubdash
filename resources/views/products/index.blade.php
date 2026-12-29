@@ -1,96 +1,72 @@
+{{-- Products. Rows from ProductController::index; every user with clients.view sees the list, only
+     products.manage adds and opens a product (its edit page, which also deletes it). --}}
+@use('App\Support\ListPage')
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $canManage = auth()->user()->can('products.manage');
+        $sub = 'mt-px block text-xs font-normal text-gray-600';
+        $notes = ['name' => ['asc' => 'Sorted by name', 'desc' => 'Sorted by name, Z to A']];
+        $total = $views['all'][1];
+        $filtered = $search !== '' || $view !== 'all';
+    @endphp
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            <section>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Product Management</p>
-                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Products</h1>
-                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
-                            Manage the systems available in the subscription portal.
-                        </p>
-                    </div>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        {{-- The result of a save or delete, and a refused delete sent back here. --}}
+        <x-flash />
 
-                    <div class="flex flex-wrap gap-2">
-                        @can('products.manage')
-                        <a href="{{ route('products.create') }}" class="btn-primary">
-                            + Add Product
-                        </a>
-                        @endcan
-                    </div>
-                </div>
-            </section>
-
-            @if(session('success'))
-                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {{ session('success') }}
-                </div>
+        <x-list.header title="Products" :count="$total . ' ' . Str::plural('product', $total) . ' · ' . $views['active'][1] . ' active'">
+            @if($canManage)
+                <x-slot:actions>
+                    <a href="{{ route('products.create') }}" class="btn-primary">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Add product</a>
+                </x-slot:actions>
             @endif
-            @if(session('error'))
-                <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                    {{ session('error') }}
-                </div>
-            @endif
+        </x-list.header>
 
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                    <div>
-                        <h2 class="text-lg font-semibold text-slate-900">Product Directory</h2>
-                        <p class="text-sm text-slate-500">Search and manage subscription products.</p>
-                    </div>
+        <div class="space-y-3">
+            <x-list.views :views="$views" :current="$view" label="Products by status" />
 
-                    <form method="GET" action="{{ route('products.index') }}" class="flex gap-2 w-full lg:w-auto">
-                        <input
-                            type="text"
-                            name="q"
-                            value="{{ request('q') }}"
-                            placeholder="Search products..."
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                        />
-                        <button type="submit" class="btn-primary btn-sm">Search</button>
-                    </form>
-                </div>
-            </section>
+            <x-list.filters :search="$search" placeholder="Name, code or description…" label="Search products"
+                            :clear="$search !== '' ? ListPage::url(['q' => null]) : null" :note="$notes[$sorting['column']][$sorting['dir']]" />
 
-            <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <x-list.table :rows="$products" caption="Products">
+                <x-slot:head>
+                    <x-list.sort column="name" label="Product" :sorting="$sorting" />
+                    <th scope="col">Description</th>
+                    <th scope="col">Status</th>
+                </x-slot:head>
+
                 @forelse($products as $product)
-                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
-                        <div class="p-5 space-y-3">
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <h3 class="font-semibold text-slate-900">{{ $product->name }}</h3>
-                                    <p class="text-xs text-slate-500">{{ $product->code }}</p>
-                                </div>
-
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $product->is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700' }}">
-                                    {{ $product->is_active ? 'Active' : 'Inactive' }}
-                                </span>
-                            </div>
-
-                            <p class="text-sm text-slate-600">
-                                {{ $product->description ?: 'No description provided.' }}
-                            </p>
-                        </div>
-
-                        <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
-                            @can('products.manage')
-                            <a href="{{ route('products.edit', $product) }}" class="btn-primary btn-sm">Edit</a>
-
-                            <form action="{{ route('products.destroy', $product) }}" method="POST" onsubmit="return confirm('Delete this product?')">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn-danger btn-sm">Delete</button>
-                            </form>
-                            @endcan
-                        </div>
-                    </div>
+                    <tr>
+                        <td data-cell="main">
+                            {{-- Without products.manage there is no product page to open. --}}
+                            @if($canManage)
+                                <a href="{{ route('products.edit', $product) }}" class="rounded-sm font-medium text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $product->name }}</a>
+                            @else
+                                <span class="font-medium">{{ $product->name }}</span>
+                            @endif
+                            <span class="{{ $sub }}">{{ $product->code }}</span>
+                        </td>
+                        <td class="w-full min-w-[260px] !whitespace-normal max-sm:min-w-0 max-sm:basis-full">
+                            @if($product->description)
+                                <span class="line-clamp-2">{{ $product->description }}</span>
+                            @else
+                                <span class="text-gray-400">No description</span>
+                            @endif
+                        </td>
+                        <td data-cell="status"><x-list.badge :tone="$product->is_active ? 'good' : 'off'" :text="$product->is_active ? 'Active' : 'Inactive'" /></td>
+                    </tr>
                 @empty
-                    <div class="col-span-full bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-slate-500">
-                        No products found.
-                    </div>
+                    <x-list.empty colspan="3" :clear="$filtered ? ListPage::url(['q' => null, 'view' => null]) : null">
+                        @if(! $filtered)
+                            No products yet.
+                        @elseif($search !== '')
+                            No products match “{{ $search }}”{{ $view !== 'all' ? ' in this view' : '' }}.
+                        @else
+                            No products match this view.
+                        @endif
+                    </x-list.empty>
                 @endforelse
-            </section>
+            </x-list.table>
         </div>
     </div>
 </x-app-layout>

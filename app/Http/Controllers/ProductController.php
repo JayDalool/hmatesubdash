@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\QuotationItem;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -11,21 +12,39 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $search = $request->input('q');
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
 
-        $query = Product::query();
+        $filtered = fn () => Product::query()
+            ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('code', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%")));
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
-            });
-        }
+        $active = $filtered()->where('is_active', true)->count();
+        $all = $filtered()->count();
+        $views = [
+            'all' => ['All', $all, null],
+            'active' => ['Active', $active, null],
+            'inactive' => ['Inactive', $all - $active, null],
+        ];
+        $view = ListPage::view($request, $views);
 
-        $products = $query->latest()->get();
+        $columns = ['name' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'name');
 
-        return view('products.index', compact('products', 'search'));
+        // $dir is asc or desc (ListPage::sort), never the request's own text.
+        $products = $filtered()
+            ->when($view !== 'all', fn ($q) => $q->where('is_active', $view === 'active'))
+            ->orderBy('name', $dir)->orderBy('id')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('products.index', [
+            'products' => $products,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+        ]);
     }
 
     public function create()

@@ -3,7 +3,9 @@
 use App\Models\AccessRequest;
 use App\Models\BackupTarget;
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
 use App\Models\Installation;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\VaultCredential;
 use App\Models\WebhookDelivery;
@@ -550,4 +552,95 @@ test('the vault list shows 25 per page, keeps the query string, and runs the sam
     $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
         ->assertSee(e(route('vault.index', ['q' => 'Login', 'kind' => 'server', 'sort' => 'label', 'dir' => 'desc', 'page' => 2])), false);
     expect(l3Rows($this->get($url . '&page=2'), 'credentials', 'label'))->toBe(['Login 01']);
+});
+
+// ---------------------------------------------------------------- Products
+
+test('the products list is a table with name, code, description and status', function () {
+    $hmate = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'description' => 'Clinic management', 'is_active' => true]);
+    Product::create(['name' => 'Old Billing', 'code' => 'OLDBILL', 'is_active' => false]);
+
+    $this->actingAs(l3User('admin'));
+    $this->get(route('products.index'))->assertOk()
+        ->assertSeeText('2 products · 1 active')
+        ->assertSeeInOrder(['Product', 'Description', 'Status'])
+        ->assertSeeInOrder(['H-Mate', 'HMATE', 'Clinic management', 'Active', 'Old Billing', 'OLDBILL', 'No description', 'Inactive'])
+        ->assertSee(route('products.edit', $hmate))
+        ->assertSee(route('products.create'))
+        ->assertDontSee('value="DELETE"', false)
+        ->assertDontSee(route('products.destroy', $hmate) . '"', false);
+});
+
+test('every role with clients.view sees the products list; only products.manage adds and opens products', function () {
+    $product = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
+
+    $this->actingAs(l3User('admin'))->get(route('products.index'))->assertOk()
+        ->assertSee(route('products.create'))->assertSee(route('products.edit', $product));
+    foreach (['staff', 'technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(l3User($role))->get(route('products.index'))->assertOk()->assertSeeText('H-Mate')
+            ->assertDontSee(route('products.create'))->assertDontSee(route('products.edit', $product));
+    }
+    $this->actingAs(l3UserWith('viewer', granted: ['products.manage']))->get(route('products.index'))->assertOk()
+        ->assertSee(route('products.create'))->assertSee(route('products.edit', $product));
+    $this->actingAs(l3UserWith('viewer', revoked: ['clients.view']))->get(route('products.index'))->assertForbidden();
+});
+
+test('a product is deleted from its edit page, behind its confirm, and a refused delete says why on the list', function () {
+    $unused = Product::create(['name' => 'Spare', 'code' => 'SPARE', 'is_active' => false]);
+    $used = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
+    ClientProductSubscription::factory()->for(Client::factory()->create())->create(['product_id' => $used->id, 'subscription_plan_id' => null]);
+    $deleteForm = 'action="' . route('products.destroy', $unused) . '" class="mt-3"';
+
+    // Only products.manage reaches the edit page, and with it the delete.
+    $this->actingAs(l3User('staff'))->get(route('products.edit', $unused))->assertForbidden();
+    $this->actingAs(l3UserWith('staff', granted: ['products.manage']))->get(route('products.edit', $unused))->assertOk()
+        ->assertSeeText('Delete product')->assertSee($deleteForm, false);
+
+    $this->actingAs(l3User('admin'));
+    $this->get(route('products.edit', $unused))->assertOk()
+        ->assertSeeText('Delete product')->assertSee($deleteForm, false)->assertSee('value="DELETE"', false)
+        ->assertSee("confirm('Delete this product?')", false);
+
+    $this->from(route('products.edit', $used))->delete(route('products.destroy', $used))->assertRedirect(route('products.index'));
+    $this->get(route('products.index'))->assertSeeText('H-Mate is used by subscriptions or quotations, so it cannot be deleted.');
+
+    $this->from(route('products.edit', $unused))->delete(route('products.destroy', $unused))->assertRedirect(route('products.index'));
+    $this->get(route('products.index'))->assertSeeText('Product deleted successfully.');
+    expect(Product::find($unused->id))->toBeNull()->and(Product::find($used->id))->not->toBeNull();
+});
+
+test('product views count for the search, the search matches name, code and description, and the list sorts by name', function () {
+    Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'description' => 'Clinic management', 'is_active' => true]);
+    Product::create(['name' => 'Lab Link', 'code' => 'LABLINK', 'description' => 'Sends results to the clinic', 'is_active' => true]);
+    Product::create(['name' => 'Old Billing', 'code' => 'OLDBILL', 'is_active' => false]);
+
+    $this->actingAs(l3User('viewer'));
+    $this->get(route('products.index'))->assertViewHas('views', fn ($v) => $v['all'][1] === 3 && $v['active'][1] === 2 && $v['inactive'][1] === 1);
+    $this->get(route('products.index', ['q' => 'clinic']))->assertViewHas('views', fn ($v) => $v['all'][1] === 2 && $v['active'][1] === 2 && $v['inactive'][1] === 0);
+    expect(l3Rows($this->get(route('products.index', ['q' => 'oldbill'])), 'products'))->toBe(['Old Billing'])
+        ->and(l3Rows($this->get(route('products.index', ['view' => 'inactive'])), 'products'))->toBe(['Old Billing'])
+        ->and(l3Rows($this->get(route('products.index', ['view' => 'active', 'dir' => 'desc'])), 'products'))->toBe(['Lab Link', 'H-Mate'])
+        ->and(l3Rows($this->get(route('products.index')), 'products'))->toBe(['H-Mate', 'Lab Link', 'Old Billing']);
+
+    $this->get(route('products.index', ['sort' => 'created_at', 'dir' => 'desc']))->assertOk()
+        ->assertViewHas('sorting', fn ($s) => $s['column'] === 'name' && $s['dir'] === 'desc');
+    $this->get(route('products.index', ['q' => 'nothing', 'view' => 'active']))->assertOk()
+        ->assertSeeText('No products match “nothing” in this view.')->assertSeeText('Clear filters');
+});
+
+test('the products list shows 25 per page, keeps the query string, and runs the same queries for few and many', function () {
+    $add = fn (int $n, int $from) => collect(range($from, $from + $n - 1))
+        ->each(fn ($i) => Product::create(['name' => sprintf('System %02d', $i), 'code' => sprintf('SYS%02d', $i), 'is_active' => true]));
+
+    $this->actingAs(l3User('admin'));
+    $add(2, 1);
+    l3Queries($this, route('products.index'));
+    $small = l3Queries($this, route('products.index'));
+    $add(24, 3);
+    expect(l3Queries($this, route('products.index')))->toBe($small);
+
+    $url = route('products.index', ['q' => 'System', 'view' => 'active', 'sort' => 'name', 'dir' => 'desc']);
+    $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
+        ->assertSee(e(route('products.index', ['q' => 'System', 'view' => 'active', 'sort' => 'name', 'dir' => 'desc', 'page' => 2])), false);
+    expect(l3Rows($this->get($url . '&page=2'), 'products'))->toBe(['System 01']);
 });
