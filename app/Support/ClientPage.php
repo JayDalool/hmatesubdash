@@ -59,7 +59,7 @@ class ClientPage
 
         $page = [
             'attention' => Overview::attentionFor($user, $client),
-            'activity' => ClientTimeline::for($client, $user, null, self::ACTIVITY_SHOWN),
+            'activity' => null,
             'licenses' => self::licenses($client),
         ];
 
@@ -81,6 +81,8 @@ class ClientPage
         if ($user->can('access.view')) {
             $page['access'] = self::access($client);
         }
+        // Last: the timeline uses the payments, contracts and quotations loaded above.
+        $page['activity'] = ClientTimeline::for($client, $user, null, self::ACTIVITY_SHOWN);
         $page['tabs'] = self::tabs($client, $user, $page);
 
         return $page;
@@ -181,15 +183,15 @@ class ClientPage
     // Open tickets first, then the latest closed ones, at most TICKETS_SHOWN.
     private static function tickets(Client $client): array
     {
-        $open = Ticket::with('assignee:id,name')->where('client_id', $client->id)->whereIn('status', Ticket::OPEN_STATUSES)
-            ->latest('id')->get();
+        $open = Ticket::where('client_id', $client->id)->whereIn('status', Ticket::OPEN_STATUSES)->latest('id')->get();
         $room = self::TICKETS_SHOWN - $open->count();
         $closed = $room > 0
-            ? Ticket::with('assignee:id,name')->where('client_id', $client->id)->whereNotIn('status', Ticket::OPEN_STATUSES)->latest('id')->limit($room)->get()
+            ? Ticket::where('client_id', $client->id)->whereNotIn('status', Ticket::OPEN_STATUSES)->latest('id')->limit($room)->get()
             : collect();
 
         return [
-            'rows' => $open->take(self::TICKETS_SHOWN)->concat($closed),
+            // Assignees for the rows shown, in one query.
+            'rows' => $open->take(self::TICKETS_SHOWN)->concat($closed)->load('assignee:id,name'),
             'open' => $open->count(),
             'critical' => $open->where('priority', 'critical')->count(),
             'overdue' => $open->filter->isOverdue()->count(),
@@ -213,15 +215,16 @@ class ClientPage
     // then the latest others.
     private static function access(Client $client): array
     {
-        $with = ['technician:id,name', 'requester:id,name'];
-        $open = AccessRequest::with($with)->where('client_id', $client->id)->whereIn('status', ['pending', ...AccessRequest::LIVE])->get();
-        $owed = Overview::summariesOwed()->with($with)->where('client_id', $client->id)->get();
+        $open = AccessRequest::where('client_id', $client->id)->whereIn('status', ['pending', ...AccessRequest::LIVE])->get();
+        $owed = Overview::summariesOwed()->where('client_id', $client->id)->get();
 
         $live = $open->filter->isLive();
         $waiting = $open->where('status', 'pending');
         $current = $live->concat($waiting)->concat($owed)->sortByDesc(fn ($a) => [$a->created_at?->getTimestamp() ?? 0, $a->id]);
-        $recent = AccessRequest::with($with)->where('client_id', $client->id)->whereNotIn('id', $current->pluck('id'))
+        $recent = AccessRequest::where('client_id', $client->id)->whereNotIn('id', $current->pluck('id'))
             ->latest()->orderByDesc('id')->limit(self::RECENT_ACCESS_SHOWN)->get();
+        // Technicians and requesters for all three lists in one query each.
+        $open->concat($owed)->concat($recent)->load(['technician:id,name', 'requester:id,name']);
 
         return [
             // In session first, then approved, waiting and owed; the rest newest first.

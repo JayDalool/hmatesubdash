@@ -18,8 +18,6 @@ class Client extends Model
         'db_name',
         'db_username',
         'db_password',
-        'amount_paid',
-        'status',
         'link',
     ];
 
@@ -29,7 +27,6 @@ class Client extends Model
 
     protected $casts = [
         'db_password' => 'encrypted',
-        'amount_paid' => 'decimal:2',
     ];
 
     public function contacts()

@@ -11,12 +11,13 @@ class SubscriptionPlanSeeder extends Seeder
 {
     public function run()
     {
+        // Arrays: SubscriptionPlan casts features to JSON itself.
         $plans = [
             [
                 'name' => 'PLUS',
                 'price' => 499,
                 'duration_days' => 30,
-                'features' => json_encode([
+                'features' => [
                     'Appointments (Doctors / Rooms)',
                     'Patient Medical Records',
                     'Medical Treatment Specialties',
@@ -24,13 +25,13 @@ class SubscriptionPlanSeeder extends Seeder
                     'CPT, HCPCS Standards',
                     'Insurance Integration',
                     'Billing & Payments',
-                ]),
+                ],
             ],
             [
                 'name' => 'PRO',
                 'price' => 999,
                 'duration_days' => 30,
-                'features' => json_encode([
+                'features' => [
                     'All PLUS Features',
                     'Pharmacy Management',
                     'Laboratory Management',
@@ -39,13 +40,13 @@ class SubscriptionPlanSeeder extends Seeder
                     'Dynamic Consent Forms',
                     'SMS Portal',
                     'Customized SMS Reminders',
-                ]),
+                ],
             ],
             [
                 'name' => 'PREMIUM',
                 'price' => 1499,
                 'duration_days' => 30,
-                'features' => json_encode([
+                'features' => [
                     'All PRO Features',
                     'Customized Price Lists',
                     'Packages Management',
@@ -60,7 +61,7 @@ class SubscriptionPlanSeeder extends Seeder
                     'Support Tickets',
                     'Local Data Backup',
                     'Integrated Payment Link',
-                ]),
+                ],
             ],
         ];
 

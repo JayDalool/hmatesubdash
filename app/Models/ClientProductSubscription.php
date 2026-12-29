@@ -148,6 +148,9 @@ class ClientProductSubscription extends Model
             return 'expired';
         }
 
+        // By calendar day: an end date that carries a time (a parsed form value, older data) would
+        // otherwise count a part day, and stay active one day longer than the same date alone.
+        $end = $end->copy()->startOfDay();
         $today = Carbon::today();
 
         if ($end->lt($today)) {
