@@ -96,6 +96,10 @@ test('the demo data covers each status the screens show', function () {
     expect(Lead::pluck('stage')->unique())->toHaveCount(4);
     expect(AccessRequest::all()->filter->isLive())->toHaveCount(1)
         ->and(AccessRequest::where('status', 'expired')->count())->toBe(1);
+    // Like AccessRequestController::store, the first log entry records the pending status.
+    $requested = DB::table('activity_log')->where('log_name', 'access')->where('description', 'Access requested')->pluck('properties');
+    expect($requested)->not->toBeEmpty()
+        ->and($requested->map(fn ($p) => json_decode($p, true)['status'])->unique()->values()->all())->toBe(['pending']);
 
     // Secrets are encrypted at rest, and the API key is stored only as its hash.
     expect(VaultCredential::count())->toBe(3)
