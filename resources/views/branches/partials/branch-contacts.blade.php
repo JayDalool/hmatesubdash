@@ -1,5 +1,10 @@
 {{-- The branch's contacts (branch page, Contacts tab). Adding, editing and deleting need clients.edit. --}}
-<div class="space-y-3" x-data="{ adding: false, editing: null }">
+@php
+    // A refused add, or a refused edit of one contact, opens again with what was typed; the rest stay closed.
+    $refusedAdd = old('_form') === 'contact';
+    $refusedEdit = $branch->contacts->first(fn ($contact) => old('_form') === "contact-{$contact->id}")?->id;
+@endphp
+<div class="space-y-3" x-data="{ adding: @js($refusedAdd), editing: @js($refusedEdit) }">
     <div class="flex flex-wrap items-end gap-2">
         <div class="min-w-0">
             <h2 class="text-sm font-semibold">Contacts</h2>
@@ -13,25 +18,26 @@
     </div>
 
     @can('clients.edit')
-        <form id="contact-form" method="POST" action="{{ route('clients.contacts.store', $client) }}" x-show="adding" style="display: none"
+        <form id="contact-form" method="POST" action="{{ route('clients.contacts.store', $client) }}" x-show="adding" @unless($refusedAdd) style="display: none" @endunless
               class="grid grid-cols-1 gap-3 rounded-[10px] border border-black/[.08] bg-white p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
             @csrf
+            <input type="hidden" name="_form" value="contact">
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">
             <div>
                 <label for="contact-name" class="{{ $label }}">Name</label>
-                <input id="contact-name" x-ref="contactName" name="name" type="text" class="{{ $input }}" required>
+                <input id="contact-name" x-ref="contactName" name="name" type="text" maxlength="255" value="{{ $oldFor('contact', 'name') }}" class="{{ $input }}" required>
             </div>
             <div>
                 <label for="contact-email" class="{{ $label }}">Email</label>
-                <input id="contact-email" name="email" type="email" class="{{ $input }}">
+                <input id="contact-email" name="email" type="email" maxlength="255" value="{{ $oldFor('contact', 'email') }}" class="{{ $input }}">
             </div>
             <div>
                 <label for="contact-phone" class="{{ $label }}">Phone</label>
-                <input id="contact-phone" name="phone" type="text" class="{{ $input }}">
+                <input id="contact-phone" name="phone" type="text" maxlength="20" value="{{ $oldFor('contact', 'phone') }}" class="{{ $input }}">
             </div>
             <div>
                 <label for="contact-location" class="{{ $label }}">Location</label>
-                <input id="contact-location" name="location" type="text" class="{{ $input }}">
+                <input id="contact-location" name="location" type="text" maxlength="255" value="{{ $oldFor('contact', 'location') }}" class="{{ $input }}">
             </div>
             <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
                 <button type="submit" class="btn-primary btn-sm">Save contact</button>
@@ -80,15 +86,21 @@
                 </td>
             </tr>
             @can('clients.edit')
-                <tr x-show="editing === {{ $contact->id }}" x-cloak>
+                @php
+                    $editForm = "contact-{$contact->id}";
+                    $edited = $refusedEdit === $contact->id;
+                    $editValue = fn (string $key) => $edited ? $oldFor($editForm, $key) : $contact->{$key};
+                @endphp
+                <tr x-show="editing === {{ $contact->id }}" @unless($edited) x-cloak @endunless>
                     <td colspan="5" data-cell="main" class="!whitespace-normal max-sm:!basis-full">
                         <form id="contact-{{ $contact->id }}" method="POST" action="{{ route('contacts.update', $contact) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-2 lg:grid-cols-4">
                             @csrf
                             @method('PUT')
-                            <input name="name" value="{{ $contact->name }}" class="{{ $input }}" required aria-label="Name">
-                            <input name="email" value="{{ $contact->email }}" class="{{ $input }}" aria-label="Email">
-                            <input name="phone" value="{{ $contact->phone }}" class="{{ $input }}" aria-label="Phone">
-                            <input name="location" value="{{ $contact->location }}" class="{{ $input }}" aria-label="Location">
+                            <input type="hidden" name="_form" value="{{ $editForm }}">
+                            <input name="name" maxlength="255" value="{{ $editValue('name') }}" class="{{ $input }}" required aria-label="Name">
+                            <input name="email" type="email" maxlength="255" value="{{ $editValue('email') }}" class="{{ $input }}" aria-label="Email">
+                            <input name="phone" maxlength="20" value="{{ $editValue('phone') }}" class="{{ $input }}" aria-label="Phone">
+                            <input name="location" maxlength="255" value="{{ $editValue('location') }}" class="{{ $input }}" aria-label="Location">
                             <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
                                 <button type="submit" class="btn-primary btn-sm">Update</button>
                                 <button type="button" class="btn-secondary btn-sm" @click="editing = null">Cancel</button>

@@ -34,6 +34,9 @@
         $crumb = 'rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
         // Panels are focusable, so Tab reaches a panel that has no link or field of its own.
         $panelClass = 'rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+        // For the contact and payment forms: refilled only for the form that was refused (its _form). A
+        // tampered list (name[]=x) is no text to show. The same as on the client page.
+        $oldFor = fn (string $form, string $key) => old('_form') === $form && is_scalar($v = old($key)) ? $v : null;
     @endphp
 
     <div x-data="branchPage(@js(array_keys($tabs)), @js($tab))"

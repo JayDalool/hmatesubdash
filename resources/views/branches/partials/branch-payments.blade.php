@@ -1,6 +1,11 @@
 {{-- The branch's payments (branch page, Payments tab, payments.view). Adding, editing and deleting need payments.edit. --}}
 @use('App\Support\Money')
-<div class="space-y-3" x-data="{ adding: false, editing: null }">
+@php
+    // A refused add, or a refused edit of one payment, opens again with what was typed; the rest stay closed.
+    $refusedAdd = old('_form') === 'payment';
+    $refusedEdit = $branch->payments->first(fn ($payment) => old('_form') === "payment-{$payment->id}")?->id;
+@endphp
+<div class="space-y-3" x-data="{ adding: @js($refusedAdd), editing: @js($refusedEdit) }">
     <div class="flex flex-wrap items-end gap-2">
         <div class="min-w-0">
             <h2 class="text-sm font-semibold">Payments</h2>
@@ -14,22 +19,23 @@
     </div>
 
     @can('payments.edit')
-        <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" x-show="adding" style="display: none"
+        <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" x-show="adding" @unless($refusedAdd) style="display: none" @endunless
               class="grid grid-cols-1 gap-3 rounded-[10px] border border-black/[.08] bg-white p-3 sm:grid-cols-3 sm:p-4">
             @csrf
+            <input type="hidden" name="_form" value="payment">
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">
             <div>
                 <label for="payment-amount" class="{{ $label }}">Amount</label>
-                <input id="payment-amount" x-ref="paymentAmount" name="amount" type="number" step="0.01" min="0.01" class="{{ $input }}" required>
+                <input id="payment-amount" x-ref="paymentAmount" name="amount" type="number" step="0.01" min="0.01" value="{{ $oldFor('payment', 'amount') }}" class="{{ $input }}" required>
             </div>
             <div>
                 <label for="payment-paid-at" class="{{ $label }}">Paid on</label>
-                <input id="payment-paid-at" name="paid_at" type="date" value="{{ now()->toDateString() }}" class="{{ $input }}" required>
+                <input id="payment-paid-at" name="paid_at" type="date" value="{{ $refusedAdd ? $oldFor('payment', 'paid_at') : now()->toDateString() }}" class="{{ $input }}" required>
             </div>
             <div>
                 <label for="payment-method" class="{{ $label }}">Method</label>
                 <select id="payment-method" name="method" class="{{ $input }}">
-                    @include('payments.method-options')
+                    @include('payments.method-options', ['current' => $oldFor('payment', 'method')])
                 </select>
             </div>
             <div class="flex gap-2 sm:col-span-3">
@@ -69,15 +75,21 @@
                 @endcan
             </tr>
             @can('payments.edit')
-                <tr x-show="editing === {{ $payment->id }}" x-cloak>
+                @php
+                    $editForm = "payment-{$payment->id}";
+                    $edited = $refusedEdit === $payment->id;
+                    $editValue = fn (string $key, $stored) => $edited ? $oldFor($editForm, $key) : $stored;
+                @endphp
+                <tr x-show="editing === {{ $payment->id }}" @unless($edited) x-cloak @endunless>
                     <td colspan="4" data-cell="main" class="!whitespace-normal max-sm:!basis-full">
                         <form id="payment-{{ $payment->id }}" method="POST" action="{{ route('payments.update', $payment) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-3">
                             @csrf
                             @method('PUT')
-                            <input name="amount" type="number" step="0.01" min="0.01" value="{{ $payment->amount }}" class="{{ $input }}" required aria-label="Amount">
-                            <input name="paid_at" type="date" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="{{ $input }}" required aria-label="Paid on">
+                            <input type="hidden" name="_form" value="{{ $editForm }}">
+                            <input name="amount" type="number" step="0.01" min="0.01" value="{{ $editValue('amount', $payment->amount) }}" class="{{ $input }}" required aria-label="Amount">
+                            <input name="paid_at" type="date" value="{{ $editValue('paid_at', $payment->paid_at?->format('Y-m-d')) }}" class="{{ $input }}" required aria-label="Paid on">
                             <select name="method" class="{{ $input }}" aria-label="Method">
-                                @include('payments.method-options', ['current' => $payment->method])
+                                @include('payments.method-options', ['current' => $editValue('method', $payment->method)])
                             </select>
                             <div class="flex gap-2 sm:col-span-3">
                                 <button type="submit" class="btn-primary btn-sm">Update</button>
