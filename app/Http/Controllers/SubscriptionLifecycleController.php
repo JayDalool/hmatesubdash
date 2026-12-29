@@ -55,7 +55,7 @@ class SubscriptionLifecycleController extends Controller
             // Named apart from the license edit form on the same page (subscription_plan_id, price):
             // a refused change flashes its input, and the edit form would refill from it.
             'new_plan_id' => [
-                'nullable', 'required_if:action,change_plan',
+                'nullable', 'required_if:action,change_plan', 'integer',
                 Rule::exists('subscription_plans', 'id')->where('product_id', $license->product_id),
             ],
             'new_price' => 'nullable|numeric|min:0',

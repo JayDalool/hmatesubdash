@@ -190,7 +190,7 @@ class ContractController extends Controller
 
         return $request->validate([
             'client_id' => [
-                'required', 'exists:clients,id',
+                'required', 'integer', 'exists:clients,id',
                 // Payments, subscriptions and the quotation belong to the client; the contract cannot
                 // move away from them.
                 Rule::when($contract && ($contract->quotation_id || $contract->payments()->exists() || $contract->subscriptions()->exists()),

@@ -147,9 +147,10 @@ class InstallationController extends Controller
     private function validated(Request $request, ?Installation $installation = null): array
     {
         return $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'product_id' => 'nullable|exists:products,id',
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'product_id' => 'nullable|integer|exists:products,id',
             'name' => 'required|string|max:255',
             'instance_id' => ['required', 'string', 'max:100', Rule::unique('installations', 'instance_id')->ignore($installation?->id)],
             // Replies are sent here, so only HTTPS outside local testing, and only to public hosts.

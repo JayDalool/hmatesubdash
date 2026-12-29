@@ -117,10 +117,11 @@ class AccessRequestController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'installation_id' => ['nullable', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
-            'ticket_id' => ['nullable', Rule::exists('tickets', 'id')->where('client_id', $request->input('client_id'))],
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'installation_id' => ['nullable', 'integer', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
+            'ticket_id' => ['nullable', 'integer', Rule::exists('tickets', 'id')->where('client_id', $request->input('client_id'))],
             'environment' => 'required|in:production,test,training',
             'reason' => 'required|string|max:5000',
             'scope' => 'required|string|max:5000',

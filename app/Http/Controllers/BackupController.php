@@ -163,9 +163,10 @@ class BackupController extends Controller
     private function validated(Request $request, ?BackupTarget $editing = null): array
     {
         return $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'installation_id' => ['nullable', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'installation_id' => ['nullable', 'integer', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
             // Installations report backups by name, so a name is used once per installation.
             'name' => ['required', 'string', 'max:255', Rule::when($request->filled('installation_id'), [
                 Rule::unique('backup_targets')->where('installation_id', $request->input('installation_id'))->ignore($editing?->id),

@@ -125,9 +125,10 @@ class VaultController extends Controller
     private function validated(Request $request, bool $creating, ?VaultCredential $credential = null): array
     {
         return $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
-            'installation_id' => ['nullable', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            'installation_id' => ['nullable', 'integer', Rule::exists('installations', 'id')->where('client_id', $request->input('client_id'))],
             'label' => 'required|string|max:255',
             'kind' => ['required', Rule::in(array_keys(VaultCredential::KINDS))],
             'username' => 'nullable|string|max:255',

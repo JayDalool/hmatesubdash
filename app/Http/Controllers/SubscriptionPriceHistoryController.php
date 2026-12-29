@@ -34,7 +34,7 @@ class SubscriptionPriceHistoryController extends Controller
     {
         $data = $request->validate([
             'branch_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
             'new_price' => 'required|numeric|min:0',

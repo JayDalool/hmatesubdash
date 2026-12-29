@@ -331,17 +331,18 @@ class QuotationController extends Controller
         $request->merge(['currency' => $request->route('quotation')?->currency ?? Settings::currency()]);
 
         $validator = validator($request->all(), [
-            'client_id' => 'required|exists:clients,id',
+            // integer: exists alone accepts a list of ids (client_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
             'issue_date' => 'required|date',
             'valid_until' => 'nullable|date|after_or_equal:issue_date',
             'currency' => 'required|string|size:3|alpha',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:5000',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
-            'items.*.subscription_plan_id' => 'nullable|exists:subscription_plans,id',
+            'items.*.product_id' => 'required|integer|exists:products,id',
+            'items.*.subscription_plan_id' => 'nullable|integer|exists:subscription_plans,id',
             'items.*.branch_id' => [
-                'nullable',
+                'nullable', 'integer',
                 Rule::exists('branches', 'id')->where('client_id', $request->input('client_id')),
             ],
             'items.*.description' => 'nullable|string|max:255',
