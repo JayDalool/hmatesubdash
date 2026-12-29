@@ -1,63 +1,33 @@
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash :with-errors="false" />
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8">
-            <div class="w-full space-y-6">
-                <section>
-                    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                        <div>
-                            <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Management</p>
-                            <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Add Client</h1>
-                            <p class="mt-1 text-sm text-slate-500">Register a new client in the subscription portal.</p>
-                        </div>
-                    </div>
-                </section>
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('clients.index') }}" class="hover:underline">Clients</a> / <span aria-current="page">Add client</span>
+            </nav>
+            <h1 class="text-[22px] font-semibold tracking-tight">Add client</h1>
+            <p class="mt-0.5 text-[13px] text-gray-600">Register a new client. Its branches, contacts and licenses are added on the client's page afterwards.</p>
+        </div>
 
-                @if(session('success'))
-                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                        {{ session('success') }}
-                    </div>
-                @endif
+        <div class="max-w-[760px] space-y-4">
+            <x-form.errors subject="client" :fields="['name' => 'Name', 'location' => 'Location']" />
 
-                @if($errors->any())
-                    <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                        <ul class="list-disc pl-4 space-y-1">
-                            @foreach($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
+            <form method="POST" action="{{ route('clients.store') }}" class="rounded-[10px] border border-black/[.08] bg-white">
+                @csrf
 
-                <section class="form-card w-full">
-                    <form method="POST" action="{{ route('clients.store') }}" class="space-y-6">
-                        @csrf
+                <x-form.section title="Client details" description="How the client is listed across HUB.">
+                    <x-form.field name="name" label="Name">
+                        <x-form.input type="text" :value="old('name')" required placeholder="Client name" />
+                    </x-form.field>
 
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div>
-                                <label for="name" class="form-label">Name</label>
-                                <input type="text" name="name" id="name" value="{{ old('name') }}" class="input" required placeholder="Client name">
-                                @error('name')
-                                    <p class="mt-1 text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
+                    <x-form.field name="location" label="Location">
+                        <x-form.input type="text" :value="old('location')" required placeholder="City or region" />
+                    </x-form.field>
+                </x-form.section>
 
-                            <div>
-                                <label for="location" class="form-label">Location</label>
-                                <input type="text" name="location" id="location" value="{{ old('location') }}" class="input" required placeholder="City or region">
-                                @error('location')
-                                    <p class="mt-1 text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="flex justify-end gap-3 pt-2">
-                            <a href="{{ route('clients.index') }}" class="btn-secondary">Cancel</a>
-                            <button type="submit" class="btn-primary">Save Client</button>
-                        </div>
-                    </form>
-                </section>
-            </div>
+                <x-form.footer :cancel="route('clients.index')" submit="Save client" />
+            </form>
         </div>
     </div>
 </x-app-layout>

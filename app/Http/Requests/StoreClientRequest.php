@@ -28,4 +28,16 @@ class StoreClientRequest extends FormRequest
             // Subscriptions are set on the client's Subscription tab, not here.
         ];
     }
+
+    // "The database host field …" rather than "The db host field …". Name and location read well as they are.
+    public function attributes(): array
+    {
+        return [
+            'db_host' => 'database host',
+            'db_port' => 'database port',
+            'db_name' => 'database name',
+            'db_username' => 'database username',
+            'db_password' => 'database password',
+        ];
+    }
 }

@@ -35,6 +35,13 @@ class SettingsController extends Controller
             'backup_notify' => 'nullable|string|max:1000',
         ], [
             'reminder_days.regex' => 'Enter whole numbers of days separated by commas, e.g. 30, 7.',
+        ], [
+            // "The new ticket addresses field …" rather than "The ticket notify field …".
+            'reminder_recipients' => 'reminder addresses',
+            'reminder_days' => 'reminder days',
+            'remind_customers' => 'customer reminders',
+            'ticket_notify' => 'new ticket addresses',
+            'backup_notify' => 'backup list addresses',
         ]);
 
         // Every address in a list must be valid, so a typo is not silently dropped.

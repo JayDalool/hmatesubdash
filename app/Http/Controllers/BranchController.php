@@ -5,15 +5,64 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\SubscriptionPlan;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 
 class BranchController extends Controller
 {
-    public function index(Client $client)
-    {
-        $branches = $client->branches()->latest()->get();
+    // "The database host field …" rather than "The db host field …" in the form's messages.
+    private const ATTRIBUTES = [
+        'db_host' => 'database host',
+        'db_port' => 'database port',
+        'db_name' => 'database name',
+        'db_username' => 'database username',
+        'db_password' => 'database password',
+    ];
 
-        return view('branches.index', compact('client', 'branches'));
+    public function index(Request $request, Client $client)
+    {
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $canDatabase = $request->user()->can('credentials.view');
+
+        // The licenses the columns need, loaded up front so the number of queries does not grow
+        // with the number of branches.
+        $query = $client->branches()->with(['subscriptions.plan:id,name', 'subscriptions.product:id,name']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search, $canDatabase) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('location', 'like', "%{$search}%");
+
+                // Searching by database would reveal its details to users who cannot see them.
+                if ($canDatabase) {
+                    $q->orWhere('db_host', 'like', "%{$search}%")
+                      ->orWhere('db_name', 'like', "%{$search}%");
+                }
+            });
+        }
+
+        // The license each row shows is the branch's primary one, as on the branch page.
+        $rows = $query->get()->map(fn (Branch $branch) => ['branch' => $branch, 'license' => $branch->primarySubscription()]);
+
+        $columns = ['name' => 'asc', 'ends' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'name');
+        $key = match ($sort) {
+            'name' => fn ($row) => mb_strtolower($row['branch']->name),
+            'ends' => fn ($row) => $row['license']?->end_date?->toDateString(),
+        };
+
+        $branches = ListPage::paginate(
+            ListPage::sortRows($rows, $key, $dir, fn ($row) => [mb_strtolower($row['branch']->name), $row['branch']->id]),
+            $request
+        );
+
+        return view('branches.index', [
+            'client' => $client,
+            'branches' => $branches,
+            'search' => $search,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'canDatabase' => $canDatabase,
+        ]);
     }
 
     public function create(Client $client)
@@ -30,7 +79,7 @@ class BranchController extends Controller
             'location' => 'nullable|string',
             'db_name' => 'nullable|string',
             'db_host' => 'nullable|string',
-        ]);
+        ], [], self::ATTRIBUTES);
 
         // The branch's subscription is set afterwards on its Subscription tab.
         $client->branches()->create($this->withoutCredentialsUnlessAllowed([
@@ -73,7 +122,7 @@ class BranchController extends Controller
             'db_name' => 'nullable|string',
             'db_username' => 'nullable|string',
             'db_password' => 'nullable|string',
-        ]);
+        ], [], self::ATTRIBUTES);
 
         $branch->update($this->withoutCredentialsUnlessAllowed($data));
 

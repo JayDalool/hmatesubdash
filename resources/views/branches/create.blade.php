@@ -1,57 +1,53 @@
 <x-app-layout>
-  <x-slot name="header">
-    <div class="bg-gradient-to-r from-sky-600 via-blue-600 to-purple-600 py-4 px-6 rounded shadow text-white flex justify-between items-center">
-      <h2 class="font-bold text-xl">➕ Add Branch for {{ $client->name }}</h2>
-      <a href="{{ route('branches.index', $client) }}"
-         class="bg-white text-blue-600 px-3 py-1.5 text-sm font-medium rounded hover:bg-blue-50 transition">
-        ← Back
-      </a>
-    </div>
-  </x-slot>
+    @php
+        $canDatabase = auth()->user()->can('credentials.edit');
+        $fields = ['name' => 'Name', 'location' => 'Location'] + ($canDatabase ? ['db_name' => 'Database name', 'db_host' => 'Database host'] : []);
+    @endphp
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash :with-errors="false" />
 
-  <div class="py-10 bg-gray-50 min-h-screen">
-    <div class="max-w-3xl mx-auto bg-white rounded-xl shadow-lg p-8 space-y-6">
-      <form method="POST" action="{{ route('branches.store', $client) }}">
-        @csrf
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Branch Name</label>
-            <input name="name" type="text" required class="input w-full"/>
-          </div>
-          <p class="md:col-span-2 text-sm text-gray-500">
-            Set the branch's plan, price and dates on its Subscription tab after saving.
-          </p>
-
-          @can('credentials.edit')
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">DB Name</label>
-            <input name="db_name" type="text" value="{{ old('db_name') }}" required class="input w-full"/>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">DB Host</label>
-            <input name="db_host" type="text" value="{{ old('db_host') }}" required class="input w-full"/>
-          </div>
-          @endcan
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('clients.index') }}" class="hover:underline">Clients</a> /
+                <a href="{{ route('clients.show', $client) }}" class="hover:underline">{{ $client->name }}</a> /
+                <a href="{{ route('branches.index', $client) }}" class="hover:underline">Branches</a> /
+                <span aria-current="page">Add branch</span>
+            </nav>
+            <h1 class="text-[22px] font-semibold tracking-tight">Add branch</h1>
+            <p class="mt-0.5 text-[13px] text-gray-600">A new branch of {{ $client->name }}. Set the branch's plan, price and dates on its Subscription tab after saving.</p>
         </div>
 
-        <div class="flex justify-end gap-4 mt-6">
-          <a href="{{ route('branches.index', $client) }}"
-             class="px-4 py-2 rounded-md bg-gray-200 text-gray-800 hover:bg-gray-300 transition text-sm font-medium">
-            Cancel
-          </a>
-          <button type="submit"
-                  class="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 transition text-sm font-medium">
-            💾 Save Branch
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
+        <div class="max-w-[760px] space-y-4">
+            <x-form.errors subject="branch" :fields="$fields" />
 
-  <!-- Tailwind Input Style Shortcut -->
-  <style>
-    .input {
-      @apply border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500;
-    }
-  </style>
+            <form method="POST" action="{{ route('branches.store', $client) }}" class="rounded-[10px] border border-black/[.08] bg-white">
+                @csrf
+
+                <x-form.section title="Branch details">
+                    <x-form.field name="name" label="Name">
+                        <x-form.input type="text" :value="old('name')" required placeholder="Branch name" />
+                    </x-form.field>
+
+                    <x-form.field name="location" label="Location" optional>
+                        <x-form.input type="text" :value="old('location')" placeholder="Area or address" />
+                    </x-form.field>
+                </x-form.section>
+
+                {{-- Only for users who may change database details; the controller drops these fields for anyone else. --}}
+                @if($canDatabase)
+                    <x-form.section title="Database" description="Where the branch's database is. The other connection details are on the branch's DB Info tab.">
+                        <x-form.field name="db_name" label="Database name">
+                            <x-form.input type="text" :value="old('db_name')" required />
+                        </x-form.field>
+
+                        <x-form.field name="db_host" label="Database host">
+                            <x-form.input type="text" :value="old('db_host')" required />
+                        </x-form.field>
+                    </x-form.section>
+                @endif
+
+                <x-form.footer :cancel="route('branches.index', $client)" submit="Save branch" />
+            </form>
+        </div>
+    </div>
 </x-app-layout>
