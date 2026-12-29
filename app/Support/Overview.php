@@ -184,14 +184,16 @@ class Overview
      */
     public static function attentionFor(User $user, Client $client): array
     {
+        // Every record here is this client's: it is given $client rather than reading the client again.
+        $ofClient = fn ($records) => $records->each->setRelation('client', $client);
         $subscriptions = fn () => ClientProductSubscription::query()->where('client_id', $client->id);
-        $attention = self::subscriptionItems($user, $subscriptions);
+        $attention = self::subscriptionItems($user, $subscriptions, $client);
         $byStatus = self::countByStatus($subscriptions());
         $total = ($byStatus['expired'] ?? 0) + ($byStatus['expiring'] ?? 0);
 
         if ($user->can('commercial.view')) {
-            $open = Contract::with(['client:id,name', 'instalments', 'payments'])->where('client_id', $client->id)
-                ->whereIn('status', self::OPEN_CONTRACT_STATUSES)->get();
+            $open = $ofClient(Contract::with(['instalments', 'payments'])->where('client_id', $client->id)
+                ->whereIn('status', self::OPEN_CONTRACT_STATUSES)->get());
             foreach ($open as $contract) {
                 if (($amount = $contract->overdueAmount()) > 0) {
                     $attention[] = self::contractItem($user, $contract, $amount);
@@ -201,14 +203,14 @@ class Overview
         }
 
         if ($user->can('tickets.view')) {
-            $urgent = Ticket::with('client:id,name')->where('client_id', $client->id)->whereIn('status', Ticket::OPEN_STATUSES)->get()
+            $urgent = $ofClient(Ticket::where('client_id', $client->id)->whereIn('status', Ticket::OPEN_STATUSES)->get())
                 ->filter(fn (Ticket $t) => self::isUrgent($t));
             array_push($attention, ...$urgent->map(fn (Ticket $t) => self::ticketItem($t)));
             $total += $urgent->count();
         }
 
         if ($user->can('backups.view')) {
-            foreach (BackupTarget::with('client:id,name')->where('client_id', $client->id)->orderBy('name')->get() as $target) {
+            foreach ($ofClient(BackupTarget::where('client_id', $client->id)->orderBy('name')->get()) as $target) {
                 if (($health = $target->health()) !== 'ok') {
                     $attention[] = self::backupItem($target, $health);
                     $total++;
@@ -219,9 +221,9 @@ class Overview
         if ($user->can('access.view')) {
             $pending = fn () => AccessRequest::where('client_id', $client->id)->where('status', 'pending');
             $owed = fn () => self::summariesOwed()->where('client_id', $client->id);
-            $waiting = $pending()->with(['client:id,name', 'requester:id,name'])->orderBy('created_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
+            $waiting = $ofClient($pending()->with('requester:id,name')->orderBy('created_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get());
             array_push($attention, ...$waiting->map(fn (AccessRequest $a) => self::accessItem($user, $a)));
-            $unwritten = $owed()->with(['client:id,name', 'technician:id,name'])->orderBy('ended_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
+            $unwritten = $ofClient($owed()->with('technician:id,name')->orderBy('ended_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get());
             array_push($attention, ...$unwritten->map(fn (AccessRequest $a) => self::summaryItem($user, $a)));
             $total += $pending()->count() + $owed()->count();
         }
@@ -315,9 +317,10 @@ class Overview
     // Expired (latest first) and expiring (soonest first), as the model's date rule decides. Only
     // as many as the list can show are loaded: the expiring query narrows by each term's window,
     // and the model's rule has the last word.
-    private static function subscriptionItems(User $user, \Closure $subscriptions): array
+    // With $client (one client's page), each row is given it rather than reading it again.
+    private static function subscriptionItems(User $user, \Closure $subscriptions, ?Client $client = null): array
     {
-        $renewing = fn () => $subscriptions()->with(['client:id,name', 'branch:id,name', 'product:id,name'])
+        $renewing = fn () => $subscriptions()->with($client ? ['branch:id,name', 'product:id,name'] : ['client:id,name', 'branch:id,name', 'product:id,name'])
             ->whereNotIn('status', ClientProductSubscription::MANUAL_STATUSES);
 
         $expired = $renewing()->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '<', today()))
@@ -335,6 +338,7 @@ class Overview
             ->orderBy('end_date')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
 
         return $expired->concat($expiring)
+            ->when($client, fn ($rows) => $rows->each->setRelation('client', $client))
             ->filter(fn ($s) => in_array($s->calculated_status, ['expired', 'expiring'], true))
             ->map(fn ($s) => self::subscriptionItem($user, $s))->all();
     }

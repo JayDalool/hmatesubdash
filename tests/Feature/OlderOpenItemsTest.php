@@ -1,12 +1,21 @@
 <?php
 
+use App\Models\AccessRequest;
+use App\Models\BackupTarget;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
+use App\Models\ClientProductSubscriptionLog;
+use App\Models\Contract;
 use App\Models\Feature;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Quotation;
+use App\Models\ReminderLog;
 use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\ClientPage;
+use App\Support\ClientTimeline;
 use App\Support\Overview;
 use Carbon\Carbon;
 use Database\Seeders\DemoSeeder;
@@ -14,6 +23,7 @@ use Database\Seeders\SubscriptionPlanSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
 afterEach(fn () => Carbon::setTestNow());
@@ -140,4 +150,102 @@ test('the narrow-screen menu drawer is invisible in the markup, before Alpine ru
     expect(explode(' ', $class[1]))->toContain('max-lg:invisible', '-translate-x-full', 'lg:translate-x-0')
         ->not->toContain('invisible', 'lg:invisible', 'hidden')
         ->and($aside[0])->toContain(":class=\"{ 'translate-x-0 max-lg:shadow-xl': menu, 'max-lg:invisible': ! menu }\"");
+});
+
+// A client with $n of each record the client page and its timeline read. Records come in threes
+// with the same time, so the newest-first cut falls inside a tie.
+function ooiBusyClient(int $n): Client
+{
+    $client = Client::factory()->create();
+    $user = User::factory()->create();
+    $tech = User::factory()->role('technical')->create();
+    $product = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    $license = ClientProductSubscription::factory()->for($client)->create(['product_id' => $product->id, 'subscription_plan_id' => null, 'end_date' => '2027-03-20']);
+    $backup = BackupTarget::create(['client_id' => $client->id, 'name' => 'Nightly NAS', 'type' => 'nas', 'expected_every_hours' => 24]);
+
+    for ($i = 0; $i < $n; $i++) {
+        $at = Carbon::parse('2027-03-01 09:00:00')->addHours(intdiv($i, 3));
+        Carbon::setTestNow($at);
+
+        $client->notes()->create(['note' => "Note {$i}", 'user_id' => $user->id]);
+        ClientProductSubscriptionLog::create(['client_product_subscription_id' => $license->id, 'client_id' => $client->id, 'product_id' => $product->id, 'changed_by_user_id' => $user->id, 'action' => 'renew', 'note' => "Renewed {$i}"]);
+        ReminderLog::create(['client_id' => $client->id, 'remindable_type' => $license->getMorphClass(), 'remindable_id' => $license->id, 'kind' => 'ends_in_14', 'end_date' => Carbon::parse('2027-03-20')->addDays($i), 'recipients' => ["billing{$i}@example.com"], 'sent_at' => $at]);
+
+        $contract = new Contract(['client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01', 'start_date' => '2027-01-01', 'value' => 100, 'currency' => 'USD']);
+        $contract->number = Contract::nextNumber();
+        $contract->save();
+        $contract->instalments()->create(['due_date' => '2027-02-01', 'amount' => 100]);
+        Payment::create(['client_id' => $client->id, 'contract_id' => $contract->id, 'amount' => 10 + $i, 'paid_at' => $at->toDateString(), 'invoice_reference' => "INV-{$i}"]);
+
+        $quotation = new Quotation(['client_id' => $client->id, 'status' => $i % 2 ? 'accepted' : 'sent', 'issue_date' => '2027-01-01', 'currency' => 'USD', 'tax_percent' => 0]);
+        $quotation->number = Quotation::nextNumber();
+        $quotation->forceFill(['created_by_user_id' => $user->id, 'decided_at' => $i % 2 ? $at->copy()->addMinutes(30) : null])->save();
+        $quotation->items()->create(['product_id' => $product->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => 100, 'discount_percent' => 0]);
+
+        foreach (['open' => null, 'resolved' => $at->copy()->addMinutes(45)] as $status => $resolved) {
+            $ticket = new Ticket(['client_id' => $client->id, 'source' => 'manual', 'subject' => "{$status} {$i}", 'priority' => 'critical', 'status' => $status, 'assigned_user_id' => $user->id]);
+            $ticket->forceFill(['number' => Ticket::nextNumber(), 'resolved_at' => $resolved])->save();
+        }
+
+        $access = new AccessRequest(['client_id' => $client->id, 'environment' => 'production', 'reason' => "Check {$i}", 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]);
+        $access->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id, 'status' => $i % 2 ? 'pending' : 'closed', 'work_performed' => 'Done'])->save();
+
+        $backup->record('failed', null, "Failed {$i}", 'manual', null);
+    }
+
+    Carbon::setTestNow('2027-03-15 10:00:00');
+
+    return $client;
+}
+
+test('the recent activity reads the newest records only, and shows what the full timeline starts with', function () {
+    $client = ooiBusyClient(11);
+    $admin = User::factory()->role('admin')->create();
+    $plain = fn (Collection $events) => $events->map(fn ($e) => ['at' => $e['at']->toDateTimeString()] + $e)->all();
+
+    // Everything, as before: no source has anywhere near this many records.
+    $all = ClientTimeline::for($client->fresh(), $admin, null, 100000);
+    expect($all->count())->toBeGreaterThan(100);
+
+    foreach ([1, 2, 6, 7, 20] as $limit) {
+        expect($plain(ClientTimeline::for($client->fresh(), $admin, null, $limit)))->toBe($plain($all->take($limit)), "limit {$limit}");
+    }
+    foreach (array_keys(ClientTimeline::LABELS) as $kind) {
+        expect($plain(ClientTimeline::for($client->fresh(), $admin, $kind, 4)))->toBe($plain($all->where('kind', $kind)->take(4)->values()), $kind);
+    }
+
+    // On the client page, from the records it already loaded for its tabs.
+    $page = ClientPage::for($client->fresh(), $admin);
+    expect($plain($page['activity']))->toBe($plain($all->take(ClientPage::ACTIVITY_SHOWN)));
+
+    // Sources with a record per event read at most that many rows; tickets (opened, resolved) twice that.
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    ClientTimeline::for($client->fresh(), $admin, null, 6);
+    $reads = collect(DB::getQueryLog())->pluck('query')
+        ->filter(fn ($sql) => preg_match('/^select \* from ["`](client_product_subscription_logs|notes|reminder_logs|tickets|access_requests)["`]/', $sql));
+    expect($reads)->toHaveCount(6)
+        ->and($reads->reject(fn ($sql) => str_ends_with($sql, 'limit 6'))->all())->toBe([]);
+});
+
+test('the client page runs a bounded number of queries for an admin, however many records', function () {
+    $admin = User::factory()->role('admin')->create();
+    $this->actingAs($admin);
+    $few = ooiBusyClient(2);
+    $many = ooiBusyClient(9);
+    $count = function (Client $client) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('clients.show', $client))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $count($few); // warm up: settings and the like are cached after the first request
+    $queries = $count($few);
+    expect($count($many))->toBe($queries)
+        // 75 before the timeline read only the newest records and the attention list stopped
+        // reading the client again.
+        ->and($queries)->toBeLessThanOrEqual(66);
 });
