@@ -355,7 +355,8 @@ class Overview
     private static function subscriptionItem(User $user, ClientProductSubscription $s): array
     {
         $expired = $s->calculated_status === 'expired';
-        $what = ucfirst(trim(($s->product?->name ?? '') . ' ' . ($s->term ?? '') . ' license'));
+        // A license with no product or no term leaves that word out, not a double space.
+        $what = ucfirst(implode(' ', array_filter([$s->product?->name, $s->term, 'license'], fn ($part) => (string) $part !== '')));
         $days = $s->days_until_expiry;
         $canRenew = $user->can('subscriptions.edit');
 

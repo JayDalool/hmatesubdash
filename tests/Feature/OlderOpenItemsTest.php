@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Overview;
 use Carbon\Carbon;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\SubscriptionPlanSeeder;
@@ -112,4 +113,18 @@ test('a demo seed that fails part-way leaves the database empty', function () {
         ->and(ClientProductSubscription::count())->toBe(0)
         ->and(DB::table('activity_log')->count())->toBe(0)
         ->and(now()->toDateTimeString())->toBe('2027-02-01 09:00:00');
+});
+
+test('a license without a term is titled without a double or trailing space', function () {
+    Carbon::setTestNow('2027-01-02 10:00:00');
+    $user = User::factory()->create();
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $hmate = Product::create(['code' => 'HMATE', 'name' => 'H-Mate', 'is_active' => true]);
+    ClientProductSubscription::factory()->for($client)->create(['product_id' => $hmate->id, 'subscription_plan_id' => null, 'term' => null, 'end_date' => '2027-01-20']);
+    ClientProductSubscription::factory()->for($client)->create(['product_id' => $hmate->id, 'subscription_plan_id' => null, 'term' => 'annual', 'end_date' => '2026-12-20']);
+
+    $titles = fn (array $attention) => collect($attention['items'])->pluck('title')->sort()->values()->all();
+
+    expect($titles(Overview::for($user)['attention']))->toBe(['H-Mate annual license ended 20 Dec 2026', 'H-Mate license ends 20 Jan'])
+        ->and($titles(Overview::attentionFor($user, $client)))->toBe(['H-Mate annual license ended 20 Dec 2026', 'H-Mate license ends 20 Jan']);
 });
