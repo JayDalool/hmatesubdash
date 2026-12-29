@@ -83,3 +83,58 @@ test('license validation messages name the field as the form does', function () 
     $this->put(route('licenses.update', $license), ['client_id' => '', 'product_id' => $this->hmate->id])
         ->assertSessionHasErrors(['client_id' => 'The client field is required.']);
 });
+
+test('Add client and Edit client use the form pattern and only clients.edit opens them', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy', 'location' => 'Winnipeg']);
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs(formsUser($role));
+        $page = $this->get(route('clients.create'))->assertOk()->assertSeeInOrder(['Add client', 'Client details', 'Name', 'Location', 'Cancel', 'Save client']);
+        expect(formsXpath($page, "//form[@action='" . route('clients.store') . "']//input[@id='name'][@name='name'][@required]")->length)->toBe(1)
+            ->and(formsXpath($page, "//form[@action='" . route('clients.store') . "']//input[@id='location'][@name='location'][@required]")->length)->toBe(1)
+            ->and(formsXpath($page, "//label[@for='location']/span[.='optional']")->length)->toBe(0);
+
+        $page = $this->get(route('clients.edit', $client))->assertOk()->assertSeeInOrder(['Edit client', 'Client details', 'Name', 'Location', 'optional', 'Save changes']);
+        expect(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('value'))->toBe('Cedar Pharmacy')
+            ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Winnipeg')
+            ->and(formsXpath($page, "//form[.//input[@name='_method'][@value='PUT']]")->item(0)->getAttribute('action'))->toBe(route('clients.update', $client));
+    }
+
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(formsUser($role));
+        $this->get(route('clients.create'))->assertForbidden();
+        $this->get(route('clients.edit', $client))->assertForbidden();
+    }
+});
+
+test('a refused client save keeps what was typed, marks the field and links to it from the summary', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy', 'location' => 'Winnipeg']);
+    $this->actingAs(formsUser('staff'));
+
+    $this->from(route('clients.create'))->post(route('clients.store'), ['name' => '', 'location' => 'Brandon <b>'])
+        ->assertRedirect(route('clients.create'))->assertSessionHasErrors(['name' => 'The name field is required.']);
+    $page = $this->get(route('clients.create'))->assertOk()
+        ->assertSeeText('The client was not saved.')->assertSee('id="name-error"', false)->assertDontSee('Brandon <b>', false);
+    expect(formsSummaryTargets($page))->toBe(['name'])
+        ->and(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('aria-describedby'))->toBe('name-error')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Brandon <b>')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->hasAttribute('aria-invalid'))->toBeFalse();
+
+    $this->from(route('clients.edit', $client))->put(route('clients.update', $client), ['name' => str_repeat('x', 256), 'location' => 'Selkirk'])
+        ->assertRedirect(route('clients.edit', $client))->assertSessionHasErrors('name');
+    $page = $this->get(route('clients.edit', $client))->assertOk()->assertSeeText('The client was not saved.');
+    expect(formsSummaryTargets($page))->toBe(['name'])
+        ->and(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Selkirk');
+    expect($client->fresh()->location)->toBe('Winnipeg');
+
+    // Database fields read as words in messages.
+    $this->post(route('clients.store'), ['name' => 'Lakeside', 'location' => 'Gimli', 'db_port' => 'abc'])
+        ->assertSessionHasErrors(['db_port' => 'The database port field must be a number.']);
+
+    // A valid save still goes where it did.
+    $this->post(route('clients.store'), ['name' => 'Lakeside', 'location' => 'Gimli'])->assertRedirect(route('clients.index'));
+    $this->put(route('clients.update', $client), ['name' => 'Cedar Pharmacy West', 'location' => 'Selkirk'])->assertRedirect(route('clients.index'));
+    expect($client->fresh()->only('name', 'location'))->toBe(['name' => 'Cedar Pharmacy West', 'location' => 'Selkirk']);
+});
