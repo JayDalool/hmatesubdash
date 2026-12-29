@@ -28,8 +28,8 @@ class TicketController extends Controller
         $priority = array_key_exists($query('priority'), config('tickets.priorities')) ? $query('priority') : null;
         // 'none' (unassigned) or a user's id.
         $assigned = $query('assigned') === 'none' || ctype_digit($query('assigned')) ? $query('assigned') : null;
-        // Clients that have tickets, and the one asked for (the client and installation pages link
-        // here with ?client_id=), so the filter shows which client the list is for.
+        // The client and installation pages link here with ?client_id=. The filter then shows which
+        // client the list is for, offering the clients that have tickets and the one asked for.
         $clients = Client::whereIn('id', Ticket::select('client_id'))
             ->when(ctype_digit($query('client_id')), fn ($q) => $q->orWhere('id', (int) $query('client_id')))
             ->orderBy('name')->pluck('name', 'id');

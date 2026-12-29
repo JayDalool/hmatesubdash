@@ -235,7 +235,8 @@ test('tickets filter by status, priority, assigned, client and department', func
         ->assertDontSeeText('Resolved (')
         ->assertSee('<input type="hidden" name="department" value="Accounts">', false);
 
-    // The client page's "All tickets" link names a client; it shows in the filter even with no open tickets.
+    // The client select shows only for a client a link asked for, even one with no tickets.
+    $this->get(route('tickets.index'))->assertDontSee('name="client_id"', false);
     $quiet = Client::factory()->create(['name' => 'Quiet Clinic']);
     $this->get(route('tickets.index', ['view' => 'all', 'client_id' => $quiet->id]))->assertOk()
         ->assertSee('<option value="' . $quiet->id . '" selected>Quiet Clinic</option>', false)

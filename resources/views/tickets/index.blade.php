@@ -39,7 +39,10 @@
                 <x-list.select name="status" label="Status" any="Any status" :options="$statuses" :value="$filters['status']" />
                 <x-list.select name="priority" label="Priority" any="Any priority" :options="$priorities" :value="$filters['priority']" />
                 <x-list.select name="assigned" label="Assigned to" any="Anyone" :options="$people" :value="$filters['assigned']" />
-                <x-list.select name="client_id" label="Client" any="Any client" :options="$clients" :value="$filters['client_id']" />
+                {{-- Search covers the client's name; the select shows the client a link here asked for. --}}
+                @if($filters['client_id'])
+                    <x-list.select name="client_id" label="Client" any="Any client" :options="$clients" :value="$filters['client_id']" />
+                @endif
                 @if($filters['department'])
                     <input type="hidden" name="department" value="{{ $filters['department'] }}">
                 @endif
