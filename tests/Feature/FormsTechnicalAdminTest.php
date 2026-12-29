@@ -442,3 +442,76 @@ test('a refused credential save keeps what was typed except the secret, and an e
     $this->put(route('vault.update', $credential), ['label' => 'Database sa', 'secret' => ''] + $form)->assertRedirect(route('vault.index', ['client_id' => $cedar->id]));
     expect($credential->fresh()->secret)->toBe('S3cret-Pass!')->and($credential->fresh()->label)->toBe('Database sa');
 });
+
+// ---------------------------------------------------------------- Live access
+
+test('Request access uses the form pattern, keeps the client and ticket prefill, and needs access.request', function () {
+    Mail::fake();
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $branch = Branch::create(['client_id' => $cedar->id, 'name' => 'North']);
+    $ticket = new Ticket(['client_id' => $cedar->id, 'branch_id' => $branch->id, 'source' => 'manual', 'subject' => 'Slow', 'priority' => 'high', 'status' => 'open']);
+    $ticket->forceFill(['number' => Ticket::nextNumber(), 'client_id' => $cedar->id])->save();
+
+    foreach (['admin', 'technical', 'support'] as $role) {
+        $user = ftaUser($role);
+        $this->actingAs($user);
+        $page = $this->get(route('access.create', ['client_id' => $cedar->id]))->assertOk()
+            ->assertSeeText('A senior administrator approves the request. Access is only for this customer, this task and the approved time.')
+            ->assertSeeInOrder(['Request access', 'Customer', 'Environment', 'Branch', 'Target installation', 'Technician and time', 'Technician',
+                'Duration needed (minutes)', 'The work', 'Reason', 'Scope', 'What will be accessed and changed.', 'Cancel', 'Send for approval'])
+            ->assertDontSeeText('The ticket is linked to this request.');
+        expect(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaSelected($page, 'environment'))->toBe('production')
+            ->and(ftaSelected($page, 'technician_user_id'))->toBe((string) $user->id)
+            ->and(ftaXpath($page, "//input[@id='requested_minutes'][@type='number'][@min='15'][@step='15'][@required][@value='60']")->length)->toBe(1)
+            ->and(ftaXpath($page, "//input[@name='ticket_id']")->length)->toBe(0);
+
+        $page = $this->get(route('access.create', ['ticket_id' => $ticket->id]))->assertOk()->assertSeeText('The ticket is linked to this request.');
+        expect(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaAttr($page, "//input[@type='hidden'][@name='ticket_id']", 'value'))->toBe((string) $ticket->id);
+        $page->assertSee("String(b.id) === '{$branch->id}'", false);
+    }
+
+    foreach (['staff', 'viewer'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $this->get(route('access.create'))->assertForbidden();
+    }
+});
+
+test('a refused access request keeps what was typed and names the fields as the form does', function () {
+    Mail::fake();
+    $cedar = Client::factory()->create();
+    $tech = ftaUser('technical');
+    $otherTicket = new Ticket(['client_id' => Client::factory()->create()->id, 'source' => 'manual', 'subject' => 'Other', 'priority' => 'low', 'status' => 'open']);
+    $otherTicket->forceFill(['number' => Ticket::nextNumber()])->save();
+    $this->actingAs($tech);
+    $form = ['client_id' => $cedar->id, 'environment' => 'test', 'reason' => 'Printer service crashes', 'scope' => 'Restart print spooler', 'requested_minutes' => 120, 'technician_user_id' => $tech->id];
+    $from = route('access.create', ['client_id' => $cedar->id]);
+
+    $this->from($from)->post(route('access.store'), ['client_id' => '', 'requested_minutes' => 5, 'scope' => ''] + $form)
+        ->assertRedirect($from)->assertSessionHasErrors([
+            'client_id' => 'The customer field is required.',
+            'requested_minutes' => 'The duration field must be at least 15.',
+            'scope' => 'The scope field is required.',
+        ]);
+    $page = $this->get($from)->assertOk()->assertSeeText('The access request was not saved.');
+    expect(ftaSummaryTargets($page))->toBe(['client_id', 'requested_minutes', 'scope'])
+        ->and(trim(ftaXpath($page, "//textarea[@id='reason']")->item(0)->textContent))->toBe('Printer service crashes')
+        ->and(ftaSelected($page, 'environment'))->toBe('test')
+        ->and(ftaAttr($page, "//input[@id='requested_minutes']", 'value'))->toBe('5')
+        // An emptied customer stays empty rather than going back to the link's.
+        ->and(ftaSelected($page, 'client_id'))->toBeNull();
+    foreach (['client_id', 'requested_minutes', 'scope'] as $id) {
+        ftaExpectInvalid($page, $id);
+    }
+
+    // An error with no field of its own is said in the summary.
+    $this->from($from)->post(route('access.store'), ['ticket_id' => $otherTicket->id, 'technician_user_id' => ftaUser('viewer')->id] + $form)
+        ->assertSessionHasErrors(['ticket_id' => 'The selected ticket is invalid.', 'technician_user_id' => 'The selected technician is invalid.']);
+    $page = $this->get($from)->assertOk()->assertSeeText('The selected ticket is invalid.');
+    expect(ftaSummaryTargets($page))->toBe(['technician_user_id']);
+    ftaExpectInvalid($page, 'technician_user_id');
+
+    // A valid request still goes to its page.
+    $this->post(route('access.store'), $form)->assertSessionHasNoErrors()->assertRedirect(route('access.show', AccessRequest::sole()));
+});
