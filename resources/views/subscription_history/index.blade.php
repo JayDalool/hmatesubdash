@@ -39,7 +39,7 @@
                         </x-form.field>
 
                         <x-form.field name="new_price" label="New price">
-                            <x-form.input type="number" step="0.01" min="0" max="999999.99" required :value="old('new_price')" placeholder="e.g. 99.99" />
+                            <x-form.input type="number" step="0.01" min="0" max="99999999.99" required :value="old('new_price')" placeholder="e.g. 99.99" />
                         </x-form.field>
 
                         <x-form.field name="reason" label="Reason" optional full>

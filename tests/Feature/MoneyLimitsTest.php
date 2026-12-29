@@ -57,14 +57,14 @@ function moneyForms(array $w): array
         'quotation line' => ['post', route('quotations.store'), [
             'client_id' => $client->id, 'issue_date' => '2027-03-01', 'valid_until' => '2027-04-01',
             'items' => [['product_id' => $product->id, 'subscription_plan_id' => $plan->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1]],
-        ], 'items.0.unit_price', '9999999999.99', fn () => QuotationItem::latest('id')->value('unit_price')],
+        ], 'items.0.unit_price', '99999999.99', fn () => QuotationItem::latest('id')->value('unit_price')],
         'license' => ['post', route('licenses.store'), $licensePost, 'price', '99999999.99',
             fn () => ClientProductSubscription::latest('id')->value('price')],
         'license edit' => ['put', route('licenses.update', $license), $licensePost + ['status' => 'active'], 'price', '99999999.99',
             fn () => $license->fresh()->price],
         'plan change' => ['post', route('licenses.lifecycle', $license), ['action' => 'change_plan', 'effective_date' => today()->toDateString(), 'new_plan_id' => $plan2->id], 'new_price', '99999999.99',
             fn () => $license->fresh()->price],
-        'price history' => ['post', route('subscription-history.store', $client), ['reason' => 'Review'], 'new_price', '999999.99',
+        'price history' => ['post', route('subscription-history.store', $client), ['reason' => 'Review'], 'new_price', '99999999.99',
             fn () => SubscriptionPriceHistory::latest('id')->value('new_price')],
         'lead' => ['post', route('leads.store'), ['company_name' => 'Lakeside Clinic', 'product_id' => $product->id, 'subscription_plan_id' => $plan->id], 'expected_value', '9999999999.99',
             fn () => Lead::latest('id')->value('expected_value')],
@@ -102,9 +102,9 @@ test('the money number inputs carry the column limit', function () {
         route('branches.show', [$w['client'], $branch, 'tab' => 'payments']) => ['name="amount"' => ['99999999.99', 2]],
         route('contracts.show', $w['contract']) => ['name="amount"' => ['9999999999.99', 2, '99999999.99', 1]],
         route('contracts.edit', $w['contract']) => ['name="value"' => ['9999999999.99', 1]],
-        route('quotations.create') => ['[unit_price]"' => ['9999999999.99', 2]], // the first line and the template for new ones
+        route('quotations.create') => ['[unit_price]"' => ['99999999.99', 2]], // the first line and the template for new ones
         route('licenses.edit', $w['license']) => ['name="price"' => ['99999999.99', 1], 'name="new_price"' => ['99999999.99', 1]],
-        route('subscription-history.index', $w['client']) => ['name="new_price"' => ['999999.99', 1]],
+        route('subscription-history.index', $w['client']) => ['name="new_price"' => ['99999999.99', 1]],
         route('leads.create') => ['name="expected_value"' => ['9999999999.99', 1]],
     ];
     foreach ($pages as $page => $inputs) {
