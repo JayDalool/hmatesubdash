@@ -5,10 +5,14 @@ use App\Models\ClientProductSubscription;
 use App\Models\Feature;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use App\Models\Ticket;
 use App\Models\User;
 use Carbon\Carbon;
+use Database\Seeders\DemoSeeder;
 use Database\Seeders\SubscriptionPlanSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 
 afterEach(fn () => Carbon::setTestNow());
@@ -91,4 +95,21 @@ test('a subscription started with a time on its start date stores the status its
         ->and($license->calculated_status)->toBe('expiring')
         ->and($license->days_until_expiry)->toBe(7);
 
+});
+
+test('a demo seed that fails part-way leaves the database empty', function () {
+    Http::preventStrayRequests();
+    Mail::fake();
+    // Tickets are seeded after users, plans, clients, licenses, leads and contracts.
+    Ticket::creating(fn () => throw new RuntimeException('Seeding stopped here.'));
+    Carbon::setTestNow('2027-02-01 09:00:00');
+
+    expect(fn () => $this->seed(DemoSeeder::class))->toThrow(RuntimeException::class, 'Seeding stopped here.');
+
+    expect(User::count())->toBe(0)
+        ->and(Client::count())->toBe(0)
+        ->and(SubscriptionPlan::count())->toBe(0)
+        ->and(ClientProductSubscription::count())->toBe(0)
+        ->and(DB::table('activity_log')->count())->toBe(0)
+        ->and(now()->toDateTimeString())->toBe('2027-02-01 09:00:00');
 });

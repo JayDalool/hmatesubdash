@@ -123,7 +123,8 @@ test('the demo seeder runs only where APP_ENV is local or testing', function () 
     foreach (['production', 'staging', 'demo'] as $environment) {
         app()->detectEnvironment(fn () => $environment);
 
-        // --force: past the "are you sure" that db:seed asks outside local, as a scripted run would be.
+        // --force: past the "are you sure" that db:seed asks in production (staging and demo do not
+        // ask), as a scripted run would be.
         expect(fn () => $this->artisan('db:seed', ['--class' => DemoSeeder::class, '--force' => true])->run())
             ->toThrow(RuntimeException::class, 'runs only where APP_ENV is local or testing (here it is "' . $environment . '")');
     }

@@ -115,16 +115,19 @@ class DemoSeeder extends Seeder
         config(['tickets.notify' => []]);
 
         try {
-            $this->users();
-            $this->products();
-            $this->clients();
-            $this->subscriptions();
-            $this->leads();
-            $this->commercial();
-            $this->installationAndTickets();
-            $this->backups();
-            $this->liveAccess();
-            $this->vault();
+            // One transaction, so a failure part-way leaves the database empty rather than half seeded.
+            DB::transaction(function () {
+                $this->users();
+                $this->products();
+                $this->clients();
+                $this->subscriptions();
+                $this->leads();
+                $this->commercial();
+                $this->installationAndTickets();
+                $this->backups();
+                $this->liveAccess();
+                $this->vault();
+            });
         } finally {
             Carbon::setTestNow($clockBefore);
         }
