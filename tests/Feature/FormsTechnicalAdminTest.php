@@ -306,3 +306,71 @@ test('a refused installation save keeps what was typed and names the fields as t
         ->assertSessionHasNoErrors()->assertRedirect(route('installations.show', $installation));
     expect($installation->fresh()->only('name', 'branch_id'))->toBe(['name' => 'Main clinic', 'branch_id' => null]);
 });
+
+// ---------------------------------------------------------------- Backups
+
+test('Add backup and Edit backup use the form pattern, ask the status only when adding, and need backups.edit', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $target = BackupTarget::create(['client_id' => $cedar->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24, 'location' => 'Rack 2']);
+
+    foreach ([ftaUser('admin'), ftaUser('technical'), ftaUser('support', ['backups.edit'])] as $user) {
+        $this->actingAs($user);
+        $page = $this->get(route('backups.create', ['client_id' => $cedar->id]))->assertOk()
+            ->assertSeeInOrder(['Add backup', 'Client', 'Branch', 'Installation', 'Backup', 'Name', 'Type', 'Schedule', 'Expected every (hours)',
+                'Out of date when the last success is older than this plus ' . config('backups.grace_hours') . ' hours.',
+                'Current status', 'Details', 'optional', 'Storage location', 'Capacity (GB)', 'Configuration', 'Notes', 'Cancel', 'Save backup']);
+        expect(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaSelected($page, 'status'))->toBe('pending')
+            ->and(ftaAttr($page, "//input[@id='expected_every_hours']", 'value'))->toBe('24');
+
+        $page = $this->get(route('backups.edit', $target))->assertOk()
+            ->assertSeeInOrder(['Edit Nightly', 'Client', 'Backup', 'Details', 'Save changes'])->assertDontSeeText('Current status');
+        expect(ftaXpath($page, "//*[@name='status']")->length)->toBe(0)
+            ->and(ftaAttr($page, "//input[@id='location']", 'value'))->toBe('Rack 2')
+            ->and(ftaSelected($page, 'type'))->toBe('nas')
+            ->and(ftaAttr($page, "//a[.='Cancel']", 'href'))->toBe(route('backups.show', $target));
+    }
+
+    foreach (['staff', 'support', 'viewer'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $this->get(route('backups.create'))->assertForbidden();
+        $this->get(route('backups.edit', $target))->assertForbidden();
+    }
+});
+
+test('a refused backup save keeps what was typed and names the fields as the form does', function () {
+    $cedar = Client::factory()->create();
+    $target = BackupTarget::create(['client_id' => $cedar->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+    $this->actingAs(ftaUser('technical'));
+    $form = ['client_id' => $cedar->id, 'name' => 'Weekly', 'type' => 'cloud', 'expected_every_hours' => 168, 'status' => 'successful'];
+
+    $this->from(route('backups.create'))->post(route('backups.store'), ['client_id' => '', 'expected_every_hours' => 0, 'capacity_gb' => 4294967296] + $form + ['location' => 'NAS <b>'])
+        ->assertRedirect(route('backups.create'))->assertSessionHasErrors([
+            'client_id' => 'The client field is required.',
+            'expected_every_hours' => 'The expected interval field must be at least 1.',
+            'capacity_gb' => 'The capacity (GB) field must not be greater than 4294967295.',
+        ]);
+    $page = $this->get(route('backups.create'))->assertOk()->assertSeeText('The backup was not saved.')->assertDontSee('NAS <b>', false);
+    expect(ftaSummaryTargets($page))->toBe(['client_id', 'expected_every_hours', 'capacity_gb'])
+        ->and(ftaAttr($page, "//input[@id='name']", 'value'))->toBe('Weekly')
+        ->and(ftaAttr($page, "//input[@id='location']", 'value'))->toBe('NAS <b>')
+        ->and(ftaSelected($page, 'type'))->toBe('cloud')
+        ->and(ftaSelected($page, 'status'))->toBe('successful');
+    foreach (['client_id', 'expected_every_hours', 'capacity_gb'] as $id) {
+        ftaExpectInvalid($page, $id);
+    }
+
+    $this->post(route('backups.store'), ['status' => 'unknown'] + $form)->assertSessionHasErrors(['status' => 'The selected current status is invalid.']);
+
+    $this->from(route('backups.edit', $target))->put(route('backups.update', $target), ['name' => ''] + $form)
+        ->assertSessionHasErrors(['name' => 'The name field is required.']);
+    $page = $this->get(route('backups.edit', $target))->assertOk();
+    expect(ftaSummaryTargets($page))->toBe(['name'])
+        ->and(ftaXpath($page, "//*[@name='status']")->length)->toBe(0)
+        ->and(ftaAttr($page, "//input[@id='expected_every_hours']", 'value'))->toBe('168');
+
+    // Valid saves still go to the backup page.
+    $this->post(route('backups.store'), $form)->assertSessionHasNoErrors()->assertRedirect(route('backups.show', BackupTarget::where('name', 'Weekly')->sole()));
+    $this->put(route('backups.update', $target), $form + ['name' => 'Nightly'])->assertSessionHasNoErrors()->assertRedirect(route('backups.show', $target));
+    expect($target->fresh()->expected_every_hours)->toBe(168);
+});
