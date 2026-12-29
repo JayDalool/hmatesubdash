@@ -1,6 +1,5 @@
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">

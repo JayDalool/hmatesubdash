@@ -3,7 +3,6 @@
 {{-- Shared page frame for the newer screens: sidebar, header, flash messages and errors. --}}
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">

@@ -7,7 +7,6 @@
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}

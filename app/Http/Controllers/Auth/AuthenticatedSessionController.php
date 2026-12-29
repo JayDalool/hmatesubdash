@@ -29,8 +29,8 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        // The first page in the user's menu: the dashboard for anyone who may open it.
-        $home = Navigation::items()[0]['route'] ?? 'profile.edit';
+        // The first work page in the user's menu: the dashboard for anyone who may open it.
+        $home = Navigation::home() ?? 'profile.edit';
 
         // The app's bare address leads to the dashboard. Someone who may not open it goes to
         // their own first page instead of a 403.

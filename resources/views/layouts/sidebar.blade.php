@@ -1,28 +1,30 @@
-@php($navItems = \App\Support\Navigation::items())
-
-<aside class="hidden lg:flex lg:w-72 lg:flex-col border-r border-slate-200 bg-white/80 backdrop-blur">
-    <div class="px-6 py-6 border-b border-slate-200">
-        <a href="{{ route('dashboard') }}" class="block">
-            <h2 class="text-2xl font-black tracking-tight text-slate-900">HMATE Portal</h2>
-            <p class="mt-1 text-sm text-slate-500">Subscriptions & client operations</p>
+{{-- The menu: fixed on wide screens, a drawer on narrow ones, opened from the top bar (`menu` is on the layout). --}}
+<aside id="app-menu" aria-label="Main menu"
+       class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full overflow-y-auto border-r border-slate-200 bg-white px-3 py-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0"
+       :class="{ 'translate-x-0 shadow-xl': menu }">
+    <div class="mb-4 flex items-center justify-between px-2">
+        <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 text-base font-semibold text-slate-900">
+            <span class="grid h-7 w-7 place-items-center rounded-md bg-blue-600 text-xs font-bold text-white" aria-hidden="true">JC</span>
+            JCT HUB
         </a>
+        <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" @click="menu = false" aria-label="Close menu">
+            <x-heroicon-o-x-mark class="h-5 w-5" />
+        </button>
     </div>
 
-    <form method="GET" action="{{ route('search') }}" class="px-4 pt-4" role="search">
-        <input type="search" name="q" value="{{ request()->routeIs('search') ? request('q') : '' }}" placeholder="Search HUB…" class="input" aria-label="Search HUB">
-    </form>
-    <nav class="flex-1 px-4 py-6 space-y-2">
-        @foreach($navItems as $item)
-            <a
-                href="{{ route($item['route']) }}"
-                class="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold transition
-                    {{ $item['active']
-                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }}"
-            >
-                <span>{{ $item['label'] }}</span>
-            </a>
+    <nav class="space-y-4">
+        @foreach(\App\Support\Navigation::groups() as $group => $items)
+            <div>
+                <p class="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ $group }}</p>
+                @foreach($items as $item)
+                    <a href="{{ route($item['route']) }}"
+                       class="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium {{ $item['active'] ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                       @if($item['active']) aria-current="page" @endif>
+                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                        {{ $item['label'] }}
+                    </a>
+                @endforeach
+            </div>
         @endforeach
     </nav>
 </aside>
