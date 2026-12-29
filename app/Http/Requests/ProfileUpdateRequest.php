@@ -18,6 +18,8 @@ class ProfileUpdateRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
+                // bail: after string refuses a list (email[]=x), lowercase would fail on it with an error.
+                'bail',
                 'required',
                 'string',
                 'lowercase',

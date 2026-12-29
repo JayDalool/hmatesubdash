@@ -24,7 +24,10 @@ class SettingsController extends Controller
 
     public function update(Request $request)
     {
-        $request->merge(['currency' => strtoupper(trim((string) $request->input('currency')))]);
+        // A list (currency[]=x) is left as it is for the rules to refuse; it is no text to tidy.
+        if (! is_array($request->input('currency'))) {
+            $request->merge(['currency' => strtoupper(trim((string) $request->input('currency')))]);
+        }
 
         $data = $request->validate([
             'currency' => 'required|string|size:3|alpha',

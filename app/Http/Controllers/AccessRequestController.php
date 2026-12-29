@@ -172,7 +172,8 @@ class AccessRequestController extends Controller
             'decision' => 'required|in:approve,reject',
             'approved_minutes' => 'nullable|required_if:decision,approve|integer|min:15|max:' . $access->requested_minutes,
             'decision_note' => 'nullable|required_if:decision,reject|string|max:2000',
-            'password' => 'required|current_password',
+            // bail|string: current_password checks a list (password[]=x) as a password, which is an error.
+            'password' => 'bail|required|string|current_password',
         ], ['decision_note.required_if' => 'Give a reason when rejecting.', 'password.current_password' => 'The password is incorrect.']);
 
         $values = ['approver_user_id' => $user->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null];
@@ -231,7 +232,7 @@ class AccessRequestController extends Controller
         abort_unless(in_array($access->status, AccessRequest::LIVE, true), 409, 'This access is not live.');
         $data = $request->validate([
             'end_reason' => 'required|string|max:2000',
-            'password' => 'required|current_password',
+            'password' => 'bail|required|string|current_password',
         ], ['password.current_password' => 'The password is incorrect.']);
 
         $this->transition($access, AccessRequest::LIVE, [
