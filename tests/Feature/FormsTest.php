@@ -326,3 +326,66 @@ test('the branches list runs the same number of queries for few and for many bra
     $add(10);
     expect($count())->toBe($small);
 });
+
+test('Log a ticket uses the form pattern and only tickets.edit opens it', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    Branch::create(['client_id' => $client->id, 'name' => 'North']);
+
+    foreach (['admin', 'technical', 'support'] as $role) {
+        $this->actingAs(formsUser($role));
+        $page = $this->get(route('tickets.create'))->assertOk()
+            ->assertSeeInOrder(['Log a ticket', 'Client', 'Branch', 'optional', 'The issue', 'Subject', 'Priority', 'Category', 'What they reported', 'Reported by', 'Name', 'Email', 'The ticket is logged with your name.', 'Cancel', 'Create ticket']);
+        expect(formsXpath($page, "//form[@action='" . route('tickets.store') . "']//select[@id='client_id'][@required]")->length)->toBe(1)
+            ->and(formsXpath($page, "//select[@id='branch_id']")->item(0)->getAttribute('aria-describedby'))->toBe('branch_id-help')
+            ->and(formsXpath($page, "//select[@id='priority']/option[@selected]")->item(0)->getAttribute('value'))->toBe('medium')
+            ->and(formsXpath($page, "//input[@id='subject'][@required][@maxlength='255']")->length)->toBe(1)
+            ->and(formsXpath($page, "//textarea[@id='body'][@required]")->length)->toBe(1)
+            ->and(formsXpath($page, "//input[@id='reporter_email'][@type='email']")->length)->toBe(1);
+    }
+
+    // A link from a client page picks the client.
+    $page = $this->get(route('tickets.create', ['client_id' => $client->id]));
+    expect(formsXpath($page, "//select[@id='client_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $client->id);
+
+    foreach (['staff', 'viewer'] as $role) {
+        $this->actingAs(formsUser($role));
+        $this->get(route('tickets.create'))->assertForbidden();
+    }
+});
+
+test('a refused ticket keeps what was typed, links to the fields and names them in the messages', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $north = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $this->actingAs(formsUser('support'));
+    $create = route('tickets.create');
+
+    $this->from($create)->post(route('tickets.store'), ['priority' => 'medium'])->assertRedirect($create)->assertSessionHasErrors([
+        'client_id' => 'The client field is required.',
+        'subject' => 'The subject field is required.',
+        'body' => 'The report field is required.',
+    ]);
+
+    $this->from($create)->post(route('tickets.store'), [
+        'client_id' => $client->id, 'branch_id' => $north->id, 'priority' => 'high', 'subject' => 'Printer offline',
+        'category' => 'Printing', 'reporter_name' => 'Front desk', 'reporter_email' => 'not-an-email', 'body' => 'Since this morning <b>',
+    ])->assertRedirect($create)->assertSessionHasErrors(['reporter_email' => "The reporter's email field must be a valid email address."]);
+
+    $page = $this->get($create)->assertOk()->assertSeeText('The ticket was not saved.')->assertDontSee('Since this morning <b>', false);
+    expect(formsSummaryTargets($page))->toBe(['reporter_email'])
+        ->and(formsXpath($page, "//input[@id='reporter_email']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='reporter_email']")->item(0)->getAttribute('aria-describedby'))->toBe('reporter_email-error')
+        ->and(formsXpath($page, "//input[@id='reporter_email']")->item(0)->getAttribute('value'))->toBe('not-an-email')
+        ->and(formsXpath($page, "//select[@id='client_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $client->id)
+        ->and(formsXpath($page, "//select[@id='priority']/option[@selected]")->item(0)->getAttribute('value'))->toBe('high')
+        ->and(formsXpath($page, "//input[@id='subject']")->item(0)->getAttribute('value'))->toBe('Printer offline')
+        ->and(formsXpath($page, "//input[@id='category']")->item(0)->getAttribute('value'))->toBe('Printing')
+        ->and(formsXpath($page, "//input[@id='reporter_name']")->item(0)->getAttribute('value'))->toBe('Front desk')
+        ->and(formsXpath($page, "//textarea[@id='body']")->item(0)->textContent)->toBe('Since this morning <b>');
+    // The branch list is built in the browser; the chosen branch rides along for it.
+    $page->assertSee('branchId: \'' . $north->id . '\'', false);
+
+    // A valid ticket still opens its page.
+    $this->post(route('tickets.store'), ['client_id' => $client->id, 'branch_id' => $north->id, 'priority' => 'high', 'subject' => 'Printer offline', 'body' => 'Since this morning'])
+        ->assertRedirect(route('tickets.show', \App\Models\Ticket::sole()));
+    expect(\App\Models\Ticket::sole()->only('branch_id', 'priority', 'source'))->toBe(['branch_id' => $north->id, 'priority' => 'high', 'source' => 'manual']);
+});

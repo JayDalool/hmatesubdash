@@ -77,6 +77,13 @@ class TicketController extends Controller
             'category' => 'nullable|string|max:100',
             'reporter_name' => 'nullable|string|max:255',
             'reporter_email' => 'nullable|email|max:255',
+        ], [], [
+            // As the Log a ticket form names them: "The client field is required."
+            'client_id' => 'client',
+            'branch_id' => 'branch',
+            'body' => 'report',
+            'reporter_name' => "reporter's name",
+            'reporter_email' => "reporter's email",
         ]);
 
         $ticket = DB::transaction(function () use ($data, $request) {
