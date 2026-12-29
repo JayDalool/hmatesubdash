@@ -1,8 +1,8 @@
 @props(['status' => null, 'tone' => 'off', 'text' => null, 'dot' => true])
 
 {{-- Status pill in the dashboard's colours (dashboard/badge.blade.php): a dot and the word, never the
-     colour alone. Give a license or client status as $status, or a $tone and $text. :dot="false" for a
-     column next to one that already has dots (ticket priority). --}}
+     colour alone. Give a license or client status as $status, or a $tone and $text; a $text next to a
+     $status replaces its word. :dot="false" for a column next to one that already has dots (ticket priority). --}}
 @php
     $statuses = [
         'active' => ['Active', 'good'], 'expiring' => ['Expiring', 'warning'], 'expired' => ['Expired', 'critical'],
@@ -10,7 +10,8 @@
         'none' => ['No license', 'off'],
     ];
     if ($status !== null) {
-        [$text, $tone] = $statuses[$status] ?? [ucfirst($status), 'off'];
+        [$word, $tone] = $statuses[$status] ?? [ucfirst($status), 'off'];
+        $text ??= $word;
     }
     $tones = [
         'good' => ['bg-[#0aac23]', 'text-[#006c10] bg-[#e7f6ea]'],

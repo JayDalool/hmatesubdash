@@ -1,7 +1,8 @@
-@props(['rows', 'caption'])
+@props(['rows' => null, 'caption'])
 
 {{-- The list table in its card, with "Showing X–Y of Z" and Previous/Next under it. $rows is the page's
-     paginator; the head slot holds the header cells, the default slot the rows.
+     paginator; leave it out for a short list shown whole (the tabs of the branch page). The head slot
+     holds the header cells, the default slot the rows.
 
      Below 640px each row becomes a short entry: the cell marked data-cell="main" (name and its second
      line) and the one marked data-cell="status" share the first line; the other cells wrap below it.
@@ -30,7 +31,7 @@
             <tbody>{{ $slot }}</tbody>
         </table>
     </div>
-    @if($rows->total() > 0)
+    @if($rows !== null && $rows->total() > 0)
         <div class="flex flex-wrap items-center gap-2.5 border-t border-black/[.08] px-3.5 py-2.5 text-[13px] text-gray-600">
             @if($rows->hasPages())
                 <span>Showing {{ $rows->firstItem() }}–{{ $rows->lastItem() }} of {{ $rows->total() }}</span>
