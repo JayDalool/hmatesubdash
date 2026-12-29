@@ -143,7 +143,8 @@ test('staff record results and follow-ups, and the list shows coverage and overd
     Client::factory()->create(); // a client with no backup recorded
 
     $this->get(route('backups.index'))->assertOk()
-        ->assertSeeInOrder(['Backups tracked', '1', 'OK', '0', 'Need attention', '1', 'Clients with no backup recorded', '1', 'Overdue follow-ups', '1']);
+        ->assertSeeText('1 backup tracked · 1 needs attention · 1 client with no backup recorded · 1 overdue follow-up')
+        ->assertViewHas('views', fn ($views) => $views['ok'][1] === 0 && $views['at_risk'][1] === 1);
     $this->get(route('backups.show', $target))->assertOk()->assertSee('Disk full')->assertSee('overdue');
 
     $followup = $target->followups()->sole();
@@ -151,7 +152,8 @@ test('staff record results and follow-ups, and the list shows coverage and overd
     expect($followup->fresh()->resolved_at)->not->toBeNull();
 
     $this->post(route('backups.record', $target), ['status' => 'successful'])->assertSessionHasNoErrors();
-    $this->get(route('backups.index', ['show' => 'at_risk']))->assertOk()->assertDontSee('Nightly dump');
+    $this->get(route('backups.index', ['show' => 'at_risk']))->assertRedirect(route('backups.index', ['view' => 'at_risk']));
+    $this->get(route('backups.index', ['view' => 'at_risk']))->assertOk()->assertDontSee('Nightly dump');
 
     // Support can look but not change.
     $support = User::factory()->create(['role' => 'support']);
