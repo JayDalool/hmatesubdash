@@ -14,23 +14,33 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans antialiased">
-        <div class="min-h-screen bg-gray-100">
-            @include('layouts.navigation')
+    <body class="bg-slate-50 font-sans text-slate-900 antialiased">
+        @auth
+            {{-- Sidebar and top bar on every signed-in page; `menu` opens the sidebar as a drawer on narrow screens. --}}
+            <div class="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]" x-data="{ menu: false }" @keydown.escape.window="if (menu) { menu = false; $refs.menuButton.focus() }">
+                @include('layouts.sidebar')
+                <div x-show="menu" x-cloak x-transition.opacity class="fixed inset-0 z-40 bg-slate-900/30 lg:hidden" @click="menu = false; $refs.menuButton.focus()" aria-hidden="true"></div>
 
-            <!-- Page Heading -->
-            @isset($header)
-                <header class="bg-white shadow">
-                    <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
-                    </div>
-                </header>
-            @endisset
+                <div class="min-w-0">
+                    @include('layouts.navigation')
 
-            <!-- Page Content -->
+                    @isset($header)
+                        <header class="border-b border-slate-200 bg-white">
+                            <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                                {{ $header }}
+                            </div>
+                        </header>
+                    @endisset
+
+                    <main>
+                        {{ $slot }}
+                    </main>
+                </div>
+            </div>
+        @else
             <main>
                 {{ $slot }}
             </main>
-        </div>
+        @endauth
     </body>
 </html>

@@ -234,19 +234,26 @@ test('ticket and access reports use the labels the screens show', function () {
     expect($this->get(route('reports.show', ['subscriptions', 'format' => 'csv']))->streamedContent())->toContain(',Annual,');
 });
 
-test('the narrow-screen menu lists the same pages as the sidebar, by permission', function () {
+test('the menu lists pages by permission, in groups, with profile and logout in the user menu', function () {
     $viewer = User::factory()->role('viewer')->create();
     $labels = fn () => array_column(\App\Support\Navigation::items(), 'label');
 
     $this->actingAs($viewer);
-    expect($labels())->toContain('Clients', 'Reports', 'Profile')->not->toContain('Users', 'Settings', 'Credential Vault');
+    expect($labels())->toContain('Clients', 'Reports')->not->toContain('Users', 'Settings', 'Credential Vault', 'Profile');
+    // A group the viewer has nothing in is left out.
+    expect(array_keys(\App\Support\Navigation::groups()))->not->toContain('Technical');
 
     $this->actingAs(User::factory()->create());
     expect($labels())->toContain('Users', 'Settings', 'Credential Vault');
+    expect(array_keys(\App\Support\Navigation::groups()))->toBe(['Overview', 'Customers', 'Sales', 'Support', 'Technical', 'Admin']);
 
-    // Both menus render on the page; CSS shows one or the other by screen width.
+    // One menu: the sidebar, opened as a drawer from the top bar on narrow screens. Profile and
+    // logout are in the user menu.
     $this->actingAs($viewer)->get(route('clients.index'))->assertOk()
-        ->assertSee('id="mobile-menu"', false)->assertSee('aria-controls="mobile-menu"', false);
+        ->assertSee('id="app-menu"', false)->assertSee('aria-controls="app-menu"', false)
+        ->assertSee(route('profile.edit'), false)->assertSee(route('logout'), false)
+        ->assertSee('aria-current="page"', false)
+        ->assertDontSee(route('users.index'), false);
 });
 
 test('prices and payments show the Settings currency, not a dollar sign', function () {

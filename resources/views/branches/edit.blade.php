@@ -1,6 +1,6 @@
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
+    <div class="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
       <h2 class="text-xl font-semibold">Edit Branch — {{ $branch->name }}</h2>
     </div>
   </x-slot>
@@ -39,10 +39,10 @@
 
   <style>
     .input {
-      @apply mt-1 w-full px-3 py-2 border border-gray-300 rounded shadow-sm focus:ring-2 focus:ring-indigo-500;
+      @apply mt-1 w-full px-3 py-2 border border-gray-300 rounded shadow-sm focus:ring-2 focus:ring-blue-500;
     }
     .btn-primary {
-      @apply bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700;
+      @apply bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700;
     }
     .btn-secondary {
       @apply bg-gray-200 text-gray-800 px-4 py-2 rounded hover:bg-gray-300;

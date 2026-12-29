@@ -1,13 +1,13 @@
 <x-page eyebrow="Technical" title="Live access" subtitle="Access to customer environments is requested, approved by a senior administrator, limited in time, and closed with a work summary.">
     @can('access.request')
         <x-slot name="actions">
-            <a href="{{ route('access.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Request access</a>
+            <a href="{{ route('access.create') }}" class="btn-primary">+ Request access</a>
         </x-slot>
     @endcan
 
     <section class="flex flex-wrap gap-2 text-sm">
         @foreach(['open' => 'Open', 'mine' => 'Mine', 'all' => 'All history'] as $key => $label)
-            <a href="{{ route('access.index', ['show' => $key]) }}" class="px-4 py-2 rounded-xl border {{ $show === $key ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
+            <a href="{{ route('access.index', ['show' => $key]) }}" class="px-4 py-2 rounded-xl border {{ $show === $key ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
         @endforeach
     </section>
 
@@ -27,7 +27,7 @@
                     @forelse($requests as $access)
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
                             <td class="px-5 py-3">
-                                <a href="{{ route('access.show', $access) }}" class="font-medium text-indigo-700 hover:underline">{{ $access->number }}</a>
+                                <a href="{{ route('access.show', $access) }}" class="font-medium text-blue-700 hover:underline">{{ $access->number }}</a>
                                 <div class="text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($access->reason, 70) }}</div>
                             </td>
                             <td class="px-5 py-3 text-slate-700">{{ $access->client?->name }}{{ $access->branch ? ' · ' . $access->branch->name : '' }} <span class="text-xs text-slate-500">({{ $access->environment }})</span></td>

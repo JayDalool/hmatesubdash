@@ -1,20 +1,19 @@
 @props(['eyebrow' => null, 'title', 'subtitle' => null])
 
-{{-- Shared page frame for the newer screens: sidebar, header, flash messages and errors. --}}
+{{-- Shared page frame for the newer screens: header, flash messages and errors (the sidebar and top bar come from layouts/app). --}}
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         @if($eyebrow)
-                            <p class="text-sm text-blue-100 mb-2">{{ $eyebrow }}</p>
+                            <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $eyebrow }}</p>
                         @endif
-                        <h1 class="text-3xl font-bold tracking-tight">{{ $title }}</h1>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">{{ $title }}</h1>
                         @if($subtitle)
-                            <p class="mt-2 text-sm text-blue-100 max-w-3xl">{{ $subtitle }}</p>
+                            <p class="mt-1 text-sm text-slate-500 max-w-3xl">{{ $subtitle }}</p>
                         @endif
                     </div>
                     @isset($actions)

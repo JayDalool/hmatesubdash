@@ -1,8 +1,8 @@
 @php $canEdit = auth()->user()->can('leads.edit'); @endphp
 <x-page eyebrow="Lead" :title="$lead->company_name" :subtitle="collect([$lead->contact_name, $lead->email, $lead->phone, $lead->location])->filter()->implode(' · ')">
     <x-slot name="actions">
-        @if($lead->client)<a href="{{ route('clients.show', $lead->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>@endif
-        @if($canEdit)<a href="{{ route('leads.edit', $lead) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>@endif
+        @if($lead->client)<a href="{{ route('clients.show', $lead->client) }}" class="btn-secondary">Client</a>@endif
+        @if($canEdit)<a href="{{ route('leads.edit', $lead) }}" class="btn-secondary">Edit</a>@endif
     </x-slot>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -35,7 +35,7 @@
                 <h2 class="text-lg font-semibold text-slate-900 mb-3">History</h2>
                 <ol class="space-y-3 text-sm">
                     @foreach($lead->activities as $activity)
-                        <li class="border-l-2 {{ $activity->type === 'stage' ? 'border-indigo-300' : 'border-slate-200' }} pl-3">
+                        <li class="border-l-2 {{ $activity->type === 'stage' ? 'border-blue-300' : 'border-slate-200' }} pl-3">
                             <div class="text-slate-500 text-xs">{{ $activity->created_at->format('Y-m-d H:i') }} · {{ config('leads.activity_types.' . $activity->type, $activity->type === 'stage' ? 'Update' : ucfirst($activity->type)) }} · {{ $activity->user?->name ?? 'System' }}</div>
                             <div class="text-slate-800 whitespace-pre-line">{{ $activity->body }}</div>
                         </li>
@@ -84,7 +84,7 @@
                 </form>
             @endif
             @if($lead->client)
-                <p class="text-sm text-slate-600">Converted to <a href="{{ route('clients.show', $lead->client) }}" class="text-indigo-700 hover:underline">{{ $lead->client->name }}</a> on {{ $lead->converted_at?->format('Y-m-d') }}.</p>
+                <p class="text-sm text-slate-600">Converted to <a href="{{ route('clients.show', $lead->client) }}" class="text-blue-700 hover:underline">{{ $lead->client->name }}</a> on {{ $lead->converted_at?->format('Y-m-d') }}.</p>
             @endif
         </aside>
     </div>

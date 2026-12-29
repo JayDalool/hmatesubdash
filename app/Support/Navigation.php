@@ -2,45 +2,77 @@
 
 namespace App\Support;
 
-// The menu, shared by the sidebar (wide screens) and the top bar's menu (narrow screens), so
+// The menu. The same sidebar is shown on wide screens and opened as a drawer on narrow ones, so
 // both always list the same pages for the same permissions.
 class Navigation
 {
-    // Label, route, the route names that mark it as the current page, and the permission that
-    // shows it: clients.view for the read-only pages, null for anyone signed in.
-    private const ITEMS = [
-        ['Dashboard', 'dashboard', ['dashboard'], 'clients.view'],
-        ['Clients', 'clients.index', ['clients.*', 'branches.*'], 'clients.view'],
-        ['Products', 'products.index', ['products.*'], 'clients.view'],
-        ['Licenses', 'licenses.index', ['licenses.*'], 'clients.view'],
-        ['Quotations', 'quotations.index', ['quotations.*'], 'commercial.view'],
-        ['Contracts', 'contracts.index', ['contracts.*'], 'commercial.view'],
-        ['Tickets', 'tickets.index', ['tickets.*'], 'tickets.view'],
-        ['Installations', 'installations.index', ['installations.*'], 'installations.manage'],
-        ['Leads', 'leads.index', ['leads.*'], 'leads.view'],
-        ['Backups', 'backups.index', ['backups.*'], 'backups.view'],
-        ['Live Access', 'access.index', ['access.*'], 'access.view'],
-        ['Credential Vault', 'vault.index', ['vault.*'], 'credentials.view'],
-        ['Expiry Alerts', 'expiry-alerts.index', ['expiry-alerts.*'], 'clients.view'],
-        ['Reports', 'reports.index', ['reports.*'], null],
-        ['Users', 'users.index', ['users.*'], 'users.manage'],
-        ['Settings', 'settings.edit', ['settings.*'], 'settings.manage'],
-        ['Profile', 'profile.edit', ['profile.edit'], null],
+    // The menu in groups. Each item: label, route, the route names that mark it as the current
+    // page, the permission that shows it (clients.view for the read-only pages, null for anyone
+    // signed in) and its Heroicons outline icon. Profile and logout are
+    // in the user menu in the top bar.
+    private const GROUPS = [
+        'Overview' => [
+            ['Dashboard', 'dashboard', ['dashboard'], 'clients.view', 'home'],
+            ['Reports', 'reports.index', ['reports.*'], null, 'chart-bar'],
+        ],
+        'Customers' => [
+            ['Clients', 'clients.index', ['clients.*', 'branches.*'], 'clients.view', 'building-office-2'],
+            ['Licenses', 'licenses.index', ['licenses.*'], 'clients.view', 'key'],
+            ['Expiry Alerts', 'expiry-alerts.index', ['expiry-alerts.*'], 'clients.view', 'bell'],
+        ],
+        'Sales' => [
+            ['Leads', 'leads.index', ['leads.*'], 'leads.view', 'funnel'],
+            ['Quotations', 'quotations.index', ['quotations.*'], 'commercial.view', 'document-text'],
+            ['Contracts', 'contracts.index', ['contracts.*'], 'commercial.view', 'document-check'],
+        ],
+        'Support' => [
+            ['Tickets', 'tickets.index', ['tickets.*'], 'tickets.view', 'lifebuoy'],
+            ['Installations', 'installations.index', ['installations.*'], 'installations.manage', 'server-stack'],
+            ['Live Access', 'access.index', ['access.*'], 'access.view', 'computer-desktop'],
+        ],
+        'Technical' => [
+            ['Backups', 'backups.index', ['backups.*'], 'backups.view', 'circle-stack'],
+            ['Credential Vault', 'vault.index', ['vault.*'], 'credentials.view', 'lock-closed'],
+        ],
+        'Admin' => [
+            ['Products', 'products.index', ['products.*'], 'clients.view', 'cube'],
+            ['Users', 'users.index', ['users.*'], 'users.manage', 'users'],
+            ['Settings', 'settings.edit', ['settings.*'], 'settings.manage', 'cog-6-tooth'],
+        ],
     ];
 
-    /** @return list<array{label: string, route: string, active: bool}> */
+    /** @return list<array{label: string, route: string, active: bool, icon: string, group: string}> */
     public static function items(): array
     {
         $user = auth()->user();
+        $items = [];
 
-        return collect(self::ITEMS)
-            ->filter(fn (array $item) => $item[3] === null || $user?->can($item[3]))
-            ->map(fn (array $item) => [
-                'label' => $item[0],
-                'route' => $item[1],
-                'active' => request()->routeIs(...$item[2]),
-            ])
-            ->values()
-            ->all();
+        foreach (self::GROUPS as $group => $groupItems) {
+            foreach ($groupItems as [$label, $route, $patterns, $permission, $icon]) {
+                if ($permission === null || $user?->can($permission)) {
+                    $items[] = ['label' => $label, 'route' => $route, 'active' => request()->routeIs(...$patterns), 'icon' => $icon, 'group' => $group];
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Where to land after login: the first page in the menu that needs a permission the user has,
+     * so pages open to everyone (Reports) come last; null when the user may open nothing.
+     */
+    public static function home(): ?string
+    {
+        $items = collect(self::items());
+        $work = collect(self::GROUPS)->flatten(1)->filter(fn (array $item) => $item[3] !== null)->pluck(1);
+
+        return ($items->first(fn (array $item) => $work->contains($item['route'])) ?? $items->first())['route'] ?? null;
+    }
+
+    /** The visible items by group, leaving out groups the user has nothing in. */
+    public static function groups(): array
+    {
+        return collect(self::items())->groupBy('group')->map->all()->all();
     }
 }

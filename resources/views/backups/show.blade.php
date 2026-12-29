@@ -1,8 +1,8 @@
 @php $canEdit = auth()->user()->can('backups.edit'); @endphp
 <x-page eyebrow="Backup" :title="$target->name" :subtitle="$target->client->name . ($target->branch ? ' · ' . $target->branch->name : '') . ' · ' . config('backups.types.' . $target->type) . ($target->schedule ? ' · ' . $target->schedule : '')">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $target->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
-        @if($canEdit)<a href="{{ route('backups.edit', $target) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>@endif
+        <a href="{{ route('clients.show', $target->client) }}" class="btn-secondary">Client</a>
+        @if($canEdit)<a href="{{ route('backups.edit', $target) }}" class="btn-secondary">Edit</a>@endif
     </x-slot>
 
     <section class="grid grid-cols-2 xl:grid-cols-4 gap-4">

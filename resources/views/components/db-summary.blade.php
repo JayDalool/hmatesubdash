@@ -29,7 +29,7 @@
         <p class="md:col-span-2">
             <strong>URL:</strong>
             @if($entity->link)
-                <a href="{{ $entity->link }}" class="text-indigo-600 underline" target="_blank">
+                <a href="{{ $entity->link }}" class="text-blue-600 underline" target="_blank">
                     {{ $entity->link }}
                 </a>
             @else

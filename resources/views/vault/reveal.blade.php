@@ -8,8 +8,8 @@
             <dd class="col-span-2">
                 <code class="block break-all rounded-lg bg-slate-50 border border-slate-200 px-3 py-2" x-text="shown ? @js($credential->secret) : '••••••••••••'"></code>
                 <div class="mt-2 flex gap-3">
-                    <button type="button" class="text-indigo-700 hover:underline" x-on:click="shown = ! shown" x-text="shown ? 'Hide' : 'Show'"></button>
-                    <button type="button" class="text-indigo-700 hover:underline" x-on:click="navigator.clipboard.writeText(@js($credential->secret)); copied = true; setTimeout(() => copied = false, 2000)" x-text="copied ? 'Copied' : 'Copy'"></button>
+                    <button type="button" class="text-blue-700 hover:underline" x-on:click="shown = ! shown" x-text="shown ? 'Hide' : 'Show'"></button>
+                    <button type="button" class="text-blue-700 hover:underline" x-on:click="navigator.clipboard.writeText(@js($credential->secret)); copied = true; setTimeout(() => copied = false, 2000)" x-text="copied ? 'Copied' : 'Copy'"></button>
                 </div>
             </dd>
         </dl>

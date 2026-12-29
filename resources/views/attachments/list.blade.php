@@ -18,7 +18,7 @@
             @foreach($owner->attachments as $attachment)
                 <li class="py-2 flex items-center justify-between gap-3 text-sm">
                     <div class="min-w-0">
-                        <a href="{{ route('attachments.download', $attachment) }}" class="text-indigo-700 hover:underline break-all">{{ $attachment->original_name }}</a>
+                        <a href="{{ route('attachments.download', $attachment) }}" class="text-blue-700 hover:underline break-all">{{ $attachment->original_name }}</a>
                         <span class="text-slate-400">· {{ number_format($attachment->size / 1024, 0) }} KB · {{ $attachment->created_at?->format('Y-m-d') }}{{ $attachment->uploadedBy ? ' · ' . $attachment->uploadedBy->name : '' }}</span>
                     </div>
                     @if($canEdit)

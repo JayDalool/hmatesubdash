@@ -19,7 +19,7 @@
                 id="update_password_current_password"
                 name="current_password"
                 type="password"
-                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 autocomplete="current-password"
             />
             <x-input-error :messages="$errors->updatePassword->get('current_password')" class="mt-2" />
@@ -31,7 +31,7 @@
                 id="update_password_password"
                 name="password"
                 type="password"
-                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 autocomplete="new-password"
             />
             <x-input-error :messages="$errors->updatePassword->get('password')" class="mt-2" />
@@ -43,7 +43,7 @@
                 id="update_password_password_confirmation"
                 name="password_confirmation"
                 type="password"
-                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                class="block w-full rounded-xl border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 autocomplete="new-password"
             />
             <x-input-error :messages="$errors->updatePassword->get('password_confirmation')" class="mt-2" />

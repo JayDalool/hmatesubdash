@@ -1,22 +1,21 @@
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             {{-- Hero Header --}}
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p class="text-sm text-blue-100 mb-2">Client Management</p>
-                        <h1 class="text-3xl font-bold tracking-tight">All Clients</h1>
-                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Management</p>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">All Clients</h1>
+                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
                             Manage clients, monitor subscription status, and access each client workspace.
                         </p>
                     </div>
 
                     <div class="flex flex-wrap gap-2">
                         @can('clients.edit')
-                        <a href="{{ route('clients.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('clients.create') }}" class="btn-primary">
                             + Add Client
                         </a>
                         @endcan
@@ -46,7 +45,7 @@
                             name="q"
                             placeholder="Search clients..."
                             value="{{ $search }}"
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                         />
                         <button type="submit" class="btn-primary btn-sm">
                             Search
@@ -58,7 +57,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                    <div class="bg-indigo-50 text-indigo-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-indigo-100">
+                    <div class="bg-blue-50 text-blue-700 rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3 border border-blue-100">
                         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-7a4 4 0 11-8 0a4 4 0 018 0z" />
                         </svg>

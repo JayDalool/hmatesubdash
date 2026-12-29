@@ -18,7 +18,7 @@
                 <h2 class="font-semibold text-slate-900 mb-2">{{ $group['title'] }}</h2>
                 <ul class="divide-y divide-slate-100 text-sm">
                     @foreach($group['items'] as $item)
-                        <li class="py-2"><a href="{{ $item['url'] }}" class="text-indigo-700 hover:underline">{{ $item['label'] }}</a>@if($item['detail'])<span class="text-slate-500"> · {{ $item['detail'] }}</span>@endif</li>
+                        <li class="py-2"><a href="{{ $item['url'] }}" class="text-blue-700 hover:underline">{{ $item['label'] }}</a>@if($item['detail'])<span class="text-slate-500"> · {{ $item['detail'] }}</span>@endif</li>
                     @endforeach
                 </ul>
             </section>

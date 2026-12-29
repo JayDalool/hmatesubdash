@@ -1,7 +1,7 @@
 
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
+    <div class="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
       <h2 class="text-xl font-semibold">{{ $branch->name }} — {{ $client->name }}</h2>
     </div>
   </x-slot>
@@ -11,8 +11,8 @@
     <aside class="w-full md:w-56 bg-white shadow py-6 px-4 space-y-4">
       <h2 class="text-lg font-bold">Branch Panel</h2>
       <nav class="space-y-2">
-        <a href="{{ route('clients.show', $client) }}" class="block text-gray-600 hover:text-indigo-600 text-sm">Client Home</a>
-        <a href="{{ route('branches.index', $client) }}" class="block text-gray-600 hover:text-indigo-600 text-sm">All Branches</a>
+        <a href="{{ route('clients.show', $client) }}" class="block text-gray-600 hover:text-blue-600 text-sm">Client Home</a>
+        <a href="{{ route('branches.index', $client) }}" class="block text-gray-600 hover:text-blue-600 text-sm">All Branches</a>
       </nav>
     </aside>
 
@@ -25,7 +25,7 @@
       @endphp
       <nav class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-gray-100 p-2 rounded">
         @foreach($tabs as $key => $label)
-          <button data-tab="{{ $key }}" class="tab-btn px-4 py-2 text-sm font-medium rounded hover:bg-indigo-100">{{ $label }}</button>
+          <button data-tab="{{ $key }}" class="tab-btn px-4 py-2 text-sm font-medium rounded hover:bg-blue-100">{{ $label }}</button>
         @endforeach
       </nav>
 
@@ -49,7 +49,7 @@
               <div>
                   <label class="block text-sm font-medium text-gray-700 mb-1">Connection URL</label>
                   @if($branch->link)
-                    <a href="{{ $branch->link }}" target="_blank" class="text-indigo-600 underline">
+                    <a href="{{ $branch->link }}" target="_blank" class="text-blue-600 underline">
                       {{ $branch->link }}
                     </a>
                   @else
@@ -155,7 +155,7 @@
       btns.forEach(b => {
         b.addEventListener('click', () => {
           const tab = b.dataset.tab;
-          btns.forEach(x => x.classList.toggle('bg-indigo-200', x === b));
+          btns.forEach(x => x.classList.toggle('bg-blue-200', x === b));
           panes.forEach(p => p.classList.toggle('hidden', p.id !== tab));
         });
 
@@ -184,8 +184,8 @@
 
   <style>
     .tab-btn { transition: background .2s; }
-    .input { @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500; }
-    .btn-primary { @apply bg-indigo-600 text-white px-3 py-1.5 rounded hover:bg-indigo-700; }
+    .input { @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500; }
+    .btn-primary { @apply bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700; }
     .btn-secondary { @apply bg-gray-200 text-gray-700 px-2 py-1 rounded hover:bg-gray-300; }
     .btn-danger { @apply bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600; }
   </style>

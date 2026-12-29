@@ -1,13 +1,12 @@
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
-                <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                    <p class="text-sm text-blue-100 mb-2">Product Management</p>
-                    <h1 class="text-3xl font-bold tracking-tight">Add Product</h1>
-                    <p class="mt-2 text-sm text-blue-100">
+                <section>
+                    <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Product Management</p>
+                    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Add Product</h1>
+                    <p class="mt-1 text-sm text-slate-500">
                         Create a new system like HMATE, HRMATE, or Pharmacy.
                     </p>
                 </section>
@@ -48,7 +47,7 @@
 
                             <div class="xl:col-span-3 flex items-end">
                                 <label class="inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 w-full xl:w-auto">
-                                    <input type="checkbox" name="is_active" value="1" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                    <input type="checkbox" name="is_active" value="1" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                     Active Product
                                 </label>
                             </div>
