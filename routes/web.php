@@ -53,7 +53,6 @@ Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(f
             'view' => 'renewal',
             'q' => is_string($request->query('q')) ? $request->query('q') : null,
         ], fn ($value) => $value !== null && $value !== '')))->name('expiry-alerts.index');
-        Route::get('/subscriptions/{type}/{id}', [SubscriptionController::class, 'show'])->name('subscriptions.show');
         Route::get('/clients/{client}/subscription-history', [SubscriptionPriceHistoryController::class, 'index'])->name('subscription-history.index');
         Route::get('products', [ProductController::class, 'index'])->name('products.index');
         Route::get('licenses', [ClientProductSubscriptionController::class, 'index'])->name('licenses.index');
@@ -85,7 +84,6 @@ Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(f
 
     // Subscriptions and licenses
     Route::middleware('can:subscriptions.edit')->group(function () {
-        Route::put('/subscriptions/{type}/{id}', [SubscriptionController::class, 'update'])->name('subscriptions.update');
         Route::put('/clients/{client}/suspend-features', [SubscriptionController::class, 'suspendFeatures'])->name('subscriptions.suspend.features');
 
         // Branch subscription update (for inline tab submission)

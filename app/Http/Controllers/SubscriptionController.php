@@ -14,21 +14,14 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\ClientProductSubscriptionLog;
 class SubscriptionController extends Controller
 {
+    // Only the branch page's Subscription tab starts a subscription here (branches.subscription.update).
+    // A client-level one is started with Add license.
     protected function resolveEntity(string $type, $id): Model
     {
         return match ($type) {
-            'client' => Client::findOrFail($id),
             'branch' => Branch::findOrFail($id),
             default => abort(404),
         };
-    }
-
-    public function show(string $type, $id)
-    {
-        $entity = $this->resolveEntity($type, $id);
-        $plans = SubscriptionPlan::with('product')->get();
-
-        return view('subscriptions.show', compact('entity', 'plans'));
     }
 
     public function update(Request $request, string $type, $id)

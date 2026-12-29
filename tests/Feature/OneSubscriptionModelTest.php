@@ -163,9 +163,10 @@ test('the subscription form starts a subscription with the agreed price and reco
     $plus = plan($hmate, 'PLUS', 100);
     $pro = plan($hmate, 'PRO', 200);
     $hrPlan = plan($hrmate, 'HR Basic', 30);
-    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'North']);
+    $updateUrl = route('branches.subscription.update', $branch);
 
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $this->put($updateUrl, [
         'subscription_plan_id' => $plus->id,
         'subscription_start_date' => '2027-01-01',
         'discount_percent' => 10,
@@ -173,7 +174,7 @@ test('the subscription form starts a subscription with the agreed price and reco
         'is_suspended' => 0,
     ])->assertSessionHasNoErrors();
 
-    $subscription = $client->clientSubscriptions()->sole();
+    $subscription = $branch->subscriptions()->sole();
     expect($subscription->product_id)->toBe($hmate->id)
         ->and((float) $subscription->list_price)->toBe(1200.0)
         ->and((float) $subscription->price)->toBe(1080.0)
@@ -184,35 +185,35 @@ test('the subscription form starts a subscription with the agreed price and reco
     $plus->update(['price' => 999]);
     expect((float) $subscription->fresh()->price)->toBe(1080.0);
 
-    $history = SubscriptionHistory::where('client_id', $client->id)->sole();
+    $history = SubscriptionHistory::where('branch_id', $branch->id)->sole();
     expect($history->client_product_subscription_id)->toBe($subscription->id)
         ->and((float) $history->old_price)->toBe(0.0)
         ->and((float) $history->new_price)->toBe(1080.0);
 
     // It does not change an existing subscription of the same product: that is done on its
     // license page, with the change logged. Nothing about the subscription moves.
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $this->put($updateUrl, [
         'subscription_plan_id' => $pro->id,
         'subscription_start_date' => '2027-01-01',
         'term' => 'monthly',
         'is_suspended' => 0,
-    ])->assertSessionHas('error', 'This client already has a subscription for H-Mate. Change it on its license page.');
+    ])->assertSessionHas('error', 'This branch already has a subscription for H-Mate. Change it on its license page.');
 
     $subscription->refresh();
-    expect($client->clientSubscriptions()->count())->toBe(1)
+    expect($branch->subscriptions()->count())->toBe(1)
         ->and($subscription->subscription_plan_id)->toBe($plus->id)
         ->and((float) $subscription->price)->toBe(1080.0)
         ->and($subscription->end_date->toDateString())->toBe('2028-01-01')
-        ->and(SubscriptionHistory::where('client_id', $client->id)->count())->toBe(1);
+        ->and(SubscriptionHistory::where('branch_id', $branch->id)->count())->toBe(1);
 
     // A plan of another product starts a second subscription.
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $this->put($updateUrl, [
         'subscription_plan_id' => $hrPlan->id,
         'subscription_start_date' => '2027-01-01',
         'is_suspended' => 0,
     ])->assertSessionHasNoErrors();
 
-    expect($client->clientSubscriptions()->pluck('product_id')->sort()->values()->all())
+    expect($branch->subscriptions()->pluck('product_id')->sort()->values()->all())
         ->toBe([$hmate->id, $hrmate->id]);
 
     Carbon::setTestNow();
@@ -269,26 +270,26 @@ test('an existing subscription is shown with a link to its license page, not a f
     $hrBasic = plan(product('HR-Mate', 'HRMATE'), 'HR Basic', 30);
     $client = Client::factory()->create();
     $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
-    $updateUrl = route('subscriptions.update', ['type' => 'client', 'id' => $client->id]);
-    $page = route('subscriptions.show', ['type' => 'client', 'id' => $client->id]);
+    $updateUrl = route('branches.subscription.update', $branch);
+    $page = route('branches.show', [$client, $branch, 'tab' => 'subscription']);
     // The form's plan list is JSON in the page: which plans it offers.
-    $offers = fn ($plan) => '"id":' . $plan->id . ',';
+    $offers = fn ($plan) => '"id":' . $plan->id . ',"label"';
 
     // Nothing yet: the form starts one, with every plan. The client page starts one through Add license.
-    $this->get(route('clients.show', $client))->assertOk()->assertSee(route('clients.licenses.create', $client))->assertDontSee($updateUrl);
+    $this->get(route('clients.show', $client))->assertOk()->assertSee(route('clients.licenses.create', $client));
     $this->get($page)->assertOk()->assertSee($updateUrl)->assertSee('Start subscription');
     $this->get($page)->assertSee($offers($plus), false)->assertSee($offers($hrBasic), false);
 
     // A 12-month subscription from a contract, terminated early with an agreed price.
     $sub = ClientProductSubscription::factory()->for($client)->create([
+        'branch_id' => $branch->id,
         'product_id' => $plus->product_id, 'subscription_plan_id' => $plus->id, 'term' => 'monthly',
         'start_date' => '2027-01-01', 'end_date' => '2028-01-01', 'price' => 10, 'status' => 'terminated',
     ]);
-    // This page shows only the subscription component, so these come from the summary.
+    // The tab's summary (the page header shows the status as well).
     $this->get($page)->assertOk()
         ->assertSee(route('licenses.edit', $sub))
-        ->assertSee('Terminated')
-        ->assertSee('2027-01-01 to 2028-01-01')
+        ->assertSeeInOrder(['Current status', 'Terminated', '2027-01-01 to 2028-01-01'])
         // The form stays for the other product only.
         ->assertSee('Start a subscription for another product')
         ->assertDontSee($offers($plus), false)
@@ -297,9 +298,9 @@ test('an existing subscription is shown with a link to its license page, not a f
         ->assertSee('start(' . $hrBasic->id . ', 30', false);
 
     // A save sent anyway (an old open tab) changes nothing, and says why on the page it came from.
-    $this->from(route('clients.show', $client))->followingRedirects()
+    $this->from($page)->followingRedirects()
         ->put($updateUrl, ['subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
-        ->assertSee('This client already has a subscription for H-Mate. Change it on its license page.');
+        ->assertSee('This branch already has a subscription for H-Mate. Change it on its license page.');
     $sub->refresh();
     expect($sub->status)->toBe('terminated')
         ->and($sub->end_date->toDateString())->toBe('2028-01-01')
@@ -308,15 +309,16 @@ test('an existing subscription is shown with a link to its license page, not a f
     // The other product can still be started here; then there is nothing left to start.
     $this->put($updateUrl, ['subscription_plan_id' => $hrBasic->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
         ->assertSessionHasNoErrors()->assertSessionMissing('error');
-    expect($client->clientSubscriptions()->where('product_id', $hrBasic->product_id)->count())->toBe(1);
+    expect($branch->subscriptions()->where('product_id', $hrBasic->product_id)->count())->toBe(1);
     $this->get($page)->assertOk()->assertDontSee($updateUrl);
     $this->from($page)->followingRedirects()
         ->put($updateUrl, ['subscription_plan_id' => $hrBasic->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0])
-        ->assertSee('This client already has a subscription for HR-Mate. Change it on its license page.');
-    $this->get(route('clients.show', $client))->assertOk()->assertDontSee($updateUrl);
+        ->assertSee('This branch already has a subscription for HR-Mate. Change it on its license page.');
 
-    // A branch without its own subscription still gets the form.
-    $this->get(route('branches.show', [$client, $branch]))->assertOk()->assertSee(route('branches.subscription.update', $branch));
+    // Another branch without its own subscription still gets the form, with every plan.
+    $south = Branch::create(['client_id' => $client->id, 'name' => 'South']);
+    $this->get(route('branches.show', [$client, $south]))->assertOk()->assertSee(route('branches.subscription.update', $south))
+        ->assertSee($offers($plus), false)->assertSee($offers($hrBasic), false);
 });
 
 test('viewers see subscriptions without the controls they are not allowed to use', function () {
@@ -326,7 +328,6 @@ test('viewers see subscriptions without the controls they are not allowed to use
     $this->actingAs(User::factory()->role('viewer')->create());
     $this->get(route('clients.show', $client))->assertOk()
         ->assertDontSee(route('licenses.destroy', $license))
-        ->assertDontSee(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]))
         ->assertDontSee(route('clients.licenses.create', $client))
         ->assertDontSee(route('licenses.edit', $license))
         ->assertSee('can view these licenses but not change them');
@@ -336,6 +337,25 @@ test('viewers see subscriptions without the controls they are not allowed to use
 
     $this->actingAs(User::factory()->create());
     $this->get(route('clients.show', $client))->assertOk()->assertSee(route('licenses.destroy', $license));
+});
+
+// The separate subscription page (/subscriptions/{type}/{id}) was linked from nowhere. A branch's
+// subscription is started on its Subscription tab, a client's with Add license.
+test('the old subscription page and its save address are gone', function () {
+    $this->actingAs(User::factory()->create());
+    $plus = plan(product('H-Mate', 'HMATE'), 'PLUS', 100);
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $save = ['subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-01', 'is_suspended' => 0];
+
+    foreach (["/subscriptions/client/{$client->id}", "/subscriptions/branch/{$branch->id}"] as $url) {
+        $this->get($url)->assertNotFound();
+        $this->put($url, $save)->assertNotFound();
+    }
+
+    expect(ClientProductSubscription::count())->toBe(0)
+        ->and(\Illuminate\Support\Facades\Route::has('subscriptions.show'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Route::has('subscriptions.update'))->toBeFalse();
 });
 
 test('suspending features marks the subscription', function () {
@@ -382,11 +402,11 @@ test('a monthly subscription shows as expiring in its last 7 days; annual and pl
 
     // The stored status column follows the same rule when a subscription is started or a license edited.
     $plus = plan(product('Lab Link', 'LABLINK'), 'PLUS', 100);
-    $client = Client::factory()->create();
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $branch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'North']);
+    $this->put(route('branches.subscription.update', $branch), [
         'subscription_plan_id' => $plus->id, 'subscription_start_date' => '2027-01-10', 'term' => 'monthly', 'is_suspended' => 0,
     ])->assertSessionHasNoErrors();
-    expect($client->clientSubscriptions()->sole()->status)->toBe('active');
+    expect($branch->subscriptions()->sole()->status)->toBe('active');
 
     $this->put(route('licenses.update', $monthly), ['client_id' => $monthly->client_id, 'product_id' => $monthly->product_id, 'end_date' => '2027-01-15'])
         ->assertSessionHasNoErrors();
@@ -437,15 +457,15 @@ test('a payment is linked to a subscription only when there is exactly one it ca
 test('a plan that belongs to no product cannot be assigned', function () {
     $this->actingAs(User::factory()->create());
     $orphan = SubscriptionPlan::create(['name' => 'Old', 'price' => 10, 'duration_days' => 30]);
-    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'North']);
 
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $this->put(route('branches.subscription.update', $branch), [
         'subscription_plan_id' => $orphan->id,
         'subscription_start_date' => '2027-01-01',
         'is_suspended' => 0,
     ])->assertSessionHas('error', 'This plan is not linked to a product. Link it to a product first.');
 
-    expect($client->clientSubscriptions()->count())->toBe(0);
+    expect(ClientProductSubscription::count())->toBe(0);
 });
 
 test('a license added with Add license has a term, so its own expiring window applies and it can be renewed', function () {

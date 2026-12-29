@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
@@ -55,13 +56,14 @@ test('a price change on a license priced up to its limit saves and logs the old 
 
 test('a plan started for a year at the largest plan price is logged in the subscription history', function () {
     $plan = SubscriptionPlan::create(['product_id' => $this->product->id, 'name' => 'ENTERPRISE', 'price' => 999999.99]); // decimal(8,2)
+    $branch = Branch::create(['client_id' => $this->client->id, 'name' => 'North']);
 
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $this->client->id]), [
+    $this->put(route('branches.subscription.update', $branch), [
         'subscription_plan_id' => $plan->id, 'subscription_start_date' => '2027-01-10', 'term' => 'annual', 'is_suspended' => 0,
     ])->assertSessionHasNoErrors()->assertRedirect();
 
     $history = SubscriptionHistory::sole();
-    expect(cents($this->client->primarySubscription()->price))->toBe('11999999.88') // × 12
+    expect(cents($branch->primarySubscription()->price))->toBe('11999999.88') // × 12
         ->and(cents($history->old_price))->toBe('0.00')
         ->and(cents($history->new_price))->toBe('11999999.88');
 });

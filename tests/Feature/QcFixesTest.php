@@ -231,7 +231,7 @@ test('the client timeline lists only the types the user may see', function () {
     $page->assertDontSee($link('backup'))->assertDontSee($link('access'));
 });
 
-test('a refused form on the client, branch or subscription page says why, once', function () {
+test('a refused form on the client or branch page says why, once', function () {
     $this->actingAs(User::factory()->create());
     $client = Client::factory()->create();
     $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
@@ -243,7 +243,8 @@ test('a refused form on the client, branch or subscription page says why, once',
         expect(substr_count($page, 'The amount field must be at least 0.01.'))->toBe(1);
     }
 
-    $page = $refused(route('subscriptions.show', ['type' => 'client', 'id' => $client->id]), 'PUT',
-        route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), ['is_suspended' => 0]);
+    // The start-a-subscription form on the branch's Subscription tab.
+    $page = $refused(route('branches.show', [$client, $branch, 'tab' => 'subscription']), 'PUT',
+        route('branches.subscription.update', $branch), ['is_suspended' => 0]);
     expect(substr_count($page, 'The subscription plan id field is required.'))->toBe(1);
 });
