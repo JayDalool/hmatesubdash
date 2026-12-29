@@ -121,9 +121,9 @@ class ClientProductSubscriptionController extends Controller
             'term' => ['nullable', Rule::in(['monthly', 'annual'])],
         ]);
 
-        // Only a license without a term can be given one here; a set term changes with the plan
-        // through the lifecycle actions, which also reprice it.
-        if ($license->term !== null || ($validated['term'] ?? null) === null) {
+        // The term is corrected here like the price and dates; nothing else changes it. Left empty
+        // (a license added before the term was asked for), it stays as it is.
+        if (($validated['term'] ?? null) === null) {
             unset($validated['term']);
         }
 
@@ -187,6 +187,7 @@ class ClientProductSubscriptionController extends Controller
             'client_id',
             'branch_id',
             'product_id',
+            'term',
             'subscription_plan_id',
             'license_key',
             'start_date',
@@ -302,7 +303,9 @@ class ClientProductSubscriptionController extends Controller
         }
 
         if (($oldValues['term'] ?? null) != ($newValues['term'] ?? null)) {
-            $changes[] = 'Term set to ' . $newValues['term'];
+            $changes[] = ($oldValues['term'] ?? null)
+                ? "Term changed from {$oldValues['term']} to {$newValues['term']}"
+                : "Term set to {$newValues['term']}";
         }
 
         if (($oldValues['license_key'] ?? null) != ($newValues['license_key'] ?? null)) {

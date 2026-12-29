@@ -462,18 +462,23 @@ test('a license added with Add license has a term, so its own expiring window ap
     Carbon::setTestNow();
 });
 
-test('the license page can give a term to a license that has none, but does not change a set one', function () {
+test('the license page corrects the term, and gives one to a license that has none', function () {
     $this->actingAs(User::factory()->create());
     $client = Client::factory()->create();
-    $none = ClientProductSubscription::factory()->for($client)->create(['term' => null, 'end_date' => now()->addMonths(3)]);
+    // 30 days left: expiring in the default window, active for a monthly license.
+    $none = ClientProductSubscription::factory()->for($client)->create(['term' => null, 'end_date' => now()->addDays(30), 'status' => 'expiring']);
     $annual = ClientProductSubscription::factory()->for($client)->create(['term' => 'annual', 'end_date' => now()->addMonths(3)]);
     $fields = fn (ClientProductSubscription $l) => ['client_id' => $l->client_id, 'product_id' => $l->product_id, 'end_date' => $l->end_date->toDateString(), 'price' => $l->price];
 
-    $this->get(route('licenses.edit', $none))->assertOk()->assertSee('name="term"', false);
-    $this->get(route('licenses.edit', $annual))->assertOk()->assertDontSee('name="term"', false);
+    $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('<option value="annual" selected>', false);
 
     $this->put(route('licenses.update', $none), $fields($none) + ['term' => 'monthly'])->assertSessionHasNoErrors();
+    expect($none->fresh())->term->toBe('monthly')->status->toBe('active')
+        ->and($none->logs()->latest('id')->first()->note)->toContain('Term set to monthly')->toContain('Status changed from expiring to active');
+
+    $this->put(route('licenses.update', $annual), $fields($annual))->assertSessionHasNoErrors(); // left empty: unchanged
+    expect($annual->fresh()->term)->toBe('annual');
     $this->put(route('licenses.update', $annual), $fields($annual) + ['term' => 'monthly'])->assertSessionHasNoErrors();
-    expect($none->fresh()->term)->toBe('monthly')->and($annual->fresh()->term)->toBe('annual')
-        ->and($none->logs()->latest('id')->first()->note)->toContain('Term set to monthly');
+    expect($annual->fresh()->term)->toBe('monthly')
+        ->and($annual->logs()->latest('id')->first()->note)->toContain('Term changed from annual to monthly');
 });

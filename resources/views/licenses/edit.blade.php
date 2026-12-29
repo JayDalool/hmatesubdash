@@ -58,11 +58,9 @@
                                 <input type="text" name="license_key" value="{{ old('license_key', $license->license_key) }}" class="input">
                             </div>
 
-                            {{-- A license added before the term was asked for can be given one here; once set, the
-                                 term changes only through a plan change on this page. --}}
-                            @if($license->term === null)
-                                @include('licenses.partials.term', ['required' => false])
-                            @endif
+                            {{-- Corrected here like the price and dates (nothing else changes a term). A license
+                                 added before the term was asked for may still have none. --}}
+                            @include('licenses.partials.term', ['selected' => $license->term, 'required' => $license->term !== null])
 
                             <div class="xl:col-span-3">
                                 <label class="form-label">Start Date</label>
@@ -75,7 +73,7 @@
                             </div>
 
                             <div class="xl:col-span-3">
-                                <label class="form-label">Price</label>
+                                <label class="form-label">Price per term</label>
                                 <input type="number" step="0.01" name="price" value="{{ old('price', $license->price) }}" class="input">
                             </div>
 

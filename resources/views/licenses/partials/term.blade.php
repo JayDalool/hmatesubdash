@@ -4,7 +4,7 @@
     <select id="term" name="term" class="input" @if($required ?? true) required @endif>
         <option value="">Select term</option>
         @foreach(['monthly' => 'Monthly', 'annual' => 'Annual'] as $value => $label)
-            <option value="{{ $value }}" @selected(old('term') === $value)>{{ $label }}</option>
+            <option value="{{ $value }}" @selected(old('term', $selected ?? null) === $value)>{{ $label }}</option>
         @endforeach
     </select>
     @error('term') <p class="mt-2 text-sm text-rose-600">{{ $message }}</p> @enderror
