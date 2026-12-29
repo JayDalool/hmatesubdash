@@ -1,13 +1,14 @@
-{{-- The menu: fixed on wide screens, a drawer on narrow ones, opened from the top bar (`menu` is on the layout). --}}
+{{-- The menu: fixed on wide screens, a drawer on narrow ones, opened from the top bar (`menu` is on the layout).
+     A closed drawer is invisible, not just off-screen, so its links are out of the tab order. --}}
 <aside id="app-menu" aria-label="Main menu"
-       class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full overflow-y-auto border-r border-slate-200 bg-white px-3 py-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0"
-       :class="{ 'translate-x-0 shadow-xl': menu }">
+       class="fixed inset-y-0 left-0 z-50 w-64 -translate-x-full overflow-y-auto border-r border-slate-200 bg-white px-3 py-4 transition-[transform,visibility] duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0"
+       :class="menu ? 'translate-x-0 max-lg:shadow-xl' : 'max-lg:invisible'">
     <div class="mb-4 flex items-center justify-between px-2">
-        <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 text-base font-semibold text-slate-900">
+        <a href="{{ route(\App\Support\Navigation::home() ?? 'profile.edit') }}" class="flex items-center gap-2.5 text-base font-semibold text-slate-900">
             <span class="grid h-7 w-7 place-items-center rounded-md bg-blue-600 text-xs font-bold text-white" aria-hidden="true">JC</span>
             JCT HUB
         </a>
-        <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" @click="menu = false" aria-label="Close menu">
+        <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" x-ref="menuClose" @click="menu = false; $refs.menuButton.focus()" aria-label="Close menu">
             <x-heroicon-o-x-mark class="h-5 w-5" />
         </button>
     </div>

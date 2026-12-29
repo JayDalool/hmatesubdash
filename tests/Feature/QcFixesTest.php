@@ -179,7 +179,8 @@ test('login sends a user who may not open the dashboard to the first page they m
 
     // Leads is the first page in their menu after the dashboard; Reports, open to everyone, comes last.
     $login()->assertRedirect(route('leads.index', absolute: false));
-    $this->get(route('leads.index'))->assertOk();
+    // The logo on every page leads to the same first page, never to the dashboard they may not open.
+    $this->get(route('leads.index'))->assertOk()->assertDontSee('href="'.route('dashboard').'"', false);
     $this->post('/logout');
 
     // The bare address leads to the dashboard, which this user may not open.

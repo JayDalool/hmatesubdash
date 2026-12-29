@@ -17,9 +17,9 @@
     <body class="bg-slate-50 font-sans text-slate-900 antialiased">
         @auth
             {{-- Sidebar and top bar on every signed-in page; `menu` opens the sidebar as a drawer on narrow screens. --}}
-            <div class="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+            <div class="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)]" x-data="{ menu: false }" @keydown.escape.window="if (menu) { menu = false; $refs.menuButton.focus() }">
                 @include('layouts.sidebar')
-                <div x-show="menu" x-cloak x-transition.opacity class="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" @click="menu = false" aria-hidden="true"></div>
+                <div x-show="menu" x-cloak x-transition.opacity class="fixed inset-0 z-40 bg-slate-900/30 lg:hidden" @click="menu = false; $refs.menuButton.focus()" aria-hidden="true"></div>
 
                 <div class="min-w-0">
                     @include('layouts.navigation')

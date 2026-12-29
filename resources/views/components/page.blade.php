@@ -1,6 +1,6 @@
 @props(['eyebrow' => null, 'title', 'subtitle' => null])
 
-{{-- Shared page frame for the newer screens: sidebar, header, flash messages and errors. --}}
+{{-- Shared page frame for the newer screens: header, flash messages and errors (the sidebar and top bar come from layouts/app). --}}
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
 

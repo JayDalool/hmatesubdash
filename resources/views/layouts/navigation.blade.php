@@ -1,7 +1,7 @@
 {{-- Top bar: menu button (narrow screens), search, and the user menu with profile and logout. --}}
 <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
     <button type="button" class="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
-            @click="menu = true" aria-controls="app-menu" :aria-expanded="menu.toString()" aria-label="Open menu">
+            x-ref="menuButton" @click="menu = true; $nextTick(() => $refs.menuClose.focus())" aria-controls="app-menu" :aria-expanded="menu.toString()" aria-label="Open menu">
         <x-heroicon-o-bars-3 class="h-5 w-5" />
     </button>
 
