@@ -246,6 +246,7 @@ test('products licenses activity logs and expiry alerts behave correctly', funct
 
     $this->post(route('licenses.store'), [
         'client_id' => $client->id,
+        'term' => 'annual',
         'product_id' => $expiringProduct->id,
         'license_key' => 'LIC-EXPIRING',
         'start_date' => $today->toDateString(),
@@ -260,6 +261,7 @@ test('products licenses activity logs and expiry alerts behave correctly', funct
 
     $this->post(route('licenses.store'), [
         'client_id' => $client->id,
+        'term' => 'annual',
         'product_id' => $expiredProduct->id,
         'license_key' => 'LIC-EXPIRED',
         'start_date' => $today->copy()->subDays(90)->toDateString(),

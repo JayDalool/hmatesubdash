@@ -58,6 +58,12 @@
                                 <input type="text" name="license_key" value="{{ old('license_key', $license->license_key) }}" class="input">
                             </div>
 
+                            {{-- A license added before the term was asked for can be given one here; once set, the
+                                 term changes only through a plan change on this page. --}}
+                            @if($license->term === null)
+                                @include('licenses.partials.term', ['required' => false])
+                            @endif
+
                             <div class="xl:col-span-3">
                                 <label class="form-label">Start Date</label>
                                 <input type="date" name="start_date" value="{{ old('start_date', optional($license->start_date)->format('Y-m-d')) }}" class="input">

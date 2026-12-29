@@ -44,6 +44,8 @@
                                 @error('license_key') <p class="mt-2 text-sm text-rose-600">{{ $message }}</p> @enderror
                             </div>
 
+                            @include('licenses.partials.term')
+
                             <div class="xl:col-span-3">
                                 <label class="form-label">Start Date</label>
                                 <input type="date" name="start_date" value="{{ old('start_date') }}" class="input">

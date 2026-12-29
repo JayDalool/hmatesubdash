@@ -54,6 +54,7 @@ class ClientProductSubscriptionController extends Controller
             'product_id' => ['required', 'exists:products,id'],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
             'subscription_plan_id' => ['nullable', Rule::exists('subscription_plans', 'id')->where('product_id', $request->input('product_id'))],
+            'term' => ['required', Rule::in(['monthly', 'annual'])],
             'license_key' => ['nullable', 'string', 'max:255'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
@@ -62,7 +63,9 @@ class ClientProductSubscriptionController extends Controller
         ]);
 
         $validated['status'] = $this->determineStatus(
-            $validated['end_date'] ?? null
+            $validated['end_date'] ?? null,
+            null,
+            $validated['term']
         );
 
         $license = ClientProductSubscription::create($validated);
@@ -76,6 +79,7 @@ class ClientProductSubscriptionController extends Controller
             $license->only([
                 'client_id',
                 'product_id',
+                'term',
                 'license_key',
                 'start_date',
                 'end_date',
@@ -114,13 +118,21 @@ class ClientProductSubscriptionController extends Controller
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],
+            'term' => ['nullable', Rule::in(['monthly', 'annual'])],
         ]);
+
+        // Only a license without a term can be given one here; a set term changes with the plan
+        // through the lifecycle actions, which also reprice it.
+        if ($license->term !== null || ($validated['term'] ?? null) === null) {
+            unset($validated['term']);
+        }
 
         $oldValues = $license->only([
             'client_id',
             'branch_id',
             'product_id',
             'subscription_plan_id',
+            'term',
             'license_key',
             'start_date',
             'end_date',
@@ -132,7 +144,7 @@ class ClientProductSubscriptionController extends Controller
         $validated['status'] = $this->determineStatus(
             $validated['end_date'] ?? null,
             $validated['status'] ?? null,
-            $license->term
+            $validated['term'] ?? $license->term
         );
 
         $license->update($validated);
@@ -143,6 +155,7 @@ class ClientProductSubscriptionController extends Controller
             'branch_id',
             'product_id',
             'subscription_plan_id',
+            'term',
             'license_key',
             'start_date',
             'end_date',
@@ -208,7 +221,8 @@ class ClientProductSubscriptionController extends Controller
         ];
     }
 
-    // A license added here has no term, so it gets the annual window; one edited here keeps its own.
+    // The expiring window follows the term; a license from before terms were asked for has none and
+    // gets the default window.
     private function determineStatus($endDate, ?string $currentStatus = null, ?string $term = null): string
     {
         if (in_array($currentStatus, ClientProductSubscription::MANUAL_STATUSES, true)) {
@@ -240,6 +254,10 @@ class ClientProductSubscriptionController extends Controller
     private function buildCreateSummary(ClientProductSubscription $license): string
     {
         $parts = [];
+
+        if ($license->term) {
+            $parts[] = 'Term set to ' . $license->term;
+        }
 
         if ($license->price !== null) {
             $parts[] = 'Price set to $' . number_format((float) $license->price, 2);
@@ -281,6 +299,10 @@ class ClientProductSubscriptionController extends Controller
             $changes[] = 'End date changed from '
                 . $this->formatDateValue($oldValues['end_date'] ?? null)
                 . ' to ' . $this->formatDateValue($newValues['end_date'] ?? null);
+        }
+
+        if (($oldValues['term'] ?? null) != ($newValues['term'] ?? null)) {
+            $changes[] = 'Term set to ' . $newValues['term'];
         }
 
         if (($oldValues['license_key'] ?? null) != ($newValues['license_key'] ?? null)) {
