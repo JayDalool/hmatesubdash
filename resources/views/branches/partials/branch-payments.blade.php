@@ -1,105 +1,94 @@
-<!-- Payments Section Header -->
-<div class="flex justify-between items-center mb-4">
-  <div>
-    <h2 class="text-2xl font-semibold text-gray-800">Branch Payments</h2>
-    <p class="text-gray-500 text-sm">Transaction records for this branch.</p>
-  </div>
-  @can('payments.edit')
-  <button onclick="toggle('payment-form')" id="show-payment-form" class="btn-primary">
-    ➕ Add Payment
-  </button>
-  @endcan
-</div>
-
-<!-- Add Payment Form -->
-@can('payments.edit')
-<form id="payment-form" class="hidden mt-4 bg-white rounded-xl shadow p-6 space-y-4"
-      method="POST" action="{{ route('clients.payments.store', $client) }}">
-  @csrf
-  <input type="hidden" name="branch_id" value="{{ $branch->id }}">
-  <div class="grid gap-4 md:grid-cols-3">
-    <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" class="input" required />
-    <input name="paid_at" type="date" class="input" value="{{ now()->toDateString() }}" required />
-    <select name="method" class="input">
-      @include('payments.method-options')
-    </select>
-  </div>
-  <div class="text-right pt-2">
-    <button type="submit" class="btn-success">💾 Save Payment</button>
-  </div>
-</form>
-@endcan
-
-<!-- Payments Table -->
-<div class="mt-6 overflow-x-auto bg-white rounded-xl shadow">
-  <table class="min-w-full table-auto text-sm text-left">
-    <thead class="bg-gray-100 text-gray-600 uppercase tracking-wide text-xs">
-      <tr>
-        <th class="px-6 py-4">Amount</th>
-        <th class="px-6 py-4">Date</th>
-        <th class="px-6 py-4">Method</th>
-        <th class="px-6 py-4 text-right">Actions</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-gray-100">
-      @foreach($branch->payments as $payment)
-        <tr class="hover:bg-gray-50">
-          <td class="px-6 py-4">{{ \App\Support\Money::format($payment->amount, \App\Support\Money::paymentCurrency($payment)) }}</td>
-          <td class="px-6 py-4">{{ $payment->paid_at?->format('Y-m-d') }}</td>
-          <td class="px-6 py-4">{{ ucfirst($payment->method) }}</td>
-          <td class="px-6 py-4 text-right space-x-2">
-            @can('payments.edit')
-            <button onclick="toggle('payment-{{ $payment->id }}')" class="btn-blue text-xs">✏️ Edit</button>
-            <form method="POST" action="{{ route('payments.destroy', $payment) }}" class="inline">
-              @csrf @method('DELETE')
-              <button type="submit" onclick="return confirm('Delete this payment?')" class="btn-danger text-xs">🗑️ Delete</button>
-            </form>
-            @endcan
-          </td>
-        </tr>
-
+{{-- The branch's payments (branch page, Payments tab, payments.view). Adding, editing and deleting need payments.edit. --}}
+@use('App\Support\Money')
+<div class="space-y-3" x-data="{ adding: false, editing: null }">
+    <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-0">
+            <h2 class="text-sm font-semibold">Payments</h2>
+            <p class="mt-0.5 text-[13px] text-gray-600">Transaction records for this branch.</p>
+        </div>
         @can('payments.edit')
-        <!-- Inline Edit Form Row -->
-        <tr id="payment-{{ $payment->id }}" class="hidden bg-gray-50">
-          <td colspan="4" class="px-6 py-4">
-            <form method="POST" action="{{ route('payments.update', $payment) }}" class="grid gap-4 md:grid-cols-3">
-              @csrf @method('PUT')
-              <input name="amount" type="number" step="0.01" min="0.01" value="{{ $payment->amount }}" class="input" required />
-              <input name="paid_at" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="input" required />
-              <select name="method" class="input">
-                @include('payments.method-options', ['current' => $payment->method])
-              </select>
-              <div class="md:col-span-3 text-right pt-2">
-                <button type="submit" class="btn-primary">Update</button>
-              </div>
-            </form>
-          </td>
-        </tr>
+            <button type="button" id="show-payment-form" class="btn-primary btn-sm ml-auto" @click="adding = ! adding; adding && $nextTick(() => $refs.paymentAmount.focus())" :aria-expanded="adding.toString()" aria-controls="payment-form">
+                @include('dashboard.icon', ['name' => 'plus', 'class' => 'h-3.5 w-3.5'])Add payment
+            </button>
         @endcan
-      @endforeach
-    </tbody>
-  </table>
+    </div>
+
+    @can('payments.edit')
+        <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" x-show="adding" style="display: none"
+              class="grid grid-cols-1 gap-3 rounded-[10px] border border-black/[.08] bg-white p-3 sm:grid-cols-3 sm:p-4">
+            @csrf
+            <input type="hidden" name="branch_id" value="{{ $branch->id }}">
+            <div>
+                <label for="payment-amount" class="{{ $label }}">Amount</label>
+                <input id="payment-amount" x-ref="paymentAmount" name="amount" type="number" step="0.01" min="0.01" class="{{ $input }}" required>
+            </div>
+            <div>
+                <label for="payment-paid-at" class="{{ $label }}">Paid on</label>
+                <input id="payment-paid-at" name="paid_at" type="date" value="{{ now()->toDateString() }}" class="{{ $input }}" required>
+            </div>
+            <div>
+                <label for="payment-method" class="{{ $label }}">Method</label>
+                <select id="payment-method" name="method" class="{{ $input }}">
+                    @include('payments.method-options')
+                </select>
+            </div>
+            <div class="flex gap-2 sm:col-span-3">
+                <button type="submit" class="btn-primary btn-sm">Save payment</button>
+                <button type="button" class="btn-secondary btn-sm" @click="adding = false">Cancel</button>
+            </div>
+        </form>
+    @endcan
+
+    <x-list.table :caption="'Payments of ' . $branch->name">
+        <x-slot:head>
+            <th scope="col">Date</th>
+            <th scope="col" class="!text-right">Amount</th>
+            <th scope="col">Method</th>
+            @can('payments.edit')
+                <th scope="col"><span class="sr-only">Actions</span></th>
+            @endcan
+        </x-slot:head>
+
+        @forelse($branch->payments as $payment)
+            <tr>
+                <td data-cell="main">{{ $payment->paid_at?->format('j M Y') ?? '—' }}</td>
+                <td data-cell="status" class="text-right tabular-nums max-sm:!text-[13px] max-sm:!text-gray-900">{{ Money::format($payment->amount, Money::paymentCurrency($payment)) }}</td>
+                <td>{{ $payment->method ? (\App\Models\Payment::METHODS[$payment->method] ?? ucfirst($payment->method)) : '—' }}</td>
+                @can('payments.edit')
+                    <td class="text-right">
+                        <span class="inline-flex items-center gap-2.5">
+                            <button type="button" class="{{ $link }}" @click="editing = editing === {{ $payment->id }} ? null : {{ $payment->id }}"
+                                    :aria-expanded="(editing === {{ $payment->id }}).toString()" aria-controls="payment-{{ $payment->id }}">Edit<span class="sr-only">: payment of {{ $payment->paid_at?->format('j M Y') }}</span></button>
+                            <form method="POST" action="{{ route('payments.destroy', $payment) }}" onsubmit="return confirm('Delete this payment?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="{{ $danger }}">Delete<span class="sr-only">: payment of {{ $payment->paid_at?->format('j M Y') }}</span></button>
+                            </form>
+                        </span>
+                    </td>
+                @endcan
+            </tr>
+            @can('payments.edit')
+                <tr x-show="editing === {{ $payment->id }}" x-cloak>
+                    <td colspan="4" data-cell="main" class="!whitespace-normal max-sm:!basis-full">
+                        <form id="payment-{{ $payment->id }}" method="POST" action="{{ route('payments.update', $payment) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-3">
+                            @csrf
+                            @method('PUT')
+                            <input name="amount" type="number" step="0.01" min="0.01" value="{{ $payment->amount }}" class="{{ $input }}" required aria-label="Amount">
+                            <input name="paid_at" type="date" value="{{ $payment->paid_at?->format('Y-m-d') }}" class="{{ $input }}" required aria-label="Paid on">
+                            <select name="method" class="{{ $input }}" aria-label="Method">
+                                @include('payments.method-options', ['current' => $payment->method])
+                            </select>
+                            <div class="flex gap-2 sm:col-span-3">
+                                <button type="submit" class="btn-primary btn-sm">Update</button>
+                                <button type="button" class="btn-secondary btn-sm" @click="editing = null">Cancel</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+            @endcan
+        @empty
+            <x-list.empty :colspan="auth()->user()->can('payments.edit') ? 4 : 3">No payments recorded for this branch.</x-list.empty>
+        @endforelse
+    </x-list.table>
 </div>
-<script>
-  function toggle(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden');
-  }
-</script>
-<style>
-  .input {
-    @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500;
-  }
-  .btn-primary {
-    @apply bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-medium;
-  }
-  .btn-blue {
-    @apply bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600;
-  }
-  .btn-success {
-    @apply bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 font-medium;
-  }
-  .btn-danger {
-    @apply bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700;
-  }
-</style>

@@ -1,90 +1,57 @@
+{{-- The branch's current subscription and its plan and price changes (branch page, Subscription history tab). --}}
 @php
     $branchSubscription = $branch->primarySubscription();
-    $statusKey = $branch->subscriptionStatus();
-    $statusText = \App\Models\ClientProductSubscription::statusLabel($statusKey);
-    $statusClass = \App\Models\ClientProductSubscription::statusBadge($statusKey);
+    $historyStatus = $branch->subscriptionStatus();
+    $historyDl = 'mt-2.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)]';
+    $phoneLabel = 'text-gray-400 sm:hidden';
 @endphp
 
-<div class="space-y-6">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="flex items-start justify-between gap-3">
-            <div>
-                <p class="text-xs uppercase tracking-wide text-slate-500">Current Branch Subscription</p>
-                <h5 class="text-lg font-semibold text-slate-900">{{ $branch->name }}</h5>
-            </div>
+<div class="space-y-4">
+    <section class="min-w-0 rounded-[10px] border border-black/[.08] bg-white px-4 py-4 sm:px-[18px]" aria-labelledby="branch-current-subscription-heading">
+        <div class="flex flex-wrap items-center gap-2.5">
+            <h2 id="branch-current-subscription-heading" class="text-sm font-semibold">Current branch subscription</h2>
+            <x-list.badge :status="$historyStatus" :text="\App\Models\ClientProductSubscription::statusLabel($historyStatus)" />
+        </div>
+        <dl class="{{ $historyDl }}">
+            <dt class="text-gray-600">Plan</dt><dd>{{ $branchSubscription?->plan?->name ?? 'N/A' }}</dd>
+            <dt class="text-gray-600">Term</dt><dd>{{ ucfirst($branchSubscription?->term ?? 'monthly') }}</dd>
+            <dt class="text-gray-600">Start date</dt><dd>{{ $branchSubscription?->start_date?->format('j M Y') ?? 'N/A' }}</dd>
+            <dt class="text-gray-600">End date</dt><dd>{{ $branchSubscription?->end_date?->format('j M Y') ?? 'N/A' }}</dd>
+            <dt class="text-gray-600">Price</dt><dd class="tabular-nums">{{ \App\Support\Money::price($branchSubscription?->price) }}</dd>
+            <dt class="text-gray-600">Discount</dt><dd class="tabular-nums">{{ $branchSubscription?->discount_percent ?? 0 }}%</dd>
+        </dl>
+    </section>
 
-            <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $statusClass }}">
-                {{ $statusText }}
-            </span>
+    <div class="space-y-3">
+        <div>
+            <h2 class="text-sm font-semibold">Branch subscription history</h2>
+            <p class="mt-0.5 text-[13px] text-gray-600">Historical subscription changes for this branch.</p>
         </div>
 
-        <div class="grid grid-cols-2 gap-4 text-sm">
-            <div>
-                <p class="text-slate-500">Plan</p>
-                <p class="font-medium text-slate-900">{{ $branchSubscription?->plan?->name ?? 'N/A' }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500">Term</p>
-                <p class="font-medium text-slate-900">{{ ucfirst($branchSubscription?->term ?? 'monthly') }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500">Start Date</p>
-                <p class="font-medium text-slate-900">{{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500">End Date</p>
-                <p class="font-medium text-slate-900">{{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500">Price</p>
-                <p class="font-medium text-slate-900">{{ \App\Support\Money::price($branchSubscription?->price) }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500">Discount</p>
-                <p class="font-medium text-slate-900">{{ $branchSubscription?->discount_percent ?? 0 }}%</p>
-            </div>
-        </div>
-    </div>
+        <x-list.table :caption="'Subscription history of ' . $branch->name">
+            <x-slot:head>
+                <th scope="col">Changed</th>
+                <th scope="col">Plan</th>
+                <th scope="col">Start</th>
+                <th scope="col">End</th>
+                <th scope="col" class="!text-right">Discount</th>
+                <th scope="col" class="!text-right">Old price</th>
+                <th scope="col" class="!text-right">New price</th>
+            </x-slot:head>
 
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200">
-            <h5 class="text-lg font-semibold text-slate-900">Branch Subscription History</h5>
-            <p class="text-sm text-slate-500">Historical subscription changes for this branch.</p>
-        </div>
-
-        @if($branch->subscriptionHistories->count())
-            <div class="overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-slate-50 border-b border-slate-200">
-                        <tr class="text-left text-slate-600">
-                            <th class="px-5 py-3 font-semibold">Changed</th>
-                            <th class="px-5 py-3 font-semibold">Plan</th>
-                            <th class="px-5 py-3 font-semibold">Start</th>
-                            <th class="px-5 py-3 font-semibold">End</th>
-                            <th class="px-5 py-3 font-semibold">Discount</th>
-                            <th class="px-5 py-3 font-semibold">Old Price</th>
-                            <th class="px-5 py-3 font-semibold">New Price</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($branch->subscriptionHistories->sortByDesc('changed_at') as $history)
-                            <tr class="border-b border-slate-100">
-                                <td class="px-5 py-3 text-slate-600">{{ $history->changed_at }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $history->plan_name }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $history->start_date ?? '—' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $history->end_date ?? '—' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $history->discount_percent ?? 0 }}%</td>
-                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($history->old_price) }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($history->new_price) }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @else
-            <div class="px-5 py-8 text-sm text-slate-500">
-                No subscription history available yet.
-            </div>
-        @endif
+            @forelse($branch->subscriptionHistories->sortByDesc('changed_at') as $history)
+                <tr>
+                    <td data-cell="main" class="tabular-nums">{{ $history->changed_at?->format('j M Y H:i') ?? '—' }}</td>
+                    <td><span class="{{ $phoneLabel }}">Plan</span> {{ $history->plan_name ?? '—' }}</td>
+                    <td><span class="{{ $phoneLabel }}">Start</span> {{ $history->start_date?->format('j M Y') ?? '—' }}</td>
+                    <td><span class="{{ $phoneLabel }}">End</span> {{ $history->end_date?->format('j M Y') ?? '—' }}</td>
+                    <td class="text-right tabular-nums"><span class="{{ $phoneLabel }}">Discount</span> {{ $history->discount_percent ?? 0 }}%</td>
+                    <td class="text-right tabular-nums"><span class="{{ $phoneLabel }}">Was</span> {{ \App\Support\Money::price($history->old_price) }}</td>
+                    <td data-cell="status" class="text-right tabular-nums max-sm:!text-[13px] max-sm:!text-gray-900">{{ \App\Support\Money::price($history->new_price) }}</td>
+                </tr>
+            @empty
+                <x-list.empty colspan="7">No subscription history available yet.</x-list.empty>
+            @endforelse
+        </x-list.table>
     </div>
 </div>
