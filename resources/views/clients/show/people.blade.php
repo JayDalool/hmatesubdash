@@ -46,7 +46,9 @@
         @if($client->contacts->isEmpty())
             <p class="mt-2 text-[13px] text-gray-600">No contacts yet.</p>
         @else
-            <div class="{{ $tableWrap }} mt-1.5">
+            {{-- Below sm the table scrolls sideways; the open edit form keeps to the visible width (100cqw of
+                 this wrapper) and stays in view when the table is scrolled to its Edit links. --}}
+            <div class="{{ $tableWrap }} mt-1.5 max-sm:[container-type:inline-size]">
                 <table class="{{ $table }}">
                     <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Location</th>@can('clients.edit')<th><span class="sr-only">Actions</span></th>@endcan</tr></thead>
                     @foreach($client->contacts as $contact)
@@ -78,7 +80,7 @@
                             @can('clients.edit')
                                 <tr x-show="editing" @unless($edited) x-cloak @endunless>
                                     <td colspan="5" class="!whitespace-normal">
-                                        <form id="contact-{{ $contact->id }}" method="POST" action="{{ route('contacts.update', $contact) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-2 lg:grid-cols-4">
+                                        <form id="contact-{{ $contact->id }}" method="POST" action="{{ route('contacts.update', $contact) }}" class="grid grid-cols-1 gap-2 py-1 max-sm:sticky max-sm:left-2 max-sm:max-w-[calc(100cqw-1rem)] sm:grid-cols-2 lg:grid-cols-4">
                                             @csrf
                                             @method('PUT')
                                             <input type="hidden" name="_form" value="{{ $editForm }}">
