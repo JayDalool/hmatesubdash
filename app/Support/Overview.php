@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\AccessRequest;
 use App\Models\BackupFollowup;
 use App\Models\BackupTarget;
+use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\Contract;
 use App\Models\Lead;
@@ -50,6 +51,8 @@ class Overview
 
     private const PER_TERM = ['monthly' => ' / month', 'annual' => ' / year'];
 
+    private const OPEN_CONTRACT_STATUSES = ['draft', 'active'];
+
     public static function for(User $user, ?int $productId = null): array
     {
         $blocks = ['products' => Product::orderBy('name')->get(['id', 'name']), 'product_id' => $productId];
@@ -72,7 +75,7 @@ class Overview
         $attentionTotal += ($byStatus['expired'] ?? 0) + ($byStatus['expiring'] ?? 0);
 
         if ($user->can('commercial.view')) {
-            $open = Contract::with(['client:id,name', 'instalments', 'payments'])->whereIn('status', ['draft', 'active'])->get();
+            $open = Contract::with(['client:id,name', 'instalments', 'payments'])->whereIn('status', self::OPEN_CONTRACT_STATUSES)->get();
             $overdue = $open->map(fn ($c) => ['contract' => $c, 'amount' => $c->overdueAmount(), 'currency' => $c->currency]); // the schedule once per contract
             $late = $overdue->filter(fn ($o) => $o['amount'] > 0);
             $blocks['commercial'] = [
@@ -91,7 +94,7 @@ class Overview
 
         if ($user->can('tickets.view')) {
             $open = Ticket::with('client:id,name')->whereIn('status', Ticket::OPEN_STATUSES)->get();
-            $urgent = $open->filter(fn (Ticket $t) => $t->priority === 'critical' || $t->isOverdue());
+            $urgent = $open->filter(fn (Ticket $t) => self::isUrgent($t));
             $blocks['tickets'] = [
                 'open' => $open->count(),
                 'overdue' => $open->filter->isOverdue()->count(),
@@ -152,8 +155,7 @@ class Overview
         }
 
         if ($user->can('access.view')) {
-            // The same rule as AccessRequest::needsSummary().
-            $owed = fn () => AccessRequest::whereNotNull('started_at')->whereNull('work_performed')->whereIn('status', AccessRequest::ENDED_UNCLOSED);
+            $owed = fn () => self::summariesOwed();
             $blocks['access'] = [
                 'pending' => AccessRequest::where('status', 'pending')->count(),
                 'live' => AccessRequest::whereIn('status', AccessRequest::LIVE)->where('expires_at', '>', now())->count(),
@@ -171,6 +173,60 @@ class Overview
         $blocks['attention'] = ['items' => self::mostUrgent($attention), 'total' => $attentionTotal];
 
         return $blocks;
+    }
+
+    /**
+     * The "needs attention" items for one client: the dashboard's rules, wording and order, each
+     * kind behind the same permission, for this client's records only. Leads are left out: a
+     * lead that names a client has been converted, so it is closed.
+     *
+     * @return array{items: array, total: int}
+     */
+    public static function attentionFor(User $user, Client $client): array
+    {
+        $subscriptions = fn () => ClientProductSubscription::query()->where('client_id', $client->id);
+        $attention = self::subscriptionItems($user, $subscriptions);
+        $byStatus = self::countByStatus($subscriptions());
+        $total = ($byStatus['expired'] ?? 0) + ($byStatus['expiring'] ?? 0);
+
+        if ($user->can('commercial.view')) {
+            $open = Contract::with(['client:id,name', 'instalments', 'payments'])->where('client_id', $client->id)
+                ->whereIn('status', self::OPEN_CONTRACT_STATUSES)->get();
+            foreach ($open as $contract) {
+                if (($amount = $contract->overdueAmount()) > 0) {
+                    $attention[] = self::contractItem($user, $contract, $amount);
+                    $total++;
+                }
+            }
+        }
+
+        if ($user->can('tickets.view')) {
+            $urgent = Ticket::with('client:id,name')->where('client_id', $client->id)->whereIn('status', Ticket::OPEN_STATUSES)->get()
+                ->filter(fn (Ticket $t) => self::isUrgent($t));
+            array_push($attention, ...$urgent->map(fn (Ticket $t) => self::ticketItem($t)));
+            $total += $urgent->count();
+        }
+
+        if ($user->can('backups.view')) {
+            foreach (BackupTarget::with('client:id,name')->where('client_id', $client->id)->orderBy('name')->get() as $target) {
+                if (($health = $target->health()) !== 'ok') {
+                    $attention[] = self::backupItem($target, $health);
+                    $total++;
+                }
+            }
+        }
+
+        if ($user->can('access.view')) {
+            $pending = fn () => AccessRequest::where('client_id', $client->id)->where('status', 'pending');
+            $owed = fn () => self::summariesOwed()->where('client_id', $client->id);
+            $waiting = $pending()->with(['client:id,name', 'requester:id,name'])->orderBy('created_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
+            array_push($attention, ...$waiting->map(fn (AccessRequest $a) => self::accessItem($user, $a)));
+            $unwritten = $owed()->with(['client:id,name', 'technician:id,name'])->orderBy('ended_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
+            array_push($attention, ...$unwritten->map(fn (AccessRequest $a) => self::summaryItem($user, $a)));
+            $total += $pending()->count() + $owed()->count();
+        }
+
+        return ['items' => self::mostUrgent($attention), 'total' => $total];
     }
 
     // Counts per calculated status. The status depends only on the stored status and the end
@@ -278,6 +334,18 @@ class Overview
         return $expired->concat($expiring)
             ->filter(fn ($s) => in_array($s->calculated_status, ['expired', 'expiring'], true))
             ->map(fn ($s) => self::subscriptionItem($user, $s))->all();
+    }
+
+    // Critical, or past its response or resolution target.
+    private static function isUrgent(Ticket $ticket): bool
+    {
+        return $ticket->priority === 'critical' || $ticket->isOverdue();
+    }
+
+    // The same rule as AccessRequest::needsSummary().
+    private static function summariesOwed(): Builder
+    {
+        return AccessRequest::whereNotNull('started_at')->whereNull('work_performed')->whereIn('status', AccessRequest::ENDED_UNCLOSED);
     }
 
     private static function subscriptionItem(User $user, ClientProductSubscription $s): array
