@@ -96,8 +96,9 @@
 
         @include('clients.show.summary')
 
+        {{-- On a narrow screen the row scrolls sideways, its right edge faded as a hint (as in x-list.views). --}}
         <div id="client-tabs" role="tablist" aria-label="Client sections" @keydown="onKey($event)"
-             class="relative flex scroll-mt-20 gap-0.5 overflow-x-auto shadow-[inset_0_-1px_0_rgba(11,11,11,.14)] [scrollbar-width:none]">
+             class="relative flex scroll-mt-20 gap-0.5 overflow-x-auto shadow-[inset_0_-1px_0_rgba(11,11,11,.14)] [scrollbar-width:none] pr-6 scroll-pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] has-[:focus-visible]:[mask-image:none]">
             @foreach($tabs as $key => $count)
                 <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="panel-{{ $key }}"
                         aria-selected="{{ $tab === $key ? 'true' : 'false' }}" tabindex="{{ $tab === $key ? '0' : '-1' }}"
