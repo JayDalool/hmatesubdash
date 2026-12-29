@@ -389,3 +389,58 @@ test('a refused ticket keeps what was typed, links to the fields and names them 
         ->assertRedirect(route('tickets.show', \App\Models\Ticket::sole()));
     expect(\App\Models\Ticket::sole()->only('branch_id', 'priority', 'source'))->toBe(['branch_id' => $north->id, 'priority' => 'high', 'source' => 'manual']);
 });
+
+test('Settings uses the form pattern and only settings.manage opens it', function () {
+    \App\Support\Settings::put(['reminders.recipients' => 'manager@example.com', 'reminders.days' => '30, 7', 'reminders.email_customers' => '1', 'tickets.notify' => 'desk@example.com', 'backups.notify' => '']);
+    $this->actingAs(formsUser('admin'));
+
+    $page = $this->get(route('settings.edit'))->assertOk()->assertSeeInOrder([
+        'Settings', 'Subscription reminders', 'Send reminders to', 'optional', 'Days before the end date', "Also email the customer&#039;s contacts",
+        'Other notifications', 'New support tickets', 'Daily list of backups needing attention', 'Money', 'Currency', 'Changes are logged with your name.', 'Save settings',
+    ], false);
+    expect(formsXpath($page, "//form[@action='" . route('settings.update') . "']//input[@name='_method'][@value='PUT']")->length)->toBe(1)
+        ->and(formsXpath($page, "//input[@id='reminder_recipients']")->item(0)->getAttribute('value'))->toBe('manager@example.com')
+        ->and(formsXpath($page, "//input[@id='reminder_recipients']")->item(0)->getAttribute('aria-describedby'))->toBe('reminder_recipients-help')
+        ->and(formsXpath($page, "//input[@id='reminder_days'][@required]")->item(0)->getAttribute('value'))->toBe('30, 7')
+        ->and(formsXpath($page, "//input[@id='remind_customers'][@type='checkbox']")->item(0)->hasAttribute('checked'))->toBeTrue()
+        ->and(formsXpath($page, "//input[@type='hidden'][@name='remind_customers'][@value='0']")->length)->toBe(1)
+        ->and(formsXpath($page, "//input[@id='ticket_notify']")->item(0)->getAttribute('value'))->toBe('desk@example.com')
+        ->and(formsXpath($page, "//input[@id='currency'][@required][@maxlength='3']")->item(0)->getAttribute('value'))->toBe('USD');
+
+    foreach (['staff', 'technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(formsUser($role));
+        $this->get(route('settings.edit'))->assertForbidden();
+        $this->put(route('settings.update'), ['currency' => 'EUR', 'reminder_days' => '7'])->assertForbidden();
+    }
+});
+
+test('a refused settings save keeps what was typed, links to the fields and names them in the messages', function () {
+    $this->actingAs(formsUser('admin'));
+    $edit = route('settings.edit');
+
+    $this->from($edit)->put(route('settings.update'), [
+        'currency' => '', 'reminder_recipients' => 'manager@example.com', 'reminder_days' => 'soon', 'remind_customers' => '0',
+        'ticket_notify' => str_repeat('a', 1001), 'backup_notify' => 'ops@example.com',
+    ])->assertRedirect($edit)->assertSessionHasErrors([
+        'currency' => 'The currency field is required.',
+        'reminder_days' => 'Enter whole numbers of days separated by commas, e.g. 30, 7.',
+        'ticket_notify' => 'The new ticket addresses field must not be greater than 1000 characters.',
+    ]);
+    $page = $this->get($edit)->assertOk()->assertSeeText('The settings change was not saved.');
+    expect(formsSummaryTargets($page))->toBe(['reminder_days', 'ticket_notify', 'currency'])
+        ->and(formsXpath($page, "//input[@id='reminder_days']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='reminder_days']")->item(0)->getAttribute('aria-describedby'))->toBe('reminder_days-help reminder_days-error')
+        ->and(formsXpath($page, "//input[@id='reminder_days']")->item(0)->getAttribute('value'))->toBe('soon')
+        ->and(formsXpath($page, "//input[@id='currency']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='reminder_recipients']")->item(0)->hasAttribute('aria-invalid'))->toBeFalse()
+        ->and(formsXpath($page, "//input[@id='backup_notify']")->item(0)->getAttribute('value'))->toBe('ops@example.com')
+        ->and(formsXpath($page, "//input[@id='remind_customers']")->item(0)->hasAttribute('checked'))->toBeFalse();
+
+    // Each address is checked once the rules pass; the error goes to its field.
+    $this->from($edit)->put(route('settings.update'), ['currency' => 'usd', 'reminder_days' => '30', 'backup_notify' => 'ops@example.com, nope'])
+        ->assertRedirect($edit)->assertSessionHasErrors(['backup_notify' => '"nope" is not a valid email address.']);
+    expect(formsSummaryTargets($this->get($edit)))->toBe(['backup_notify']);
+
+    $this->put(route('settings.update'), ['currency' => 'eur', 'reminder_days' => '14, 7', 'remind_customers' => '1'])->assertRedirect($edit);
+    expect(\App\Support\Settings::currency())->toBe('EUR')->and(\App\Support\Settings::reminderDays())->toBe([14, 7]);
+});
