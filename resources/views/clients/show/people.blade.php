@@ -22,19 +22,19 @@
                 <input type="hidden" name="_form" value="contact">
                 <div>
                     <label for="contact-name" class="{{ $label }}">Name</label>
-                    <input id="contact-name" x-ref="contactName" name="name" type="text" value="{{ $oldFor('contact', 'name') }}" class="{{ $input }}" required>
+                    <input id="contact-name" x-ref="contactName" name="name" type="text" maxlength="255" value="{{ $oldFor('contact', 'name') }}" class="{{ $input }}" required>
                 </div>
                 <div>
                     <label for="contact-email" class="{{ $label }}">Email</label>
-                    <input id="contact-email" name="email" type="email" value="{{ $oldFor('contact', 'email') }}" class="{{ $input }}">
+                    <input id="contact-email" name="email" type="email" maxlength="255" value="{{ $oldFor('contact', 'email') }}" class="{{ $input }}">
                 </div>
                 <div>
                     <label for="contact-phone" class="{{ $label }}">Phone</label>
-                    <input id="contact-phone" name="phone" type="tel" value="{{ $oldFor('contact', 'phone') }}" class="{{ $input }}">
+                    <input id="contact-phone" name="phone" type="tel" maxlength="20" value="{{ $oldFor('contact', 'phone') }}" class="{{ $input }}">
                 </div>
                 <div>
                     <label for="contact-location" class="{{ $label }}">Location</label>
-                    <input id="contact-location" name="location" type="text" value="{{ $oldFor('contact', 'location') }}" class="{{ $input }}">
+                    <input id="contact-location" name="location" type="text" maxlength="255" value="{{ $oldFor('contact', 'location') }}" class="{{ $input }}">
                 </div>
                 <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
                     <button type="submit" class="btn-primary btn-sm">Save contact</button>
@@ -82,10 +82,10 @@
                                             @csrf
                                             @method('PUT')
                                             <input type="hidden" name="_form" value="{{ $editForm }}">
-                                            <input name="name" value="{{ $editValue('name') }}" class="{{ $input }}" required aria-label="Name">
-                                            <input name="email" type="email" value="{{ $editValue('email') }}" class="{{ $input }}" aria-label="Email">
-                                            <input name="phone" value="{{ $editValue('phone') }}" class="{{ $input }}" aria-label="Phone">
-                                            <input name="location" value="{{ $editValue('location') }}" class="{{ $input }}" aria-label="Location">
+                                            <input name="name" maxlength="255" value="{{ $editValue('name') }}" class="{{ $input }}" required aria-label="Name">
+                                            <input name="email" type="email" maxlength="255" value="{{ $editValue('email') }}" class="{{ $input }}" aria-label="Email">
+                                            <input name="phone" maxlength="20" value="{{ $editValue('phone') }}" class="{{ $input }}" aria-label="Phone">
+                                            <input name="location" maxlength="255" value="{{ $editValue('location') }}" class="{{ $input }}" aria-label="Location">
                                             <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
                                                 <button type="submit" class="btn-primary btn-sm">Save</button>
                                                 <button type="button" class="btn-secondary btn-sm" @click="editing = false">Cancel</button>
@@ -118,11 +118,11 @@
                 <input type="hidden" name="_form" value="branch">
                 <div>
                     <label for="branch-name" class="{{ $label }}">Branch name</label>
-                    <input id="branch-name" x-ref="branchName" name="name" type="text" value="{{ $oldFor('branch', 'name') }}" class="{{ $input }}" required>
+                    <input id="branch-name" x-ref="branchName" name="name" type="text" maxlength="255" value="{{ $oldFor('branch', 'name') }}" class="{{ $input }}" required>
                 </div>
                 <div>
                     <label for="branch-location" class="{{ $label }}">Location</label>
-                    <input id="branch-location" name="location" type="text" value="{{ $oldFor('branch', 'location') }}" class="{{ $input }}" required>
+                    <input id="branch-location" name="location" type="text" maxlength="255" value="{{ $oldFor('branch', 'location') }}" class="{{ $input }}" required>
                 </div>
                 <div class="flex gap-2 sm:col-span-2">
                     <button type="submit" class="btn-primary btn-sm">Save branch</button>

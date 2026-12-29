@@ -400,12 +400,43 @@ test('a refused contact edit opens that contact again with what was typed', func
     // A tampered list (name[]=x) opens the row with no value for it.
     $html = $this->from(route('clients.show', [$this->client, 'tab' => 'people']))->followingRedirects()
         ->put(route('contacts.update', $dana), ['_form' => "contact-{$dana->id}", 'name' => ['x'], 'phone' => '204-555-0111'])->assertOk()->getContent();
-    expect($rows($html)[$dana->id]['open'])->toBeTrue()->and($rows($html)[$dana->id]['html'])->toContain('name="name" value=""', 'value="204-555-0111"');
+    expect($rows($html)[$dana->id]['open'])->toBeTrue()->and($rows($html)[$dana->id]['html'])->toContain('name="name" maxlength="255" value=""', 'value="204-555-0111"');
 
     // Without a refused edit every contact is shown closed, with its stored values.
     $html = $this->get(route('clients.show', [$this->client, 'tab' => 'people']))->getContent();
     expect(collect($rows($html))->pluck('open')->all())->toBe([false, false])
         ->and($rows($html)[$dana->id]['html'])->toContain('value="Dana Desk"', 'value="204-555-0100"');
+});
+
+// maxlength on the People tab inputs stops in the browser what the server would refuse.
+test('the contact and branch inputs on the client page limit text as the server does', function () {
+    $this->actingAs(cpUser('admin'));
+    $contact = $this->client->contacts()->create(['name' => 'Dana Desk']);
+    $page = route('clients.show', [$this->client, 'tab' => 'people']);
+    $html = $this->get($page)->assertOk()->getContent();
+    $limits = function (string $formTag, array $names) use ($html) {
+        preg_match_all('/<input[^>]*\sname="(' . implode('|', $names) . ')"[^>]*>/', Str::between($html, $formTag, '</form>'), $m);
+
+        return collect($m[1])->combine(collect($m[0])->map(fn ($tag) => (int) Str::between($tag, 'maxlength="', '"')))->all();
+    };
+    $contactFields = ['name', 'email', 'phone', 'location'];
+    $add = $limits('<form id="contact-form"', $contactFields);
+    expect($add)->toBe(['name' => 255, 'email' => 255, 'phone' => 20, 'location' => 255])
+        ->and($limits('<form id="contact-' . $contact->id . '"', $contactFields))->toBe($add);
+    $branch = $limits('<form id="branch-form"', ['name', 'location']);
+    expect($branch)->toBe(['name' => 255, 'location' => 255]);
+
+    // One character more is refused, with the same limit.
+    $over = fn (string $field, int $max) => "The {$field} field must not be greater than {$max} characters.";
+    foreach ($add as $field => $max) {
+        $input = [$field => str_repeat('a', $max + 1)] + ['name' => 'Dana Desk'];
+        $this->from($page)->post(route('clients.contacts.store', $this->client), ['_form' => 'contact'] + $input)->assertSessionHasErrors([$field => $over($field, $max)]);
+        $this->from($page)->put(route('contacts.update', $contact), $input)->assertSessionHasErrors([$field => $over($field, $max)]);
+    }
+    foreach ($branch as $field => $max) {
+        $this->from($page)->post(route('branches.store', $this->client), ['_form' => 'branch', $field => str_repeat('a', $max + 1)] + ['name' => 'South', 'location' => 'Selkirk'])
+            ->assertSessionHasErrors([$field => $over($field, $max)]);
+    }
 });
 
 test('the licenses tab lists every license with its history and actions for editors only', function () {
