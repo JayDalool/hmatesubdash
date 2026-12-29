@@ -9,12 +9,12 @@
 <x-page eyebrow="Contract" :title="$contract->number . ' · ' . $contract->client->name"
         :subtitle="$contract->start_date->format('Y-m-d') . ' → ' . ($contract->end_date?->format('Y-m-d') ?? 'open') . ($contract->quotation ? ' · from quotation ' . $contract->quotation->number : '')">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $contract->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
+        <a href="{{ route('clients.show', $contract->client) }}" class="btn-secondary">Client</a>
         @if($contract->quotation)
-            <a href="{{ route('quotations.show', $contract->quotation) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Quotation</a>
+            <a href="{{ route('quotations.show', $contract->quotation) }}" class="btn-secondary">Quotation</a>
         @endif
         @if($canEdit)
-            <a href="{{ route('contracts.edit', $contract) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>
+            <a href="{{ route('contracts.edit', $contract) }}" class="btn-secondary">Edit</a>
         @endif
     </x-slot>
 

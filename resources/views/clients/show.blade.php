@@ -11,25 +11,25 @@
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}
             <x-flash />
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p class="text-sm text-blue-100 mb-2">Client Overview</p>
-                        <h1 class="text-3xl font-bold tracking-tight">{{ $client->name }}</h1>
-                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Overview</p>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">{{ $client->name }}</h1>
+                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
                             {{ $client->location ?? 'No location set' }}
                         </p>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3">
-                        <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }} bg-white/90">
+                        <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }}">
                             {{ $status }}
                         </span>
-                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary">
                             Timeline
                         </a>
                         @can('clients.edit')
-                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary">
                             Edit Client
                         </a>
                         @endcan

@@ -1,6 +1,6 @@
 <x-page eyebrow="Customer timeline" :title="$client->name" subtitle="Subscriptions, contracts, payments, notes, tickets, backups and live access, newest first.">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
+        <a href="{{ route('clients.show', $client) }}" class="btn-secondary">Client</a>
     </x-slot>
 
     <section class="flex flex-wrap gap-2 text-sm">

@@ -1,7 +1,7 @@
 <x-page eyebrow="Reports" :title="$definition['title']" :subtitle="$rows->count() . ' ' . Str::plural('row', $rows->count())">
     <x-slot name="actions">
-        <a href="{{ route('reports.show', [$report] + request()->query() + ['format' => 'csv']) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Download CSV</a>
-        <a href="{{ route('reports.index') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">All reports</a>
+        <a href="{{ route('reports.show', [$report] + request()->query() + ['format' => 'csv']) }}" class="btn-secondary">Download CSV</a>
+        <a href="{{ route('reports.index') }}" class="btn-secondary">All reports</a>
     </x-slot>
 
     @if($definition['filters'])

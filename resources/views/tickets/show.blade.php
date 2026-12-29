@@ -5,11 +5,11 @@
 <x-page eyebrow="Ticket {{ $ticket->number }}" :title="$ticket->subject"
         :subtitle="$ticket->client->name . ($ticket->branch ? ' · ' . $ticket->branch->name : '') . ' · received ' . $ticket->created_at->format('Y-m-d H:i') . ($ticket->source === 'hmate' ? ' from H-Mate' : ' (logged by staff)')">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $ticket->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
+        <a href="{{ route('clients.show', $ticket->client) }}" class="btn-secondary">Client</a>
         @can('access.request')
-            <a href="{{ route('access.create', ['ticket_id' => $ticket->id]) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Request live access</a>
+            <a href="{{ route('access.create', ['ticket_id' => $ticket->id]) }}" class="btn-secondary">Request live access</a>
         @endcan
-        <a href="{{ route('tickets.index') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">All tickets</a>
+        <a href="{{ route('tickets.index') }}" class="btn-secondary">All tickets</a>
     </x-slot>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">

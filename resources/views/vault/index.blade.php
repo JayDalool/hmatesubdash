@@ -1,7 +1,7 @@
 <x-page eyebrow="Technical" title="Credential vault" subtitle="Passwords and keys are encrypted and never shown in lists. Revealing one asks for your password again and is logged.">
     @can('credentials.edit')
         <x-slot name="actions">
-            <a href="{{ route('vault.create', ['client_id' => request('client_id')]) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Add credential</a>
+            <a href="{{ route('vault.create', ['client_id' => request('client_id')]) }}" class="btn-primary">+ Add credential</a>
         </x-slot>
     @endcan
 

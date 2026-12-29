@@ -1,7 +1,7 @@
 <x-page eyebrow="H-Mate installation" :title="$installation->name" :subtitle="$installation->client->name . ($installation->branch ? ' · ' . $installation->branch->name : '') . ' · ' . $installation->instance_id">
     <x-slot name="actions">
-        <a href="{{ route('installations.edit', $installation) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>
-        <a href="{{ route('tickets.index', ['view' => 'all', 'client_id' => $installation->client_id]) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Tickets</a>
+        <a href="{{ route('installations.edit', $installation) }}" class="btn-secondary">Edit</a>
+        <a href="{{ route('tickets.index', ['view' => 'all', 'client_id' => $installation->client_id]) }}" class="btn-secondary">Tickets</a>
     </x-slot>
 
     @if($issued = session('issued'))

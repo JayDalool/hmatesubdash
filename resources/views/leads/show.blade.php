@@ -1,8 +1,8 @@
 @php $canEdit = auth()->user()->can('leads.edit'); @endphp
 <x-page eyebrow="Lead" :title="$lead->company_name" :subtitle="collect([$lead->contact_name, $lead->email, $lead->phone, $lead->location])->filter()->implode(' · ')">
     <x-slot name="actions">
-        @if($lead->client)<a href="{{ route('clients.show', $lead->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>@endif
-        @if($canEdit)<a href="{{ route('leads.edit', $lead) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>@endif
+        @if($lead->client)<a href="{{ route('clients.show', $lead->client) }}" class="btn-secondary">Client</a>@endif
+        @if($canEdit)<a href="{{ route('leads.edit', $lead) }}" class="btn-secondary">Edit</a>@endif
     </x-slot>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">

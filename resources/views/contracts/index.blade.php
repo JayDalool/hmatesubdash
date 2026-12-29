@@ -2,7 +2,7 @@
 <x-page eyebrow="Commercial" title="Contracts and balances" subtitle="Paid, balance and overdue amounts come from the payment schedule and the payments recorded against each contract.">
     @can('commercial.edit')
         <x-slot name="actions">
-            <a href="{{ route('contracts.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ New Contract</a>
+            <a href="{{ route('contracts.create') }}" class="btn-primary">+ New Contract</a>
         </x-slot>
     @endcan
 

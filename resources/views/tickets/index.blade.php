@@ -1,7 +1,7 @@
 <x-page eyebrow="Support" title="Tickets" subtitle="Tickets from each customer's H-Mate arrive here automatically. Replies are sent back to their H-Mate.">
     @can('tickets.edit')
         <x-slot name="actions">
-            <a href="{{ route('tickets.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Log a ticket</a>
+            <a href="{{ route('tickets.create') }}" class="btn-primary">+ Log a ticket</a>
         </x-slot>
     @endcan
 

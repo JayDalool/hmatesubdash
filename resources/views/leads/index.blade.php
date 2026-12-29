@@ -1,7 +1,7 @@
 <x-page eyebrow="Sales" title="Leads" subtitle="Potential customers and their follow-ups.">
     @can('leads.edit')
         <x-slot name="actions">
-            <a href="{{ route('leads.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Add lead</a>
+            <a href="{{ route('leads.create') }}" class="btn-primary">+ Add lead</a>
         </x-slot>
     @endcan
 

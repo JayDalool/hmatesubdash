@@ -1,12 +1,12 @@
 <x-page eyebrow="Quotation" :title="$quotation->number . ' · ' . $quotation->client->name" :subtitle="'Status: ' . $quotation->statusLabel() . ($quotation->valid_until ? ' · valid until ' . $quotation->valid_until->format('Y-m-d') : '')">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $quotation->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
+        <a href="{{ route('clients.show', $quotation->client) }}" class="btn-secondary">Client</a>
         @can('commercial.edit')
             @if($quotation->isEditable())
-                <a href="{{ route('quotations.edit', $quotation) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>
+                <a href="{{ route('quotations.edit', $quotation) }}" class="btn-secondary">Edit</a>
             @endif
             @if($quotation->status === 'draft')
-                <form method="POST" action="{{ route('quotations.sent', $quotation) }}">@csrf<button class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Mark as sent</button></form>
+                <form method="POST" action="{{ route('quotations.sent', $quotation) }}">@csrf<button class="btn-secondary">Mark as sent</button></form>
             @endif
         @endcan
     </x-slot>

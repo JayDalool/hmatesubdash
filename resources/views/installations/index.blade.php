@@ -1,6 +1,6 @@
 <x-page eyebrow="Support" title="H-Mate installations" subtitle="Each customer's H-Mate. Tickets are accepted only from installations listed here, with their own API key.">
     <x-slot name="actions">
-        <a href="{{ route('installations.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Add installation</a>
+        <a href="{{ route('installations.create') }}" class="btn-primary">+ Add installation</a>
     </x-slot>
 
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">

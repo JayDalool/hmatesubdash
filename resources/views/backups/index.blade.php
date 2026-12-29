@@ -1,7 +1,7 @@
 <x-page eyebrow="Technical" title="Backups" :subtitle="'A backup is out of date when its last success is older than its expected interval plus ' . config('backups.grace_hours') . ' hours.'">
     @can('backups.edit')
         <x-slot name="actions">
-            <a href="{{ route('backups.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Add backup</a>
+            <a href="{{ route('backups.create') }}" class="btn-primary">+ Add backup</a>
         </x-slot>
     @endcan
 

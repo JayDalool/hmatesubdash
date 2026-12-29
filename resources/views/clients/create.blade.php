@@ -3,12 +3,12 @@
 
         <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
-                <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                <section>
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <p class="text-sm text-blue-100 mb-2">Client Management</p>
-                            <h1 class="text-3xl font-bold tracking-tight">Add Client</h1>
-                            <p class="mt-2 text-sm text-blue-100">Register a new client in the subscription portal.</p>
+                            <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Management</p>
+                            <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Add Client</h1>
+                            <p class="mt-1 text-sm text-slate-500">Register a new client in the subscription portal.</p>
                         </div>
                     </div>
                 </section>

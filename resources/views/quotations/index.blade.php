@@ -1,7 +1,7 @@
 <x-page eyebrow="Commercial" title="Quotations" subtitle="Proposals sent to clients. Accepting one creates the contract and its subscriptions.">
     @can('commercial.edit')
         <x-slot name="actions">
-            <a href="{{ route('quotations.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ New Quotation</a>
+            <a href="{{ route('quotations.create') }}" class="btn-primary">+ New Quotation</a>
         </x-slot>
     @endcan
 

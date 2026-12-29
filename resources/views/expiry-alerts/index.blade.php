@@ -4,19 +4,19 @@
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
 
             {{-- Header --}}
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p class="text-sm text-blue-100 mb-2">License Monitoring</p>
-                        <h1 class="text-3xl font-bold tracking-tight">Expiry Alerts</h1>
-                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">License Monitoring</p>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Expiry Alerts</h1>
+                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
                             Track expired and expiring product licenses across all clients.
                         </p>
                     </div>
 
                     <div class="flex flex-wrap gap-2">
                         <a href="{{ route('licenses.index') }}"
-                           class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                           class="btn-secondary">
                             View All Licenses
                         </a>
                     </div>

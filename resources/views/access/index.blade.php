@@ -1,7 +1,7 @@
 <x-page eyebrow="Technical" title="Live access" subtitle="Access to customer environments is requested, approved by a senior administrator, limited in time, and closed with a work summary.">
     @can('access.request')
         <x-slot name="actions">
-            <a href="{{ route('access.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Request access</a>
+            <a href="{{ route('access.create') }}" class="btn-primary">+ Request access</a>
         </x-slot>
     @endcan
 
