@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Installation;
 use App\Models\VaultCredential;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -15,17 +16,46 @@ class VaultController extends Controller
 {
     public function index(Request $request)
     {
-        $search = trim((string) $request->query('q', ''));
-        $credentials = VaultCredential::with(['client', 'branch', 'installation'])
-            ->when($request->integer('client_id'), fn ($q, $id) => $q->where('client_id', $id))
+        $query = fn (string $name) => is_string($request->query($name)) ? trim($request->query($name)) : '';
+        $search = $query('q');
+        $kind = array_key_exists($query('kind'), VaultCredential::KINDS) ? $query('kind') : null;
+        // Saving, changing or deleting a credential comes back here with ?client_id=, as do links
+        // that ask for one client. The filter then shows which client the list is for, offering
+        // the clients that have credentials and the one asked for.
+        $clients = Client::whereIn('id', VaultCredential::select('client_id'))
+            ->when(ctype_digit($query('client_id')), fn ($q) => $q->orWhere('id', (int) $query('client_id')))
+            ->orderBy('name')->pluck('name', 'id');
+        $client = $clients->has($query('client_id')) ? (int) $query('client_id') : null;
+
+        $columns = ['label' => 'asc', 'client' => 'asc', 'changed' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'client');
+
+        // The secret is not even read: the list never shows it, and the search never looks at it.
+        // $dir is asc or desc (ListPage::sort), never the request's own text.
+        $credentials = VaultCredential::query()
+            ->select(['id', 'client_id', 'branch_id', 'installation_id', 'label', 'kind', 'username', 'host', 'secret_changed_at'])
+            ->with(['client:id,name', 'branch:id,name', 'installation:id,name'])
+            ->when($client, fn ($q, $id) => $q->where('client_id', $id))
+            ->when($kind, fn ($q, $v) => $q->where('kind', $v))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('label', 'like', "%{$search}%")
                 ->orWhere('host', 'like', "%{$search}%")
                 ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))))
-            ->orderBy('client_id')->orderBy('label')
-            ->paginate(50)->withQueryString();
+            ->when($sort === 'label', fn ($q) => $q->orderBy('label', $dir))
+            ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'vault_credentials.client_id'), $dir)->orderBy('label'))
+            // A credential without a date goes last either way.
+            ->when($sort === 'changed', fn ($q) => $q->orderByRaw('secret_changed_at is null')->orderBy('secret_changed_at', $dir))
+            ->orderBy('id')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
 
-        return view('vault.index', compact('credentials', 'search'));
+        return view('vault.index', [
+            'credentials' => $credentials,
+            'search' => $search,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'kind' => $kind,
+            'clients' => $clients,
+            'client' => $client,
+        ]);
     }
 
     public function create(Request $request)

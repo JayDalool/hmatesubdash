@@ -5,6 +5,7 @@ use App\Models\BackupTarget;
 use App\Models\Client;
 use App\Models\Installation;
 use App\Models\User;
+use App\Models\VaultCredential;
 use App\Models\WebhookDelivery;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -407,4 +408,146 @@ test('the live access list shows 25 per page, keeps the query string, and runs t
     $first = $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
         ->assertSee(e(route('access.index', ['q' => 'Cedar', 'view' => 'pending', 'sort' => 'number', 'dir' => 'asc', 'page' => 2])), false);
     expect(l3Rows($this->get($url . '&page=2'), 'requests', 'number'))->toBe([AccessRequest::orderByDesc('id')->value('number')]);
+});
+
+// ---------------------------------------------------------------- Credential vault
+
+// A stored credential the way VaultController::store saves it. The secrets here are made up.
+function l3Credential(Client $client, string $label, array $attributes = [], string $secret = 'Fake-Secret-9f3k'): VaultCredential
+{
+    $credential = new VaultCredential($attributes + ['client_id' => $client->id, 'label' => $label, 'kind' => 'server']);
+    $credential->secret = $secret;
+    $credential->secret_changed_at = $attributes['secret_changed_at'] ?? now();
+    $credential->save();
+
+    return $credential;
+}
+
+test('the vault list shows label, client, username and host, a masked secret and the change date, never the secret', function () {
+    $northgate = Client::factory()->create(['name' => 'Northgate Dental']);
+    $installation = l3Installation($northgate, 'Front desk');
+    $admin = l3Credential($northgate, 'Server administrator', ['username' => 'administrator', 'host' => 'srv.example.com', 'installation_id' => $installation->id, 'secret_changed_at' => '2027-03-02 10:00:00'], 'Fake-Secret-Alpha-77');
+    l3Credential($northgate, 'Database', ['kind' => 'database'], 'Fake-Secret-Bravo-88');
+
+    $this->actingAs(l3User('technical'));
+    $response = $this->get(route('vault.index'))->assertOk()
+        ->assertSeeText('2 credentials')
+        ->assertSeeInOrder(['Credential', 'Client', 'Username / host', 'Secret', 'Changed'])
+        ->assertSeeText('Server administrator')
+        ->assertSeeText('Server login · Front desk')
+        ->assertSeeText('administrator @ srv.example.com')
+        ->assertSee('••••••••')
+        ->assertSeeText('2 Mar 2027')
+        ->assertSee(route('vault.edit', $admin))
+        ->assertSee(route('vault.reveal', $admin))
+        ->assertSee(route('vault.create'))
+        ->assertSeeText('never shown in lists')
+        ->assertDontSee('value="DELETE"', false);
+    expect($response->getContent())->not->toContain('Fake-Secret-Alpha-77')->not->toContain('Fake-Secret-Bravo-88')
+        // The rows are loaded without the secret at all.
+        ->and(collect($response->viewData('credentials')->items())->every(fn ($c) => ! array_key_exists('secret', $c->getAttributes())))->toBeTrue();
+
+    // The search never looks at secrets.
+    $this->get(route('vault.index', ['q' => 'Fake-Secret-Alpha']))->assertOk()
+        ->assertSeeText('No credentials match')->assertDontSee(route('vault.reveal', $admin));
+});
+
+test('the vault list keeps its gates: credentials.view for the page, credentials.edit to add and open, vault.reveal to reveal', function () {
+    $credential = l3Credential(Client::factory()->create(), 'Server administrator');
+
+    foreach (['admin', 'technical'] as $role) {
+        $this->actingAs(l3User($role))->get(route('vault.index'))->assertOk()
+            ->assertSee(route('vault.create'))->assertSee(route('vault.edit', $credential))->assertSee(route('vault.reveal', $credential));
+    }
+    foreach (['staff', 'support', 'viewer'] as $role) {
+        $this->actingAs(l3User($role))->get(route('vault.index'))->assertForbidden();
+    }
+
+    // The masked list only.
+    $this->actingAs(l3UserWith('viewer', granted: ['credentials.view']));
+    $this->get(route('vault.index'))->assertOk()->assertSeeText('Server administrator')
+        ->assertDontSee(route('vault.create'))->assertDontSee(route('vault.edit', $credential))->assertDontSee(route('vault.reveal', $credential));
+    $this->get(route('vault.edit', $credential))->assertForbidden();
+
+    $this->actingAs(l3UserWith('technical', revoked: ['vault.reveal']))->get(route('vault.index'))->assertOk()
+        ->assertSee(route('vault.edit', $credential))->assertDontSee(route('vault.reveal', $credential));
+    $this->actingAs(l3UserWith('technical', revoked: ['credentials.edit']))->get(route('vault.index'))->assertOk()
+        ->assertDontSee(route('vault.create'))->assertDontSee(route('vault.edit', $credential))->assertSee(route('vault.reveal', $credential));
+    $this->actingAs(l3UserWith('technical', revoked: ['credentials.view']))->get(route('vault.index'))->assertForbidden();
+});
+
+test('Edit and Delete left the vault list: the label opens the edit page, which has the delete', function () {
+    $client = Client::factory()->create();
+    $credential = l3Credential($client, 'Server administrator');
+
+    $this->actingAs(l3User('technical'));
+    $this->get(route('vault.index'))->assertOk()->assertDontSeeText('Edit')->assertDontSee(route('vault.destroy', $credential) . '"', false);
+    $this->get(route('vault.edit', $credential))->assertOk()
+        ->assertSee('action="' . route('vault.destroy', $credential) . '"', false)->assertSee("confirm('Delete this credential?')", false);
+
+    $this->delete(route('vault.destroy', $credential))->assertRedirect(route('vault.index', ['client_id' => $client->id]));
+    expect(VaultCredential::find($credential->id))->toBeNull();
+});
+
+test('vault credentials are searched by label, host and client, filtered by kind and by the client a save comes back with', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $harbor = Client::factory()->create(['name' => 'Harbor Physio']);
+    l3Credential($cedar, 'Server administrator', ['host' => 'cedar-srv.example.com']);
+    l3Credential($cedar, 'Reporting API', ['kind' => 'api_key']);
+    l3Credential($harbor, 'Database', ['kind' => 'database', 'host' => 'db.example.com']);
+
+    $this->actingAs(l3User('technical'));
+    expect(l3Rows($this->get(route('vault.index', ['q' => 'cedar'])), 'credentials', 'label'))->toBe(['Reporting API', 'Server administrator'])
+        ->and(l3Rows($this->get(route('vault.index', ['q' => 'db.example'])), 'credentials', 'label'))->toBe(['Database'])
+        ->and(l3Rows($this->get(route('vault.index', ['q' => 'report'])), 'credentials', 'label'))->toBe(['Reporting API'])
+        ->and(l3Rows($this->get(route('vault.index', ['kind' => 'database'])), 'credentials', 'label'))->toBe(['Database'])
+        ->and(l3Rows($this->get(route('vault.index', ['kind' => 'magic'])), 'credentials', 'label'))->toHaveCount(3);
+
+    // A save comes back to the list for its client, with the filter shown.
+    $this->post(route('vault.store'), ['client_id' => $harbor->id, 'label' => 'Admin portal', 'kind' => 'admin_account', 'secret' => 'Fake-Secret-Charlie-99'])
+        ->assertRedirect(route('vault.index', ['client_id' => $harbor->id]));
+    $this->get(route('vault.index', ['client_id' => $harbor->id]))->assertOk()
+        ->assertSee('name="client_id"', false)->assertSee(route('vault.create', ['client_id' => $harbor->id]))->assertSeeText('Clear filters')
+        ->assertDontSee('Fake-Secret-Charlie-99')
+        ->assertViewHas('credentials', fn ($c) => collect($c->items())->pluck('label')->all() === ['Admin portal', 'Database']);
+    $this->get(route('vault.index'))->assertDontSee('name="client_id"', false);
+});
+
+test('vault credentials sort by client, label and change date, and an unknown sort falls back to client', function () {
+    $zeta = Client::factory()->create(['name' => 'Zeta Clinic']);
+    $alpha = Client::factory()->create(['name' => 'Alpha Clinic']);
+    l3Credential($zeta, 'A login', ['secret_changed_at' => '2027-01-01 10:00:00']);
+    l3Credential($alpha, 'Z login', ['secret_changed_at' => '2027-03-01 10:00:00']);
+    l3Credential($alpha, 'M login', ['secret_changed_at' => '2027-02-01 10:00:00']);
+
+    $this->actingAs(l3User('technical'));
+    expect(l3Rows($this->get(route('vault.index')), 'credentials', 'label'))->toBe(['M login', 'Z login', 'A login'])
+        ->and(l3Rows($this->get(route('vault.index', ['sort' => 'label'])), 'credentials', 'label'))->toBe(['A login', 'M login', 'Z login'])
+        ->and(l3Rows($this->get(route('vault.index', ['sort' => 'changed'])), 'credentials', 'label'))->toBe(['Z login', 'M login', 'A login'])
+        ->and(l3Rows($this->get(route('vault.index', ['sort' => 'changed', 'dir' => 'asc'])), 'credentials', 'label'))->toBe(['A login', 'M login', 'Z login']);
+
+    $this->get(route('vault.index', ['sort' => 'secret']))->assertOk()
+        ->assertViewHas('sorting', fn ($s) => $s['column'] === 'client' && $s['dir'] === 'asc');
+});
+
+test('the vault list shows 25 per page, keeps the query string, and runs the same queries for few and many', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $installation = l3Installation($client, 'Front desk');
+    $add = function (int $n, int $from) use ($client, $installation) {
+        foreach (range($from, $from + $n - 1) as $i) {
+            l3Credential($client, sprintf('Login %02d', $i), ['installation_id' => $installation->id]);
+        }
+    };
+
+    $this->actingAs(l3User('technical'));
+    $add(2, 1);
+    l3Queries($this, route('vault.index'));
+    $small = l3Queries($this, route('vault.index'));
+    $add(24, 3);
+    expect(l3Queries($this, route('vault.index')))->toBe($small);
+
+    $url = route('vault.index', ['q' => 'Login', 'kind' => 'server', 'sort' => 'label', 'dir' => 'desc']);
+    $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
+        ->assertSee(e(route('vault.index', ['q' => 'Login', 'kind' => 'server', 'sort' => 'label', 'dir' => 'desc', 'page' => 2])), false);
+    expect(l3Rows($this->get($url . '&page=2'), 'credentials', 'label'))->toBe(['Login 01']);
 });
