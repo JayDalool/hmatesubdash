@@ -111,8 +111,9 @@ class TicketController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'client_id' => 'required|exists:clients,id',
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
+            // integer: exists alone accepts a list of ids (branch_id[]=1), which cannot be saved.
+            'client_id' => 'required|integer|exists:clients,id',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('client_id', $request->input('client_id'))],
             'subject' => 'required|string|max:255',
             'body' => 'required|string|max:20000',
             'priority' => ['required', Rule::in(array_keys(config('tickets.priorities')))],
