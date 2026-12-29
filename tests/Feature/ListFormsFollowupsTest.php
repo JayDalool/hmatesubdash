@@ -9,6 +9,7 @@ use App\Models\Installation;
 use App\Models\Lead;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Models\SubscriptionPlan;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\VaultCredential;
@@ -263,4 +264,56 @@ test('Add product with Active unticked creates an inactive product; ticked, an a
     $this->post(route('products.store'), ['name' => 'HR Mate', 'code' => 'HRMATE', 'is_active' => '1'])->assertRedirect(route('products.index'));
 
     expect(Product::pluck('is_active', 'code')->all())->toBe(['LABLINK' => false, 'HRMATE' => true]);
+});
+
+test('Add installation refuses lists for the client, branch and product and the form shows the errors', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $product = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
+    $this->actingAs(followupsUser('technical'));
+    $from = route('installations.create');
+
+    $this->from($from)->post(route('installations.store'), [
+        'client_id' => ['x'], 'branch_id' => [$branch->id], 'product_id' => ['x'], 'name' => ['North'], 'instance_id' => 'hm-north-01', 'notes' => ['x'],
+    ])->assertRedirect($from)->assertSessionHasErrors(['client_id', 'product_id', 'name', 'notes']);
+
+    $this->get($from)->assertOk()->assertSeeText('The installation was not saved.')->assertSeeText('The name field must be a string.');
+    expect(Installation::count())->toBe(0);
+});
+
+test('a quotation line with a list for its product is refused, and a lead link with one is ignored', function () {
+    $client = Client::factory()->create();
+    $product = Product::create(['name' => 'H-Mate', 'code' => 'HMATE', 'is_active' => true]);
+    $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => 'PLUS', 'price' => 499]);
+    $this->actingAs(followupsUser('staff'));
+    $from = route('quotations.create');
+
+    // The plan check compares the plan's product with the line's.
+    $this->from($from)->post(route('quotations.store'), ['client_id' => $client->id, 'issue_date' => '2027-03-01', 'items' => [[
+        'product_id' => ['x'], 'subscription_plan_id' => $plan->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => 499,
+    ]]])->assertRedirect($from)->assertSessionHasErrors(['items.0.product_id', 'items.0.subscription_plan_id']);
+    $this->get($from)->assertOk()->assertSeeText('The quotation was not saved.');
+    expect(Quotation::count())->toBe(0);
+
+    // A converted lead opens New quotation with ?product_id=.
+    $this->get(route('quotations.create', ['product_id' => ['x'], 'subscription_plan_id' => $plan->id]))->assertOk();
+    $this->get(route('quotations.create', ['product_id' => $product->id, 'subscription_plan_id' => $plan->id]))->assertOk()
+        ->assertSee('value="5988"', false);
+});
+
+// x-form.input and x-form.textarea ignore a list (fix above); the money fields are plain inputs.
+test('the contract, quotation and lead forms refuse lists in their text fields and show the errors', function () {
+    Client::factory()->create();
+    $this->actingAs(followupsUser('staff'));
+    $lists = fn (array $fields) => array_fill_keys($fields, ['x']);
+
+    foreach ([
+        'contract' => ['contracts', ['value', 'issue_date', 'start_date', 'end_date', 'status_reason', 'terms', 'notes'], 'The value field must be a number.'],
+        'quotation' => ['quotations', ['issue_date', 'valid_until', 'tax_percent', 'notes'], 'The notes and terms field must be a string.'],
+        'lead' => ['leads', ['company_name', 'contact_name', 'email', 'phone', 'location', 'branches_count', 'expected_value', 'next_follow_up_on', 'notes'], 'The company / clinic field must be a string.'],
+    ] as $subject => [$route, $fields, $message]) {
+        $from = route("{$route}.create");
+        $this->from($from)->post(route("{$route}.store"), $lists($fields))->assertRedirect($from)->assertSessionHasErrors();
+        $this->get($from)->assertOk()->assertSeeText("The {$subject} was not saved.")->assertSeeText($message);
+    }
 });

@@ -3,7 +3,9 @@
      follows the chosen client (Alpine). --}}
 @php
     $editing = $installation->exists;
-    $clientId = (string) old('client_id', $installation->client_id);
+    // A tampered array value must not break the form; treat it as empty.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
+    $clientId = $oldStr('client_id', $installation->client_id);
     $profile = [
         'server_name' => 'Server name', 'operating_system' => 'Operating system', 'cpu' => 'CPU', 'ram_gb' => 'RAM (GB)',
         'disk_gb' => 'Disk (GB)', 'app_version' => 'H-Mate version', 'database_engine' => 'Database',
@@ -65,7 +67,7 @@
                         <x-form.select>
                             <option value="">None</option>
                             @foreach($products as $product)
-                                <option value="{{ $product->id }}" @selected((string) old('product_id', $installation->product_id) === (string) $product->id)>{{ $product->name }}</option>
+                                <option value="{{ $product->id }}" @selected($oldStr('product_id', $installation->product_id) === (string) $product->id)>{{ $product->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>
@@ -89,7 +91,7 @@
                         <x-form.select>
                             <option value="">Whole client</option>
                             <template x-for="b in branches.filter(b => String(b.client_id) === clientId)" :key="b.id">
-                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js((string) old('branch_id', $installation->branch_id))"></option>
+                                <option :value="b.id" x-text="b.name" :selected="String(b.id) === @js($oldStr('branch_id', $installation->branch_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>
