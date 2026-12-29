@@ -12,6 +12,7 @@ use App\Models\DocumentNumber;
 use App\Models\Lead;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Support\ListPage;
 use App\Support\Settings;
 use App\Models\SubscriptionPlan;
 use Carbon\Carbon;
@@ -25,18 +26,61 @@ class QuotationController extends Controller
 {
     public function index(Request $request)
     {
-        $search = trim((string) $request->query('q', ''));
+        // The old status select is the views now; its address still works.
         $status = $request->query('status');
+        if (is_string($status) && array_key_exists($status, Quotation::STATUSES) && ! $request->has('view')) {
+            return redirect(ListPage::url(['status' => null, 'view' => $status]));
+        }
 
-        $quotations = Quotation::with(['client', 'items'])
-            ->when($status, fn ($q) => $q->where('status', $status))
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        // Only clients that have quotations are worth filtering by.
+        $clients = Client::whereIn('id', Quotation::select('client_id'))->orderBy('name')->pluck('name', 'id');
+        $client = $request->query('client_id');
+        $client = is_string($client) && $clients->has($client) ? (int) $client : null;
+
+        $filtered = fn () => Quotation::query()
+            ->when($client, fn ($q) => $q->where('client_id', $client))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('number', 'like', "%{$search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))))
-            ->latest('issue_date')->latest('id')
-            ->paginate(25)->withQueryString();
+                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))));
 
-        return view('quotations.index', compact('quotations', 'search', 'status'));
+        // Each view shows the quotations whose status reads as it does: a draft or sent one past its
+        // valid-until date reads Expired (Quotation::isExpired), so it is under Expired only.
+        $expired = fn ($q) => $q->whereIn('status', ['draft', 'sent'])->whereDate('valid_until', '<', today());
+        $undecided = fn ($q, string $status) => $q->where('status', $status)
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhereDate('valid_until', '>=', today()));
+        $scopes = [
+            'all' => fn ($q) => $q,
+            'draft' => fn ($q) => $undecided($q, 'draft'),
+            'sent' => fn ($q) => $undecided($q, 'sent'),
+            'expired' => $expired,
+            'accepted' => fn ($q) => $q->where('status', 'accepted'),
+            'rejected' => fn ($q) => $q->where('status', 'rejected'),
+        ];
+        $labels = ['all' => 'All', 'expired' => 'Expired'] + Quotation::STATUSES;
+        $views = collect($scopes)->map(fn ($scope, $key) => [$labels[$key], $scope($filtered())->count(), $key === 'expired' ? 'warning' : null])->all();
+        $view = ListPage::view($request, $views);
+
+        $columns = ['issued' => 'desc', 'client' => 'asc', 'valid' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'issued');
+
+        $quotations = $scopes[$view]($filtered())->with(['client:id,name', 'items'])
+            // $dir is asc or desc (ListPage::sort), never the request's own text.
+            ->when($sort === 'client', fn ($q) => $q->orderBy(Client::selectRaw('lower(name)')->whereColumn('clients.id', 'quotations.client_id'), $dir))
+            ->when($sort === 'valid', fn ($q) => $q->orderByRaw('valid_until is null')->orderBy('valid_until', $dir))
+            // Ties, and the default: the latest issued first, as before.
+            ->orderBy('issue_date', $sort === 'issued' ? $dir : 'desc')->orderBy('id', $sort === 'issued' ? $dir : 'desc')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('quotations.index', [
+            'quotations' => $quotations,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'clients' => $clients,
+            'client' => $client,
+        ]);
     }
 
     public function create(Request $request)

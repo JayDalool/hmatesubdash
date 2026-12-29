@@ -42,12 +42,12 @@ test('a lead moves through the pipeline with a history of follow-ups', function 
         ->and($lead->activities()->pluck('body')->all())->toContain('Wants a demo next week', 'Stage: New → Negotiation');
 
     $this->get(route('leads.index'))->assertOk()->assertSee('Smile Dental');
-    $this->get(route('leads.index', ['stage' => 'due']))->assertOk()->assertSee('Smile Dental');
+    $this->get(route('leads.index', ['view' => 'due']))->assertOk()->assertSee('Smile Dental');
     $this->get(route('leads.show', $lead))->assertOk()->assertSee('Wants a demo next week')->assertSee('Stage: New → Negotiation');
 
     $this->post(route('leads.stage', $lead), ['stage' => 'lost', 'lost_reason' => 'Chose a competitor']);
     $this->get(route('leads.index'))->assertDontSee('Smile Dental'); // open leads only
-    $this->get(route('leads.index', ['stage' => 'lost']))->assertSee('Smile Dental');
+    $this->get(route('leads.index', ['view' => 'lost']))->assertSee('Smile Dental');
 });
 
 test('the plan must belong to the product and the owner must be sales staff', function () {
