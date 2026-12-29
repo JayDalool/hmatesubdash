@@ -4,6 +4,8 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\Ticket;
 use App\Models\User;
 use Carbon\Carbon;
@@ -47,6 +49,22 @@ function l2Contract(Client $client, float $value, array $instalments = [], array
     }
 
     return $contract;
+}
+
+// A quotation with one line of $amount.
+function l2Quotation(Client $client, float $amount, array $attributes = []): Quotation
+{
+    $quotation = new Quotation($attributes + ['client_id' => $client->id, 'status' => 'draft', 'issue_date' => '2027-03-01', 'valid_until' => '2027-03-31', 'currency' => 'USD', 'tax_percent' => 0]);
+    $quotation->forceFill(['number' => Quotation::nextNumber()])->save();
+    $product = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    $quotation->items()->create(['product_id' => $product->id, 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => $amount, 'discount_percent' => 0]);
+
+    return $quotation;
+}
+
+function l2QuotationNumbers($response): array
+{
+    return collect($response->viewData('quotations')->items())->pluck('number')->all();
 }
 
 // Numbers of the records on the page, in order: tickets, or the contracts' rows.
@@ -416,4 +434,150 @@ test('the contracts list runs the same number of queries for few and for many co
     $small = l2Queries($this, route('contracts.index'));
     $add(10);
     expect(l2Queries($this, route('contracts.index')))->toBe($small);
+});
+
+test('the quotations list shows number and issue date, client, valid until, total and status', function () {
+    $northgate = Client::factory()->create(['name' => 'Northgate Dental']);
+    l2Quotation($northgate, 1200, ['status' => 'sent', 'issue_date' => '2027-03-05', 'valid_until' => '2027-04-04', 'tax_percent' => 10]);
+    l2Quotation(Client::factory()->create(['name' => 'Cedar Pharmacy']), 300, ['status' => 'sent', 'issue_date' => '2027-02-01', 'valid_until' => '2027-03-10', 'currency' => 'JOD']);
+    l2Quotation($northgate, 900, ['status' => 'accepted', 'issue_date' => '2027-01-10', 'valid_until' => '2027-02-09']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('quotations.index'))->assertOk()
+        ->assertSeeText('3 quotations · 1 sent · 1 expired')
+        ->assertSeeInOrder(['Quotation', 'Client', 'Valid until', 'Total', 'Status'])
+        // Latest issued first.
+        ->assertSeeInOrder(['Q-2027-0001', 'Q-2027-0002', 'Q-2027-0003'])
+        ->assertSeeText('Issued 5 Mar 2027')
+        ->assertSeeText('Northgate Dental')
+        ->assertSeeText('4 Apr 2027')
+        ->assertSeeText('in 20 days')
+        ->assertSeeText('5 days ago')
+        ->assertSeeText('1,320.00 USD')
+        ->assertSeeText('300.00 JOD')
+        ->assertSeeText('Sent')
+        ->assertSeeText('Expired')
+        ->assertSeeText('Accepted')
+        ->assertSee(route('quotations.show', Quotation::where('number', 'Q-2027-0001')->sole()))
+        ->assertDontSee('value="DELETE"', false);
+});
+
+test('quotations are for commercial.view roles, and New quotation only for commercial.edit', function () {
+    $quotation = l2Quotation(Client::factory()->create(), 100);
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('quotations.index'))->assertOk()->assertSeeText($quotation->number)->assertSee(route('quotations.create'))
+            ->assertDontSee(route('quotations.edit', $quotation));
+    }
+
+    $this->actingAs(l2User('staff', ['revoked_permissions' => ['commercial.edit']]));
+    $this->get(route('quotations.index'))->assertOk()->assertDontSee(route('quotations.create'));
+    // Its own page has no Edit or Delete for them either.
+    $this->get(route('quotations.show', $quotation))->assertOk()->assertDontSeeText('Delete quotation');
+
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('quotations.index'))->assertForbidden();
+    }
+
+    $this->actingAs(l2User('admin'));
+    $this->get(route('quotations.show', $quotation))->assertSeeText('Delete quotation');
+});
+
+test('the quotation views follow the status each quotation reads as, with counts, and the old status address leads to them', function () {
+    $client = Client::factory()->create();
+    $draft = l2Quotation($client, 100, ['status' => 'draft', 'valid_until' => '2027-03-15']); // valid through today
+    $sent = l2Quotation($client, 100, ['status' => 'sent', 'valid_until' => null]);
+    $expiredDraft = l2Quotation($client, 100, ['status' => 'draft', 'valid_until' => '2027-03-14']);
+    $expiredSent = l2Quotation($client, 100, ['status' => 'sent', 'valid_until' => '2027-01-01']);
+    $accepted = l2Quotation($client, 100, ['status' => 'accepted', 'valid_until' => '2027-01-01']);
+    $rejected = l2Quotation($client, 100, ['status' => 'rejected']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('quotations.index'))->assertOk()
+        ->assertViewHas('views', fn ($v) => $v['all'][1] === 6 && $v['draft'][1] === 1 && $v['sent'][1] === 1 && $v['expired'][1] === 2
+            && $v['accepted'][1] === 1 && $v['rejected'][1] === 1);
+
+    $list = fn (string $view) => l2QuotationNumbers($this->get(route('quotations.index', ['view' => $view])));
+    expect($list('draft'))->toBe([$draft->number])
+        ->and($list('sent'))->toBe([$sent->number])
+        ->and($list('expired'))->toEqualCanonicalizing([$expiredDraft->number, $expiredSent->number])
+        ->and($list('accepted'))->toBe([$accepted->number])
+        ->and($list('rejected'))->toBe([$rejected->number]);
+
+    // Every row in a view reads as that view.
+    foreach (['draft' => 'Draft', 'sent' => 'Sent', 'expired' => 'Expired', 'accepted' => 'Accepted', 'rejected' => 'Rejected'] as $view => $label) {
+        $this->get(route('quotations.index', ['view' => $view]))
+            ->assertViewHas('quotations', fn ($q) => collect($q->items())->every(fn ($quotation) => $quotation->statusLabel() === $label));
+    }
+
+    $this->get(route('quotations.index', ['status' => 'sent']))->assertRedirect(route('quotations.index', ['view' => 'sent']));
+});
+
+test('quotations are searched by number and client and filtered by client', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $oak = Client::factory()->create(['name' => 'Oakwood Health']);
+    $a = l2Quotation($cedar, 100);
+    $b = l2Quotation($oak, 200);
+
+    $this->actingAs(l2User('staff'));
+    expect(l2QuotationNumbers($this->get(route('quotations.index', ['q' => 'cedar']))))->toBe([$a->number])
+        ->and(l2QuotationNumbers($this->get(route('quotations.index', ['q' => $b->number]))))->toBe([$b->number])
+        ->and(l2QuotationNumbers($this->get(route('quotations.index', ['client_id' => $oak->id]))))->toBe([$b->number])
+        ->and(l2QuotationNumbers($this->get(route('quotations.index', ['client_id' => ['x']]))))->toHaveCount(2);
+
+    $this->get(route('quotations.index', ['client_id' => $oak->id]))
+        ->assertSee('<option value="' . $oak->id . '" selected>Oakwood Health</option>', false)
+        ->assertViewHas('views', fn ($v) => $v['all'][1] === 1);
+    $this->get(route('quotations.index', ['q' => 'nothing']))->assertSeeText('No quotations match “nothing”.');
+});
+
+test('quotations sort by issue date, client and valid until, and an unknown sort falls back to issue date', function () {
+    $zeta = Client::factory()->create(['name' => 'zeta Clinic']);
+    $alpha = Client::factory()->create(['name' => 'Alpha Lab']);
+    $old = l2Quotation($zeta, 100, ['issue_date' => '2027-01-01', 'valid_until' => '2027-05-01']);
+    $mid = l2Quotation($alpha, 100, ['issue_date' => '2027-02-01', 'valid_until' => null]);
+    $new = l2Quotation($zeta, 100, ['issue_date' => '2027-03-01', 'valid_until' => '2027-04-01']);
+
+    $this->actingAs(l2User('staff'));
+    $list = fn (array $query = []) => l2QuotationNumbers($this->get(route('quotations.index', $query)));
+
+    expect($list())->toBe([$new->number, $mid->number, $old->number])
+        ->and($list(['sort' => 'issued', 'dir' => 'asc']))->toBe([$old->number, $mid->number, $new->number])
+        // Client names compare without case; ties latest issued first.
+        ->and($list(['sort' => 'client']))->toBe([$mid->number, $new->number, $old->number])
+        ->and($list(['sort' => 'client', 'dir' => 'desc']))->toBe([$new->number, $old->number, $mid->number])
+        // No valid-until date goes last both ways.
+        ->and($list(['sort' => 'valid']))->toBe([$new->number, $old->number, $mid->number])
+        ->and($list(['sort' => 'valid', 'dir' => 'desc']))->toBe([$old->number, $new->number, $mid->number])
+        ->and($list(['sort' => 'total', 'dir' => 'asc; drop']))->toBe([$new->number, $mid->number, $old->number]);
+});
+
+test('the quotations list shows 25 per page and its page links keep the view, search and sort', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    foreach (range(1, 26) as $i) {
+        l2Quotation($client, 100, ['issue_date' => now()->subDays($i)->toDateString(), 'valid_until' => null]);
+    }
+
+    $this->actingAs(l2User('staff'));
+    $query = ['view' => 'draft', 'q' => 'Cedar', 'sort' => 'issued', 'dir' => 'asc'];
+    $first = $this->get(route('quotations.index', $query))->assertOk()->assertSeeText('Showing 1–25 of 26');
+    $first->assertSee(e(route('quotations.index', $query + ['page' => 2])), false);
+    expect(l2QuotationNumbers($this->get(route('quotations.index', $query + ['page' => 2]))))->toBe(['Q-2027-0001']);
+});
+
+test('the quotations list runs the same number of queries for few and for many quotations', function () {
+    $add = function (int $n) {
+        foreach (range(1, $n) as $i) {
+            l2Quotation(Client::factory()->create(), 100 * $i);
+        }
+    };
+
+    $this->actingAs(l2User('admin'));
+    $add(2);
+    l2Queries($this, route('quotations.index'));
+    $small = l2Queries($this, route('quotations.index'));
+    $add(10);
+    expect(l2Queries($this, route('quotations.index')))->toBe($small);
 });
