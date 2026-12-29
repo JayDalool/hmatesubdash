@@ -11,7 +11,6 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\ClientProductSubscriptionLog;
 class SubscriptionController extends Controller
 {
     // Only the branch page's Subscription tab starts a subscription here (branches.subscription.update).
@@ -164,24 +163,5 @@ class SubscriptionController extends Controller
         return $entity instanceof Branch
             ? route('branches.show', [$entity->client_id, $entity->id]) . '?tab=subscription-history'
             : route('clients.show', $entity->id) . '?tab=subscription-history';
-    }
-
-    private function logLicenseEvent(
-        ?ClientProductSubscription $license,
-        string $action,
-        ?array $oldValues = null,
-        ?array $newValues = null,
-        ?string $note = null
-    ): void {
-        ClientProductSubscriptionLog::create([
-            'client_product_subscription_id' => $license?->id,
-            'client_id' => $license?->client_id,
-            'product_id' => $license?->product_id,
-            'changed_by_user_id' => Auth::id(),
-            'action' => $action,
-            'old_values' => $oldValues,
-            'new_values' => $newValues,
-            'note' => $note,
-        ]);
     }
 }
