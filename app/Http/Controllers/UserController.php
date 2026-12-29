@@ -109,6 +109,9 @@ class UserController extends Controller
             'permissions' => ['nullable', 'array'],
             'permissions.*' => [Rule::in(User::allPermissions())],
             'password' => ['nullable', 'confirmed', Password::defaults()],
+        ], [], [
+            // "The selected permission is invalid." rather than "The selected permissions.3 is invalid."
+            'permissions.*' => 'permission',
         ]);
 
         $before = $this->accessSnapshot($user);

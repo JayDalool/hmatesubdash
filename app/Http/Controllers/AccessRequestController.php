@@ -127,6 +127,14 @@ class AccessRequestController extends Controller
             'scope' => 'required|string|max:5000',
             'requested_minutes' => 'required|integer|min:15|max:' . (60 * 24 * 7),
             'technician_user_id' => ['required', Rule::in($this->usersWith('access.request')->pluck('id')->all())],
+        ], [], [
+            // As the request form names them: "The customer field is required."
+            'client_id' => 'customer',
+            'branch_id' => 'branch',
+            'installation_id' => 'target installation',
+            'ticket_id' => 'ticket',
+            'technician_user_id' => 'technician',
+            'requested_minutes' => 'duration',
         ]);
 
         $access = new AccessRequest($data);

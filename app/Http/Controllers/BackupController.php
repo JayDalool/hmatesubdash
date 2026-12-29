@@ -178,7 +178,16 @@ class BackupController extends Controller
             'configuration' => 'nullable|string|max:5000',
             'notes' => 'nullable|string|max:5000',
             'status' => [$editing ? 'exclude' : 'required', Rule::in(array_keys(config('backups.statuses')))],
-        ], ['name.unique' => 'This installation already has a backup with this name.']);
+        ], ['name.unique' => 'This installation already has a backup with this name.'], [
+            // As the backup form names them: "The client field is required."
+            'client_id' => 'client',
+            'branch_id' => 'branch',
+            'installation_id' => 'installation',
+            'expected_every_hours' => 'expected interval',
+            'location' => 'storage location',
+            'capacity_gb' => 'capacity (GB)',
+            'status' => 'current status',
+        ]);
     }
 
     private function formData(BackupTarget $target): array
