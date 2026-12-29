@@ -8,6 +8,7 @@ use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use App\Support\ListPage;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,10 +18,15 @@ class ClientProductSubscriptionController extends Controller
 {
     public function index(Request $request)
     {
-        $search = $request->input('q');
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        // Only products that have licenses are worth filtering by.
+        $products = Product::whereIn('id', ClientProductSubscription::select('product_id'))->orderBy('name')->pluck('name', 'id');
+        $product = $request->query('product');
+        $product = is_string($product) && $products->has($product) ? (int) $product : null;
+        $term = in_array($request->query('term'), ['monthly', 'annual'], true) ? $request->query('term') : null;
 
-        $subscriptions = ClientProductSubscription::with(['client', 'branch', 'product', 'plan'])
-            ->when($search, function ($query) use ($search) {
+        $licenses = ClientProductSubscription::with(['client:id,name', 'branch:id,name', 'product:id,name', 'plan:id,name'])
+            ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('license_key', 'like', "%{$search}%")
                         ->orWhereHas('client', function ($clientQuery) use ($search) {
@@ -31,10 +37,49 @@ class ClientProductSubscriptionController extends Controller
                         });
                 });
             })
-            ->latest()
+            ->when($product, fn ($query) => $query->where('product_id', $product))
+            ->when($term, fn ($query) => $query->where('term', $term))
             ->get();
 
-        return view('licenses.index', compact('subscriptions', 'search'));
+        // The status is calculated from the dates (calculated_status), so the views, the sort and
+        // the pages are worked out here over every matching license. JCT has at most a few hundred.
+        $viewOf = fn (ClientProductSubscription $s) => match ($s->calculated_status) {
+            'active' => 'active',
+            'expiring', 'expired' => 'renewal',
+            default => 'suspended',
+        };
+        $counts = $licenses->countBy($viewOf);
+        $views = [
+            'all' => ['All', $licenses->count(), null],
+            'active' => ['Active', $counts->get('active', 0), null],
+            'renewal' => ['Needs renewal', $counts->get('renewal', 0), 'warning'],
+            'suspended' => ['Suspended or cancelled', $counts->get('suspended', 0), null],
+        ];
+        $view = ListPage::view($request, $views);
+
+        $columns = ['client' => 'asc', 'ends' => 'asc', 'price' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'ends');
+        $clientName = fn (ClientProductSubscription $s) => mb_strtolower($s->client?->name ?? '');
+        $key = match ($sort) {
+            // Whole-client licenses before the branches', then by product.
+            'client' => fn ($s) => [$clientName($s), $s->branch_id ? 1 : 0, mb_strtolower($s->branch?->name ?? ''), mb_strtolower($s->product?->name ?? '')],
+            'ends' => fn ($s) => $s->end_date?->toDateString(),
+            'price' => fn ($s) => $s->price === null ? null : (float) $s->price,
+        };
+
+        $shown = $view === 'all' ? $licenses : $licenses->filter(fn ($s) => $viewOf($s) === $view);
+        $rows = ListPage::paginate(ListPage::sortRows($shown, $key, $dir, fn ($s) => [$clientName($s), $s->id]), $request);
+
+        return view('licenses.index', [
+            'licenses' => $rows,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'products' => $products,
+            'product' => $product,
+            'term' => $term,
+        ]);
     }
 
     public function create()

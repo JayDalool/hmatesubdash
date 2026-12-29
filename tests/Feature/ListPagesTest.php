@@ -294,3 +294,117 @@ test('a client is deleted from its edit page, only by users with clients.delete'
     $this->get(route('clients.index'))->assertSee('Client deleted.');
     expect(Client::find($client->id))->toBeNull();
 });
+
+// Client name, branch and product of each license on the page, in order.
+function lpLicenseRows($response): array
+{
+    return collect($response->viewData('licenses')->items())
+        ->map(fn ($l) => $l->client->name . ($l->branch ? ' / ' . $l->branch->name : '') . ' · ' . $l->product->name)->all();
+}
+
+test('the licenses list has status views, product and term filters, and counts for the current filters', function () {
+    $hrmate = Product::create(['code' => 'HRMATE', 'name' => 'HR-Mate', 'is_active' => true]);
+    Product::create(['code' => 'UNUSED', 'name' => 'Never Licensed', 'is_active' => true]);
+    $a = Client::factory()->create(['name' => 'Alpha Clinic']);
+    $b = Client::factory()->create(['name' => 'Beta Lab']);
+    lpLicense($a, ['term' => 'annual', 'end_date' => '2027-12-01']);                                       // active
+    lpLicense($a, ['term' => 'monthly', 'end_date' => '2027-03-18', 'product_id' => $hrmate->id]);        // expiring
+    lpLicense($b, ['term' => 'annual', 'end_date' => '2027-02-01']);                                       // expired
+    lpLicense($b, ['term' => 'annual', 'end_date' => '2027-12-01', 'status' => 'suspended']);
+    lpLicense($b, ['term' => 'monthly', 'end_date' => '2027-12-01', 'status' => 'terminated', 'product_id' => $hrmate->id]);
+
+    $this->actingAs(lpUser('viewer'));
+    $this->get(route('licenses.index'))->assertOk()
+        ->assertSeeText('5 licenses · 2 need renewal')
+        ->assertViewHas('views', fn ($views) => collect($views)->map(fn ($v) => $v[1])->all() === ['all' => 5, 'active' => 1, 'renewal' => 2, 'suspended' => 2])
+        // Only products with licenses are offered.
+        ->assertViewHas('products', fn ($products) => $products->values()->all() === ['H-Mate', 'HR-Mate']);
+
+    expect(lpLicenseRows($this->get(route('licenses.index', ['view' => 'renewal']))))->toBe(['Beta Lab · H-Mate', 'Alpha Clinic · HR-Mate'])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['view' => 'active']))))->toBe(['Alpha Clinic · H-Mate'])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['view' => 'suspended']))))->toHaveCount(2)
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['product' => $hrmate->id]))))->toBe(['Alpha Clinic · HR-Mate', 'Beta Lab · HR-Mate'])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['term' => 'monthly', 'view' => 'renewal']))))->toBe(['Alpha Clinic · HR-Mate']);
+
+    // The counts follow the filters; the filter form keeps the view and sort.
+    $this->get(route('licenses.index', ['term' => 'annual', 'view' => 'renewal', 'sort' => 'price']))->assertOk()
+        ->assertViewHas('views', fn ($views) => $views['all'][1] === 3 && $views['renewal'][1] === 1)
+        ->assertSee('<input type="hidden" name="view" value="renewal">', false)
+        ->assertSee('<input type="hidden" name="sort" value="price">', false)
+        ->assertSee('<option value="annual" selected>Annual</option>', false)
+        ->assertSee('Clear filters');
+
+    // A product or term that is not offered is ignored.
+    expect(lpLicenseRows($this->get(route('licenses.index', ['product' => 999999, 'term' => 'weekly']))))->toHaveCount(5);
+});
+
+test('licenses are searched by client, product and license key', function () {
+    $hrmate = Product::create(['code' => 'HRMATE', 'name' => 'HR-Mate', 'is_active' => true]);
+    lpLicense(Client::factory()->create(['name' => 'Alpha Clinic']), ['license_key' => 'KEY-ALPHA']);
+    lpLicense(Client::factory()->create(['name' => 'Beta Lab']), ['product_id' => $hrmate->id]);
+
+    $this->actingAs(lpUser('viewer'));
+    expect(lpLicenseRows($this->get(route('licenses.index', ['q' => 'key-alp']))))->toBe(['Alpha Clinic · H-Mate'])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['q' => 'Beta']))))->toBe(['Beta Lab · HR-Mate'])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['q' => 'HR-Mate']))))->toBe(['Beta Lab · HR-Mate']);
+    $this->get(route('licenses.index', ['q' => 'nothing-here']))->assertSeeText('No licenses match “nothing-here”.')->assertSee('Clear filters');
+});
+
+test('licenses sort by end date with no end date last, by client and by price', function () {
+    $client = Client::factory()->create(['name' => 'Zeta Clinic']);
+    $other = Client::factory()->create(['name' => 'Alpha Clinic']);
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'East']);
+    lpLicense($client, ['end_date' => '2027-09-01', 'price' => 50]);
+    lpLicense($client, ['end_date' => null, 'price' => null, 'branch_id' => $branch->id]);
+    lpLicense($other, ['end_date' => '2027-04-01', 'price' => 900]);
+
+    $this->actingAs(lpUser('viewer'));
+    $ends = fn (array $query) => collect($this->get(route('licenses.index', $query))->viewData('licenses')->items())->map(fn ($l) => $l->end_date?->toDateString())->all();
+    expect($ends([]))->toBe(['2027-04-01', '2027-09-01', null])
+        ->and($ends(['sort' => 'ends', 'dir' => 'desc']))->toBe(['2027-09-01', '2027-04-01', null])
+        ->and(lpLicenseRows($this->get(route('licenses.index', ['sort' => 'client']))))->toBe(['Alpha Clinic · H-Mate', 'Zeta Clinic · H-Mate', 'Zeta Clinic / East · H-Mate'])
+        ->and($ends(['sort' => 'price']))->toBe(['2027-04-01', '2027-09-01', null]);
+});
+
+test('licenses show the term, the end date in days and the price per term in the Settings currency', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    lpLicense($client, ['subscription_plan_id' => $this->plus->id, 'term' => 'annual', 'end_date' => '2027-05-19', 'price' => 17988]);
+    lpLicense($client, ['term' => 'monthly', 'end_date' => '2027-03-10', 'price' => 999]);
+
+    $this->actingAs(lpUser('viewer'));
+    $this->get(route('licenses.index'))->assertOk()
+        ->assertSeeInOrder(['Client', 'Product', 'Term', 'Ends', 'Price per term', 'Status'])
+        ->assertSeeText('H-Mate · PLUS')
+        ->assertSeeText('Whole client')
+        ->assertSeeText('19 May 2027')
+        ->assertSeeText('in 65 days')
+        ->assertSeeText('17,988.00 USD/yr')
+        ->assertSeeText('5 days ago')
+        ->assertSeeText('999.00 USD/mo');
+});
+
+test('Renew shows only for expiring and expired licenses and only to users who change licenses', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $expiring = lpLicense($client, ['term' => 'annual', 'end_date' => '2027-04-01']);
+    $expired = lpLicense($client, ['term' => 'annual', 'end_date' => '2027-01-01']);
+    $active = lpLicense($client, ['term' => 'annual', 'end_date' => '2027-12-01']);
+    $suspended = lpLicense($client, ['term' => 'annual', 'end_date' => '2027-01-01', 'status' => 'suspended']);
+    $renew = fn ($license) => 'href="' . route('licenses.edit', $license) . '" class="rounded-sm text-blue-700';
+
+    $this->actingAs(lpUser('staff'));
+    $page = $this->get(route('licenses.index'))->assertOk()->assertSee(route('licenses.create'))
+        ->assertSee($renew($expiring), false)->assertSee($renew($expired), false)
+        ->assertDontSee($renew($active), false)->assertDontSee($renew($suspended), false)
+        // The others open on their license page; rows have no Edit or Delete buttons.
+        ->assertSee(route('licenses.edit', $active))->assertDontSee('value="DELETE"', false);
+    expect(substr_count($page->getContent(), '>Renew<'))->toBe(2);
+
+    // Without subscriptions.edit: no Renew, no license page, no Add license; Open goes to the client's Licenses tab.
+    foreach (['viewer', 'technical'] as $role) {
+        $this->actingAs(lpUser($role));
+        $page = $this->get(route('licenses.index'))->assertOk()
+            ->assertDontSee('>Renew<', false)->assertDontSee(route('licenses.create'))
+            ->assertDontSee(route('licenses.edit', $expiring))
+            ->assertSee(e(route('clients.show', [$client, 'tab' => 'licenses'])), false);
+    }
+});

@@ -1,116 +1,111 @@
+{{-- Every license, the client-wide and the branch ones. Rows from ClientProductSubscriptionController::index. --}}
+@use('App\Support\ListPage')
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $canEdit = auth()->user()->can('subscriptions.edit');
+        $currency = \App\Support\Settings::currency();
+        $days = fn (int $n) => match (true) { $n === 0 => 'today', $n === 1 => 'in 1 day', $n > 1 => "in {$n} days", $n === -1 => '1 day ago', default => abs($n) . ' days ago' };
+        $sub = 'mt-px block text-xs font-normal text-gray-600';
+        $link = 'rounded-sm text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+        $terms = ['monthly' => 'Monthly', 'annual' => 'Annual'];
+        $perTerm = ['monthly' => '/mo', 'annual' => '/yr'];
+        $notes = [
+            'client' => ['asc' => 'Sorted by client', 'desc' => 'Sorted by client, Z to A'],
+            'ends' => ['asc' => 'Soonest end date first', 'desc' => 'Latest end date first'],
+            'price' => ['asc' => 'Lowest price first', 'desc' => 'Highest price first'],
+        ];
+        $total = $views['all'][1];
+        $filters = $search !== '' || $product || $term;
+        $filtered = $filters || $view !== 'all';
+    @endphp
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            <section>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">License Management</p>
-                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Client Licenses</h1>
-                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
-                            Track products assigned to clients and monitor license expiry.
-                        </p>
-                    </div>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash />
 
-                    <div class="flex flex-wrap gap-2">
-                        @can('subscriptions.edit')
-                        <a href="{{ route('licenses.create') }}" class="btn-primary">
-                            + Add License
-                        </a>
-                        @endcan
-                    </div>
-                </div>
-            </section>
-
-            @if(session('success'))
-                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {{ session('success') }}
-                </div>
+        <x-list.header title="Licenses" :count="$total . ' ' . Str::plural('license', $total) . ' · ' . $views['renewal'][1] . ' ' . ($views['renewal'][1] === 1 ? 'needs' : 'need') . ' renewal'">
+            @if($canEdit)
+                <x-slot:actions>
+                    <a href="{{ route('licenses.create') }}" class="btn-primary">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Add license</a>
+                </x-slot:actions>
             @endif
+        </x-list.header>
 
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-                <form method="GET" action="{{ route('licenses.index') }}" class="flex flex-col sm:flex-row gap-2">
-                    <input
-                        type="text"
-                        name="q"
-                        value="{{ $search ?? '' }}"
-                        placeholder="Search by client, product, or license key..."
-                        class="w-full sm:w-80 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                    >
-                    <button type="submit" class="btn-primary btn-sm">Search</button>
+        <div class="space-y-3">
+            <x-list.views :views="$views" :current="$view" label="Licenses by status" />
 
-                    @if(!empty($search))
-                        <a href="{{ route('licenses.index') }}" class="btn-ghost btn-sm">Reset</a>
-                    @endif
-                </form>
-            </section>
+            <x-list.filters :search="$search" placeholder="Client, product, license key…" label="Search licenses"
+                            :clear="$filters ? ListPage::url(['q' => null, 'product' => null, 'term' => null]) : null" :note="$notes[$sorting['column']][$sorting['dir']]">
+                <x-list.select name="product" label="Product" any="Any product" :options="$products" :value="$product" />
+                <x-list.select name="term" label="Term" any="Any term" :options="$terms" :value="$term" />
+            </x-list.filters>
 
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-slate-50 border-b border-slate-200">
-                            <tr class="text-slate-600">
-                                <th class="text-left px-6 py-4 font-semibold">Client</th>
-                                <th class="text-left px-6 py-4 font-semibold">Product</th>
-                                <th class="text-left px-6 py-4 font-semibold">License Key</th>
-                                <th class="text-left px-6 py-4 font-semibold">Start</th>
-                                <th class="text-left px-6 py-4 font-semibold">End</th>
-                                <th class="text-left px-6 py-4 font-semibold">Status</th>
-                                <th class="text-left px-6 py-4 font-semibold">Price</th>
-                                <th class="text-right px-6 py-4 font-semibold">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($subscriptions as $license)
-                                @php
-                                    $badge = match($license->calculated_status) {
-                                        'active' => 'bg-emerald-100 text-emerald-700',
-                                        'expiring' => 'bg-amber-100 text-amber-700',
-                                        'expired' => 'bg-rose-100 text-rose-700',
-                                        'suspended' => 'bg-blue-100 text-blue-700',
-                                        default => 'bg-slate-100 text-slate-700',
-                                    };
-                                @endphp
+            <x-list.table :rows="$licenses" caption="Licenses">
+                <x-slot:head>
+                    <x-list.sort column="client" label="Client" :sorting="$sorting" />
+                    <th scope="col">Product</th>
+                    <th scope="col">Term</th>
+                    <x-list.sort column="ends" label="Ends" :sorting="$sorting" />
+                    <x-list.sort column="price" label="Price per term" :sorting="$sorting" align="right" />
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="sr-only">Action</span></th>
+                </x-slot:head>
 
-                                <tr class="border-b border-slate-100">
-                                    <td class="px-6 py-4 font-medium text-slate-900">{{ $license->client->name }}{{ $license->branch ? ' · ' . $license->branch->name : '' }}</td>
-                                    <td class="px-6 py-4 text-slate-700">{{ $license->product->name }}{{ $license->plan ? ' · ' . $license->plan->name : '' }}</td>
-                                    <td class="px-6 py-4 text-slate-600">{{ $license->license_key ?: '—' }}</td>
-                                    <td class="px-6 py-4 text-slate-600">{{ $license->start_date?->format('Y-m-d') ?? '—' }}</td>
-                                    <td class="px-6 py-4 text-slate-600">{{ $license->end_date?->format('Y-m-d') ?? '—' }}</td>
-                                    <td class="px-6 py-4">
-                                        <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $badge }}">
-                                            {{ ucfirst($license->calculated_status) }}
-                                        </span>
-                                    </td>
-                                    <td class="px-6 py-4 text-slate-600">{{ \App\Support\Money::price($license->price) }}</td>
-                                    <td class="px-6 py-4">
-                                        <div class="flex justify-end gap-2">
-                                            @can('subscriptions.edit')
-                                            <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">Edit</a>
-                                            @endcan
-
-                                            @can('subscriptions.edit')
-                                            <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn-danger btn-sm">Delete</button>
-                                            </form>
-                                            @endcan
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="8" class="px-6 py-10 text-center text-slate-500">
-                                        No licenses found yet.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                @forelse($licenses as $license)
+                    @php
+                        $status = $license->calculated_status;
+                        $name = $license->client?->name . ', ' . $license->product?->name . ($license->branch ? ', ' . $license->branch->name : '');
+                        $renew = $canEdit && in_array($status, ['expiring', 'expired'], true);
+                    @endphp
+                    <tr>
+                        <td data-cell="main">
+                            <a href="{{ route('clients.show', [$license->client_id, 'tab' => 'licenses']) }}" class="rounded-sm font-medium text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $license->client?->name }}</a>
+                            <span class="{{ $sub }}">{{ $license->branch?->name ?? 'Whole client' }}</span>
+                        </td>
+                        <td>{{ $license->product?->name }}{{ $license->plan ? ' · ' . $license->plan->name : '' }}</td>
+                        <td class="max-sm:!hidden">{{ $terms[$license->term] ?? '—' }}</td>
+                        <td @class(['max-sm:!hidden' => ! $license->end_date])>
+                            @if($license->end_date)
+                                {{ $license->end_date->format('j M Y') }}
+                                <span @class([
+                                    'mt-px block text-xs max-sm:inline',
+                                    'font-medium text-[#7a5200]' => $status === 'expiring',
+                                    'font-medium text-[#a32222]' => $status === 'expired',
+                                    'text-gray-600' => ! in_array($status, ['expiring', 'expired'], true),
+                                ])><span class="text-gray-600 sm:hidden" aria-hidden="true">· </span>{{ $days((int) $license->days_until_expiry) }}</span>
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
+                        <td class="text-right tabular-nums">
+                            @if($license->price !== null)
+                                {{ number_format((float) $license->price, 2) }} <span class="text-gray-500">{{ $currency }}{{ $perTerm[$license->term] ?? '' }}</span>
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
+                        <td data-cell="status"><x-list.badge :status="$status" /></td>
+                        <td @class(['w-px text-right', 'max-sm:!hidden' => ! $renew])>
+                            @if($renew)
+                                <a href="{{ route('licenses.edit', $license) }}" class="{{ $link }}">Renew<span class="sr-only">: {{ $name }}</span></a>
+                            @else
+                                {{-- Without subscriptions.edit there is no license page: the client's Licenses tab shows it. --}}
+                                <a href="{{ $canEdit ? route('licenses.edit', $license) : route('clients.show', [$license->client_id, 'tab' => 'licenses']) }}"
+                                   class="rounded-sm text-gray-500 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Open<span class="sr-only">: {{ $name }}</span></a>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <x-list.empty colspan="7" :clear="$filtered ? ListPage::url(['q' => null, 'product' => null, 'term' => null, 'view' => null]) : null">
+                        @if(! $filtered)
+                            No licenses yet.
+                        @elseif($search !== '')
+                            No licenses match “{{ $search }}”{{ $view !== 'all' || $product || $term ? ' with these filters' : '' }}.
+                        @else
+                            No licenses match these filters.
+                        @endif
+                    </x-list.empty>
+                @endforelse
+            </x-list.table>
         </div>
     </div>
 </x-app-layout>
