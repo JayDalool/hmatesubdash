@@ -131,7 +131,7 @@
                 'border-black/[.14] focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600' => ! $priceInvalid,
             ])>
                 <span id="price-currency" class="grid place-items-center bg-gray-100 px-2.5 text-[13px] text-gray-600">{{ $currency }}</span>
-                <input type="number" step="0.01" min="0" id="price" name="price" value="{{ $price }}" x-model="price" placeholder="0.00"
+                <input type="number" step="0.01" min="0" max="99999999.99" id="price" name="price" value="{{ $price }}" x-model="price" placeholder="0.00"
                        aria-describedby="price-currency price-unit{{ $priceInvalid ? ' price-error' : '' }}"
                        :aria-describedby="'price-currency price-unit' + (suggesting() ? ' price-help' : '') + @js($priceInvalid ? ' price-error' : '')"
                        @if($priceInvalid) aria-invalid="true" @endif

@@ -350,7 +350,7 @@ class QuotationController extends Controller
             'items.*.term' => 'required|in:monthly,annual',
             'items.*.periods' => 'required|integer|min:1|max:120',
             'items.*.quantity' => 'required|integer|min:1|max:1000',
-            'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.unit_price' => 'required|numeric|min:0|max:9999999999.99', // decimal(12,2)
             'items.*.discount_percent' => 'nullable|numeric|min:0|max:100',
         ], [], [
             'client_id' => 'client',

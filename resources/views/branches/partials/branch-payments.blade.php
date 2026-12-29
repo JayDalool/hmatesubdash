@@ -26,7 +26,7 @@
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">
             <div>
                 <label for="payment-amount" class="{{ $label }}">Amount</label>
-                <input id="payment-amount" x-ref="paymentAmount" name="amount" type="number" step="0.01" min="0.01" value="{{ $oldFor('payment', 'amount') }}" class="{{ $input }}" required>
+                <input id="payment-amount" x-ref="paymentAmount" name="amount" type="number" step="0.01" min="0.01" max="99999999.99" value="{{ $oldFor('payment', 'amount') }}" class="{{ $input }}" required>
             </div>
             <div>
                 <label for="payment-paid-at" class="{{ $label }}">Paid on</label>
@@ -86,7 +86,7 @@
                             @csrf
                             @method('PUT')
                             <input type="hidden" name="_form" value="{{ $editForm }}">
-                            <input name="amount" type="number" step="0.01" min="0.01" value="{{ $editValue('amount', $payment->amount) }}" class="{{ $input }}" required aria-label="Amount">
+                            <input name="amount" type="number" step="0.01" min="0.01" max="99999999.99" value="{{ $editValue('amount', $payment->amount) }}" class="{{ $input }}" required aria-label="Amount">
                             <input name="paid_at" type="date" value="{{ $editValue('paid_at', $payment->paid_at?->format('Y-m-d')) }}" class="{{ $input }}" required aria-label="Paid on">
                             <select name="method" class="{{ $input }}" aria-label="Method">
                                 @include('payments.method-options', ['current' => $editValue('method', $payment->method)])

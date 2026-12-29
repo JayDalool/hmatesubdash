@@ -37,7 +37,7 @@ class SubscriptionPriceHistoryController extends Controller
                 'nullable', 'integer',
                 Rule::exists('branches', 'id')->where(fn ($query) => $query->where('client_id', $client->id)),
             ],
-            'new_price' => 'required|numeric|min:0',
+            'new_price' => 'required|numeric|min:0|max:999999.99', // decimal(8,2) in the history
             'reason'    => 'nullable|string',
         ]);
 

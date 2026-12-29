@@ -83,7 +83,7 @@
                         ])>
                             {{-- One currency: a new contract takes the Settings currency, an existing one keeps its own. --}}
                             <span id="value-currency" class="grid place-items-center bg-gray-100 px-2.5 text-[13px] text-gray-600">{{ $contract->currency }}</span>
-                            <input type="number" step="0.01" min="0" id="value" name="value" value="{{ $oldStr('value', $contract->value) }}" placeholder="0.00" required
+                            <input type="number" step="0.01" min="0" max="9999999999.99" id="value" name="value" value="{{ $oldStr('value', $contract->value) }}" placeholder="0.00" required
                                    aria-describedby="value-currency value-help{{ $valueInvalid ? ' value-error' : '' }}" @if($valueInvalid) aria-invalid="true" @endif
                                    class="h-[34px] min-w-0 flex-1 border-0 px-2.5 text-right text-sm tabular-nums text-gray-900 placeholder:text-gray-400 focus:ring-0">
                         </div>

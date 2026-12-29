@@ -56,7 +56,7 @@
         </div>
         <div class="md:col-span-3" x-show="action === 'change_plan'">
             <label class="form-label" for="lifecycle-price">Agreed price per {{ $license->term === 'annual' ? 'year' : 'month' }} <span class="text-slate-400 font-normal">(optional)</span></label>
-            <input id="lifecycle-price" type="number" step="0.01" min="0" name="new_price" value="{{ $oldStr('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
+            <input id="lifecycle-price" type="number" step="0.01" min="0" max="99999999.99" name="new_price" value="{{ $oldStr('new_price') }}" class="input" placeholder="Plan price less {{ (float) $license->discount_percent }}%">
         </div>
         <div class="md:col-span-12">
             <label class="form-label" for="lifecycle-reason">Reason <span class="text-slate-400 font-normal" x-show="['change_plan', 'reactivate', 'renew'].includes(action)">(optional)</span></label>

@@ -72,7 +72,7 @@ class PaymentInstalmentController extends Controller
     {
         return $request->validate([
             'due_date' => 'required|date',
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => 'required|numeric|min:0.01|max:9999999999.99', // decimal(12,2)
             'description' => 'nullable|string|max:255',
             'invoice_reference' => 'nullable|string|max:100',
         ]);

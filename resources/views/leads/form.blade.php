@@ -98,7 +98,7 @@
                             'border-black/[.14] focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600' => ! $valueInvalid,
                         ])>
                             <span id="expected_value-currency" class="grid place-items-center bg-gray-100 px-2.5 text-[13px] text-gray-600">{{ $currency }}</span>
-                            <input type="number" min="0" step="0.01" id="expected_value" name="expected_value" value="{{ $oldStr('expected_value', $lead->expected_value) }}" placeholder="0.00"
+                            <input type="number" min="0" step="0.01" max="9999999999.99" id="expected_value" name="expected_value" value="{{ $oldStr('expected_value', $lead->expected_value) }}" placeholder="0.00"
                                    aria-describedby="expected_value-currency expected_value-help{{ $valueInvalid ? ' expected_value-error' : '' }}" @if($valueInvalid) aria-invalid="true" @endif
                                    class="h-[34px] min-w-0 flex-1 border-0 px-2.5 text-right text-sm tabular-nums text-gray-900 placeholder:text-gray-400 focus:ring-0">
                         </div>

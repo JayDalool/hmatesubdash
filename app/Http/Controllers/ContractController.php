@@ -201,7 +201,7 @@ class ContractController extends Controller
             'start_date' => 'required|date',
             // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
             'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
-            'value' => 'required|numeric|min:0',
+            'value' => 'required|numeric|min:0|max:9999999999.99', // decimal(12,2)
             'currency' => 'required|string|size:3|alpha',
             'terms' => 'nullable|string|max:10000',
             'notes' => 'nullable|string|max:5000',
