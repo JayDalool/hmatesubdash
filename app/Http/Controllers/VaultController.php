@@ -135,6 +135,12 @@ class VaultController extends Controller
             'host' => 'nullable|string|max:255',
             'secret' => [$creating ? 'required' : 'nullable', 'string', 'max:5000'],
             'notes' => 'nullable|string|max:5000',
+        ], [], [
+            // As the credential form names them: "The client field is required."
+            'client_id' => 'client',
+            'branch_id' => 'branch',
+            'installation_id' => 'installation',
+            'host' => 'host / URL',
         ]);
     }
 

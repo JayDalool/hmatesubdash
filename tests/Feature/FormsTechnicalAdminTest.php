@@ -374,3 +374,71 @@ test('a refused backup save keeps what was typed and names the fields as the for
     $this->put(route('backups.update', $target), $form + ['name' => 'Nightly'])->assertSessionHasNoErrors()->assertRedirect(route('backups.show', $target));
     expect($target->fresh()->expected_every_hours)->toBe(168);
 });
+
+// ---------------------------------------------------------------- Credential vault
+
+test('Add credential and Edit credential use the form pattern, never fill in the secret, and need credentials.edit', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $credential = new VaultCredential(['client_id' => $cedar->id, 'label' => 'Server administrator', 'kind' => 'server', 'username' => 'administrator']);
+    $credential->secret = 'S3cret-Pass!';
+    $credential->save();
+
+    foreach (['admin', 'technical'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $page = $this->get(route('vault.create', ['client_id' => $cedar->id]))->assertOk()
+            ->assertSeeInOrder(['Add credential', 'The secret is encrypted when saved.', 'Client', 'Branch', 'Installation',
+                'Credential', 'Label', 'Kind', 'Username', 'Host / URL', 'Notes', 'Secret', 'The password, key or token.', 'Cancel', 'Save credential']);
+        expect(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaAttr($page, '//form[@autocomplete]', 'autocomplete'))->toBe('off')
+            ->and(ftaXpath($page, "//input[@id='secret'][@name='secret'][@type='password'][@autocomplete='new-password'][@required]")->length)->toBe(1)
+            ->and(ftaAttr($page, "//input[@id='username']", 'autocomplete'))->toBe('off');
+
+        $page = $this->get(route('vault.edit', $credential))->assertOk()->assertDontSee('S3cret-Pass!')
+            ->assertSeeInOrder(['Edit Server administrator', 'Client', 'Credential', 'Secret', 'New secret', 'optional', 'Leave empty to keep the current one.', 'Save changes', 'Delete credential']);
+        expect(ftaXpath($page, "//input[@id='secret'][@type='password'][@autocomplete='new-password'][not(@required)]")->length)->toBe(1)
+            ->and(ftaAttr($page, "//input[@id='secret']", 'value'))->toBeNull()
+            ->and(ftaAttr($page, "//input[@id='username']", 'value'))->toBe('administrator');
+        // The delete keeps its route and confirm.
+        $page->assertSee('action="' . route('vault.destroy', $credential) . '"', false)->assertSee("confirm('Delete this credential?')", false);
+    }
+
+    foreach (['staff', 'support', 'viewer'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $this->get(route('vault.create'))->assertForbidden();
+        $this->get(route('vault.edit', $credential))->assertForbidden();
+    }
+});
+
+test('a refused credential save keeps what was typed except the secret, and an empty secret keeps the stored one', function () {
+    $cedar = Client::factory()->create();
+    $other = Installation::create(['client_id' => Client::factory()->create()->id, 'name' => 'Elsewhere', 'instance_id' => 'hm-9', 'status' => 'active']);
+    $this->actingAs(ftaUser('technical'));
+    $form = ['client_id' => $cedar->id, 'label' => 'Server administrator', 'kind' => 'database', 'username' => 'sa', 'host' => 'db.example.com'];
+
+    $this->from(route('vault.create'))->post(route('vault.store'), ['label' => '', 'secret' => 'S3cret-Pass!'] + $form)
+        ->assertRedirect(route('vault.create'))->assertSessionHasErrors(['label' => 'The label field is required.']);
+    $page = $this->get(route('vault.create'))->assertOk()->assertSeeText('The credential was not saved.')->assertDontSee('S3cret-Pass!');
+    expect(ftaSummaryTargets($page))->toBe(['label'])
+        ->and(ftaAttr($page, "//input[@id='secret']", 'value'))->toBeNull()
+        ->and(ftaAttr($page, "//input[@id='username']", 'value'))->toBe('sa')
+        ->and(ftaSelected($page, 'kind'))->toBe('database')
+        ->and(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id);
+    ftaExpectInvalid($page, 'label');
+
+    $this->from(route('vault.create'))->post(route('vault.store'), ['client_id' => '', 'installation_id' => $other->id] + $form)
+        ->assertSessionHasErrors(['client_id' => 'The client field is required.', 'secret' => 'The secret field is required.']);
+    $page = $this->get(route('vault.create'))->assertOk();
+    expect(ftaSummaryTargets($page))->toBe(['client_id', 'installation_id', 'secret']);
+    ftaExpectInvalid($page, 'secret');
+    $this->post(route('vault.store'), ['installation_id' => $other->id, 'secret' => 'x'] + $form)
+        ->assertSessionHasErrors(['installation_id' => 'The selected installation is invalid.']);
+
+    // A valid save goes back to the vault list for the client; an empty secret on edit keeps the stored one.
+    $this->post(route('vault.store'), ['secret' => 'S3cret-Pass!'] + $form)->assertRedirect(route('vault.index', ['client_id' => $cedar->id]));
+    $credential = VaultCredential::sole();
+    $this->from(route('vault.edit', $credential))->put(route('vault.update', $credential), ['label' => '', 'secret' => 'N3w-Secret!'] + $form)->assertSessionHasErrors('label');
+    $page = $this->get(route('vault.edit', $credential))->assertOk()->assertDontSee('N3w-Secret!')->assertDontSee('S3cret-Pass!');
+    expect(ftaSummaryTargets($page))->toBe(['label']);
+    $this->put(route('vault.update', $credential), ['label' => 'Database sa', 'secret' => ''] + $form)->assertRedirect(route('vault.index', ['client_id' => $cedar->id]));
+    expect($credential->fresh()->secret)->toBe('S3cret-Pass!')->and($credential->fresh()->label)->toBe('Database sa');
+});
