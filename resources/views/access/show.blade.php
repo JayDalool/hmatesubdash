@@ -10,7 +10,7 @@
                 <dl class="grid grid-cols-1 sm:grid-cols-3 gap-y-2">
                     <dt class="text-slate-500">Customer</dt><dd class="sm:col-span-2">{{ $access->client->name }}{{ $access->branch ? ' · ' . $access->branch->name : '' }}</dd>
                     <dt class="text-slate-500">Environment</dt><dd class="sm:col-span-2">{{ ucfirst($access->environment) }}{{ $access->installation ? ' · ' . $access->installation->name : '' }}</dd>
-                    <dt class="text-slate-500">Ticket</dt><dd class="sm:col-span-2">@if($access->ticket)@can('tickets.view')<a href="{{ route('tickets.show', $access->ticket) }}" class="text-indigo-700 hover:underline">{{ $access->ticket->number }}</a>@else{{ $access->ticket->number }}@endcan · {{ $access->ticket->subject }}@else — @endif</dd>
+                    <dt class="text-slate-500">Ticket</dt><dd class="sm:col-span-2">@if($access->ticket)@can('tickets.view')<a href="{{ route('tickets.show', $access->ticket) }}" class="text-blue-700 hover:underline">{{ $access->ticket->number }}</a>@else{{ $access->ticket->number }}@endcan · {{ $access->ticket->subject }}@else — @endif</dd>
                     <dt class="text-slate-500">Requested by</dt><dd class="sm:col-span-2">{{ $access->requester->name }} · {{ $access->created_at->format('Y-m-d H:i') }}</dd>
                     <dt class="text-slate-500">Technician</dt><dd class="sm:col-span-2">{{ $access->technician->name }}</dd>
                     <dt class="text-slate-500">Requested</dt><dd class="sm:col-span-2">{{ $access->requested_minutes }} minutes</dd>

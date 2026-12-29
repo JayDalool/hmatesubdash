@@ -2,7 +2,7 @@
 <x-page eyebrow="Commercial" title="Contracts and balances" subtitle="Paid, balance and overdue amounts come from the payment schedule and the payments recorded against each contract.">
     @can('commercial.edit')
         <x-slot name="actions">
-            <a href="{{ route('contracts.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ New Contract</a>
+            <a href="{{ route('contracts.create') }}" class="btn-primary">+ New Contract</a>
         </x-slot>
     @endcan
 
@@ -50,7 +50,7 @@
                     @forelse($contracts as $contract)
                         @php $next = $contract->nextDue(); $overdue = $contract->overdueAmount(); @endphp
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
-                            <td class="px-5 py-3 font-medium"><a href="{{ route('contracts.show', $contract) }}" class="text-indigo-700 hover:underline">{{ $contract->number }}</a></td>
+                            <td class="px-5 py-3 font-medium"><a href="{{ route('contracts.show', $contract) }}" class="text-blue-700 hover:underline">{{ $contract->number }}</a></td>
                             <td class="px-5 py-3 text-slate-900">{{ $contract->client?->name }}</td>
                             <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $contract->start_date->format('Y-m-d') }} → {{ $contract->end_date?->format('Y-m-d') ?? 'open' }}</td>
                             <td class="px-5 py-3 text-right whitespace-nowrap">{{ Money::format($contract->value, $contract->currency) }}</td>

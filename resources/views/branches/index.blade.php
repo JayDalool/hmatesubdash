@@ -1,6 +1,6 @@
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-600 py-4 px-6 rounded shadow text-white">
+    <div class="bg-gradient-to-r from-sky-600 via-blue-600 to-purple-600 py-4 px-6 rounded shadow text-white">
       <h2 class="font-bold text-xl">Branches for {{ $client->name }}</h2>
     </div>
   </x-slot>
@@ -11,7 +11,7 @@
       <div class="flex justify-between items-center">
         @can('clients.edit')
         <a href="{{ route('branches.create', $client) }}"
-           class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md shadow hover:bg-indigo-700 transition text-sm font-medium">
+           class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md shadow hover:bg-blue-700 transition text-sm font-medium">
           + Add Branch
         </a>
         @endcan
@@ -49,7 +49,7 @@
             <div class="flex justify-end gap-2 p-2 bg-gray-50">
               @can('clients.edit')
               <a href="{{ route('branches.edit', [$client, $branch]) }}"
-                 class="inline-flex items-center px-3 py-1.5 bg-indigo-500 text-white text-xs font-medium rounded hover:bg-indigo-600 transition">
+                 class="inline-flex items-center px-3 py-1.5 bg-blue-500 text-white text-xs font-medium rounded hover:bg-blue-600 transition">
                 ✏️ Edit
               </a>
               @endcan

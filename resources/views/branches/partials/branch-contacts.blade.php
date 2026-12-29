@@ -45,7 +45,7 @@
       @foreach($branch->contacts as $contact)
         <tr class="hover:bg-gray-50">
           <td class="px-6 py-4 font-medium text-gray-800">{{ $contact->name }}</td>
-          <td class="px-6 py-4 text-indigo-600">
+          <td class="px-6 py-4 text-blue-600">
             <a href="mailto:{{ $contact->email }}" class="hover:underline">{{ $contact->email }}</a>
           </td>
           <td class="px-6 py-4">{{ $contact->phone }}</td>
@@ -99,10 +99,10 @@
 </script>
 <style>
   .input {
-    @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500;
+    @apply w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500;
   }
   .btn-primary {
-    @apply bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 font-medium;
+    @apply bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-medium;
   }
   .btn-blue {
     @apply bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600;

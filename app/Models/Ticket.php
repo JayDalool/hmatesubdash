@@ -10,7 +10,7 @@ class Ticket extends Model
     public const OPEN_STATUSES = ['new', 'open', 'in_progress', 'pending_customer'];
 
     public const STATUS_BADGES = [
-        'new' => 'bg-indigo-100 text-indigo-700',
+        'new' => 'bg-violet-100 text-violet-700',
         'open' => 'bg-blue-100 text-blue-700',
         'in_progress' => 'bg-amber-100 text-amber-700',
         'pending_customer' => 'bg-slate-100 text-slate-700',

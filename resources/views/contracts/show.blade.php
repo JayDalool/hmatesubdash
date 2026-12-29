@@ -9,12 +9,12 @@
 <x-page eyebrow="Contract" :title="$contract->number . ' · ' . $contract->client->name"
         :subtitle="$contract->start_date->format('Y-m-d') . ' → ' . ($contract->end_date?->format('Y-m-d') ?? 'open') . ($contract->quotation ? ' · from quotation ' . $contract->quotation->number : '')">
     <x-slot name="actions">
-        <a href="{{ route('clients.show', $contract->client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Client</a>
+        <a href="{{ route('clients.show', $contract->client) }}" class="btn-secondary">Client</a>
         @if($contract->quotation)
-            <a href="{{ route('quotations.show', $contract->quotation) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Quotation</a>
+            <a href="{{ route('quotations.show', $contract->quotation) }}" class="btn-secondary">Quotation</a>
         @endif
         @if($canEdit)
-            <a href="{{ route('contracts.edit', $contract) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">Edit</a>
+            <a href="{{ route('contracts.edit', $contract) }}" class="btn-secondary">Edit</a>
         @endif
     </x-slot>
 
@@ -76,7 +76,7 @@
                             <td class="px-4 py-2"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold {{ $badge }}">{{ ucfirst($state) }}</span></td>
                             @if($canEdit)
                                 <td class="px-4 py-2 text-right whitespace-nowrap">
-                                    <button type="button" class="text-indigo-700 hover:underline" x-on:click="editing = ! editing">Edit</button>
+                                    <button type="button" class="text-blue-700 hover:underline" x-on:click="editing = ! editing">Edit</button>
                                     <form method="POST" action="{{ route('instalments.destroy', $instalment) }}" class="inline" onsubmit="return confirm('Remove this instalment?')">
                                         @csrf @method('DELETE')
                                         <button class="ml-2 text-rose-600 hover:underline">Remove</button>
@@ -173,7 +173,7 @@
                                 <td class="px-4 py-2 text-slate-600">{{ $payment->branch?->name ?? 'Whole client' }}</td>
                                 <td class="px-4 py-2">
                                     @foreach($payment->attachments as $scan)
-                                        <a href="{{ route('attachments.download', $scan) }}" class="text-indigo-700 hover:underline">View</a>
+                                        <a href="{{ route('attachments.download', $scan) }}" class="text-blue-700 hover:underline">View</a>
                                     @endforeach
                                     @if($canPay && $payment->attachments->isEmpty())
                                         <form method="POST" action="{{ route('attachments.store', ['type' => 'payments', 'id' => $payment->id]) }}" enctype="multipart/form-data">
@@ -203,7 +203,7 @@
                         <span class="text-slate-900">{{ $subscription->product?->name }}{{ $subscription->plan ? ' · ' . $subscription->plan->name : '' }} · {{ $subscription->branch?->name ?? 'Whole client' }}</span>
                         <span class="text-slate-600">{{ $subscription->start_date?->format('Y-m-d') }} → {{ $subscription->end_date?->format('Y-m-d') }} · {{ Money::price($subscription->price) }}/{{ $subscription->term === 'annual' ? 'yr' : 'mo' }}
                             <span class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ \App\Models\ClientProductSubscription::statusBadge($subscription->calculated_status) }}">{{ \App\Models\ClientProductSubscription::statusLabel($subscription->calculated_status) }}</span>
-                            @can('subscriptions.edit')<a href="{{ route('licenses.edit', $subscription) }}" class="ml-2 text-indigo-700 hover:underline">Open</a>@endcan
+                            @can('subscriptions.edit')<a href="{{ route('licenses.edit', $subscription) }}" class="ml-2 text-blue-700 hover:underline">Open</a>@endcan
                         </span>
                     </li>
                 @endforeach

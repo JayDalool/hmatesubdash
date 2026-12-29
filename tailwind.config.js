@@ -7,6 +7,8 @@ export default {
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
+        // Status badge classes live in model constants (e.g. Ticket::STATUS_BADGES).
+        './app/**/*.php',
     ],
 
     theme: {

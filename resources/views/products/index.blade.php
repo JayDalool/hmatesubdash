@@ -1,21 +1,20 @@
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p class="text-sm text-blue-100 mb-2">Product Management</p>
-                        <h1 class="text-3xl font-bold tracking-tight">Products</h1>
-                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Product Management</p>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Products</h1>
+                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
                             Manage the systems available in the subscription portal.
                         </p>
                     </div>
 
                     <div class="flex flex-wrap gap-2">
                         @can('products.manage')
-                        <a href="{{ route('products.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('products.create') }}" class="btn-primary">
                             + Add Product
                         </a>
                         @endcan
@@ -47,7 +46,7 @@
                             name="q"
                             value="{{ request('q') }}"
                             placeholder="Search products..."
-                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            class="w-full lg:w-72 rounded-xl border border-slate-300 px-4 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                         />
                         <button type="submit" class="btn-primary btn-sm">Search</button>
                     </form>

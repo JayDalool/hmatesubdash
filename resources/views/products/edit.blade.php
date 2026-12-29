@@ -1,13 +1,12 @@
 <x-app-layout>
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8">
             <div class="w-full space-y-6">
-                <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                    <p class="text-sm text-blue-100 mb-2">Product Management</p>
-                    <h1 class="text-3xl font-bold tracking-tight">Edit Product</h1>
-                    <p class="mt-2 text-sm text-blue-100">Update product details safely.</p>
+                <section>
+                    <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Product Management</p>
+                    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Edit Product</h1>
+                    <p class="mt-1 text-sm text-slate-500">Update product details safely.</p>
                 </section>
 
                 <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 lg:p-8">

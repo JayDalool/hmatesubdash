@@ -7,30 +7,29 @@
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
             {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}
             <x-flash />
-            <section class="rounded-3xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-xl px-6 py-7">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <section>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <p class="text-sm text-blue-100 mb-2">Client Overview</p>
-                        <h1 class="text-3xl font-bold tracking-tight">{{ $client->name }}</h1>
-                        <p class="mt-2 text-sm text-blue-100 max-w-2xl">
+                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Overview</p>
+                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">{{ $client->name }}</h1>
+                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
                             {{ $client->location ?? 'No location set' }}
                         </p>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3">
-                        <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }} bg-white/90">
+                        <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }}">
                             {{ $status }}
                         </span>
-                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary">
                             Timeline
                         </a>
                         @can('clients.edit')
-                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">
+                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary">
                             Edit Client
                         </a>
                         @endcan
@@ -98,7 +97,7 @@
                     @foreach($tabs as $key => $label)
                         <button
                             data-tab="{{ $key }}"
-                            class="tab-btn w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition"
+                            class="tab-btn w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition"
                         >
                             {{ $label }}
                         </button>
@@ -212,7 +211,7 @@
                                                                     'created' => 'bg-emerald-100 text-emerald-700',
                                                                     'edited' => 'bg-amber-100 text-amber-700',
                                                                     'deleted' => 'bg-rose-100 text-rose-700',
-                                                                    'renewed', 'renew' => 'bg-indigo-100 text-indigo-700',
+                                                                    'renewed', 'renew' => 'bg-violet-100 text-violet-700',
                                                                     'suspended' => 'bg-blue-100 text-blue-700',
                                                                     default => 'bg-slate-100 text-slate-700',
                                                                 };
@@ -324,7 +323,7 @@
                                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
                                             <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-5 space-y-3">
                                                 <div class="flex items-center space-x-3">
-                                                    <div class="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-sm font-bold text-indigo-700">
+                                                    <div class="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center text-sm font-bold text-blue-700">
                                                         {{ strtoupper(substr($branch->name, 0, 1)) }}
                                                     </div>
                                                     <div>
@@ -420,10 +419,10 @@
                                                     <span class="text-xs text-slate-500 ml-2">· Inv. {{ $payment->invoice_reference }}</span>
                                                 @endif
                                                 @foreach($payment->attachments as $scan)
-                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-indigo-700 hover:underline ml-2">· Scan</a>
+                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-blue-700 hover:underline ml-2">· Scan</a>
                                                 @endforeach
                                                 @if($payment->branch)
-                                                    <span class="text-xs italic text-indigo-600 ml-2">→ {{ $payment->branch->name }}</span>
+                                                    <span class="text-xs italic text-blue-600 ml-2">→ {{ $payment->branch->name }}</span>
                                                 @endif
                                             </span>
                                             <span class="flex items-start gap-3">

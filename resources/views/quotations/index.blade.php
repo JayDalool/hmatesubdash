@@ -1,7 +1,7 @@
 <x-page eyebrow="Commercial" title="Quotations" subtitle="Proposals sent to clients. Accepting one creates the contract and its subscriptions.">
     @can('commercial.edit')
         <x-slot name="actions">
-            <a href="{{ route('quotations.create') }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ New Quotation</a>
+            <a href="{{ route('quotations.create') }}" class="btn-primary">+ New Quotation</a>
         </x-slot>
     @endcan
 
@@ -34,7 +34,7 @@
                 <tbody>
                     @forelse($quotations as $quotation)
                         <tr class="border-t border-slate-100 hover:bg-slate-50">
-                            <td class="px-5 py-3 font-medium"><a href="{{ route('quotations.show', $quotation) }}" class="text-indigo-700 hover:underline">{{ $quotation->number }}</a></td>
+                            <td class="px-5 py-3 font-medium"><a href="{{ route('quotations.show', $quotation) }}" class="text-blue-700 hover:underline">{{ $quotation->number }}</a></td>
                             <td class="px-5 py-3 text-slate-900">{{ $quotation->client?->name }}</td>
                             <td class="px-5 py-3 text-slate-600">{{ $quotation->issue_date->format('Y-m-d') }}</td>
                             <td class="px-5 py-3 text-slate-600">{{ $quotation->valid_until?->format('Y-m-d') ?? '—' }}</td>

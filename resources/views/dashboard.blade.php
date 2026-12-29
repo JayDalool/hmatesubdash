@@ -17,7 +17,6 @@
     @endphp
 
     <div class="flex min-h-screen bg-slate-50">
-        @include('layouts.sidebar')
 
         <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-8">
             {{-- The client cards below have a Delete button; a refused delete comes back here. --}}

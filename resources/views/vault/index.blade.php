@@ -1,7 +1,7 @@
 <x-page eyebrow="Technical" title="Credential vault" subtitle="Passwords and keys are encrypted and never shown in lists. Revealing one asks for your password again and is logged.">
     @can('credentials.edit')
         <x-slot name="actions">
-            <a href="{{ route('vault.create', ['client_id' => request('client_id')]) }}" class="btn-secondary !bg-white !text-indigo-700 hover:!bg-slate-100">+ Add credential</a>
+            <a href="{{ route('vault.create', ['client_id' => request('client_id')]) }}" class="btn-primary">+ Add credential</a>
         </x-slot>
     @endcan
 
@@ -38,10 +38,10 @@
                             <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $credential->secret_changed_at?->format('Y-m-d') ?? '—' }}</td>
                             <td class="px-5 py-3 text-right whitespace-nowrap">
                                 @can('vault.reveal')
-                                    <a href="{{ route('vault.reveal', $credential) }}" class="text-indigo-700 hover:underline">Reveal</a>
+                                    <a href="{{ route('vault.reveal', $credential) }}" class="text-blue-700 hover:underline">Reveal</a>
                                 @endcan
                                 @can('credentials.edit')
-                                    <a href="{{ route('vault.edit', $credential) }}" class="ml-3 text-indigo-700 hover:underline">Edit</a>
+                                    <a href="{{ route('vault.edit', $credential) }}" class="ml-3 text-blue-700 hover:underline">Edit</a>
                                 @endcan
                             </td>
                         </tr>

@@ -11,7 +11,7 @@ class Lead extends Model
 
     public const BADGES = [
         'new' => 'bg-sky-100 text-sky-700',
-        'contacted' => 'bg-indigo-100 text-indigo-700',
+        'contacted' => 'bg-blue-100 text-blue-700',
         'negotiation' => 'bg-violet-100 text-violet-700',
         'follow_up' => 'bg-amber-100 text-amber-800',
         'won' => 'bg-emerald-100 text-emerald-700',
