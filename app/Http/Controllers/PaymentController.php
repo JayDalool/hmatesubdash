@@ -16,7 +16,7 @@ class PaymentController extends Controller
     public function store(Request $request, Client $client)
     {
         $data = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => 'required|numeric|min:0.01|max:99999999.99', // decimal(10,2)
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:100',
@@ -60,14 +60,14 @@ class PaymentController extends Controller
         }
 
         return isset($data['branch_id'])
-            ? redirect()->route('branches.show', [$client, $data['branch_id']])->with('success', 'Branch payment recorded.')
+            ? redirect()->route('branches.show', [$client, $data['branch_id'], 'tab' => 'payments'])->with('success', 'Branch payment recorded.')
             : redirect()->route('clients.show', $client)->with('success', 'Client payment recorded.');
     }
 
     public function update(Request $request, Payment $payment)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => 'required|numeric|min:0.01|max:99999999.99', // decimal(10,2)
             'paid_at' => 'required|date',
             'method' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:100',

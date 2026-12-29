@@ -27,7 +27,7 @@
                     <input type="hidden" name="_form" value="payment">
                     <div>
                         <label for="payment-amount" class="{{ $label }}">Amount</label>
-                        <input id="payment-amount" name="amount" type="number" step="0.01" min="0.01" value="{{ $old('amount') }}" class="{{ $input }}" required>
+                        <input id="payment-amount" name="amount" type="number" step="0.01" min="0.01" max="99999999.99" value="{{ $old('amount') }}" class="{{ $input }}" required>
                     </div>
                     <div>
                         <label for="payment-paid-at" class="{{ $label }}">Paid on</label>

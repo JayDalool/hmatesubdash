@@ -114,7 +114,7 @@ class ClientProductSubscriptionController extends Controller
             'start_date' => ['nullable', 'date'],
             // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
             'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
-            'price' => ['nullable', 'numeric', 'min:0'],
+            'price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'], // decimal(10,2)
             'notes' => ['nullable', 'string'],
         ], [], self::ATTRIBUTES);
 
@@ -173,7 +173,7 @@ class ClientProductSubscriptionController extends Controller
             'start_date' => ['nullable', 'date'],
             // A list for the start date (start_date[]=x) is refused by its own rule; compared with, it is an error.
             'end_date' => ['nullable', 'date', Rule::when(! is_array($request->input('start_date')), 'after_or_equal:start_date')],
-            'price' => ['nullable', 'numeric', 'min:0'],
+            'price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'], // decimal(10,2)
             'notes' => ['nullable', 'string'],
             'status' => ['nullable', 'in:active,expiring,expired,suspended,cancelled,terminated'],
             'term' => ['nullable', Rule::in(['monthly', 'annual'])],

@@ -107,7 +107,7 @@
                 'border-black/[.14] focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600' => ! $error('unit_price'),
             ])>
                 <span id="{{ $id('unit_price') }}-currency" class="grid place-items-center bg-gray-100 px-2.5 text-[13px] text-gray-600">{{ $currency }}</span>
-                <input type="number" step="0.01" min="0" id="{{ $id('unit_price') }}" name="items[{{ $i }}][unit_price]" value="{{ $line['unit_price'] }}" placeholder="0.00" required
+                <input type="number" step="0.01" min="0" max="9999999999.99" id="{{ $id('unit_price') }}" name="items[{{ $i }}][unit_price]" value="{{ $line['unit_price'] }}" placeholder="0.00" required
                        x-model.number="unit_price"
                        aria-describedby="{{ $id('unit_price') }}-currency{{ $error('unit_price') ? ' ' . $id('unit_price') . '-error' : '' }}" @if($error('unit_price')) aria-invalid="true" @endif
                        class="h-[34px] min-w-0 flex-1 border-0 px-2.5 text-right text-sm tabular-nums text-gray-900 placeholder:text-gray-400 focus:ring-0">

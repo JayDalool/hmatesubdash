@@ -5,6 +5,7 @@ use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\SubscriptionPriceHistory;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 // The branch page and the client's price history page in the redesigned look: what each role sees,
 // which tab opens, and none of the old gradient header.
@@ -93,6 +94,31 @@ test('the branch page hides what a role may not use', function () {
         ->assertDontSee('branch-host-marker')->assertDontSee($dbForm, false);
 });
 
+// No built-in role has payments.view without payments.edit, so single granted permissions pin the check.
+test('branch payments can be changed only with payments.edit', function () {
+    $w = branchPagesWorld();
+    $page = route('branches.show', [$w['client'], $w['branch'], 'tab' => 'payments']);
+    $panel = fn () => Str::betweenFirst($this->get($page)->assertOk()->getContent(), 'id="panel-payments"', 'id="panel-subscription"');
+    $controls = [
+        'id="show-payment-form"',
+        'action="' . route('clients.payments.store', $w['client']) . '"',
+        '<span class="sr-only">Actions</span>',
+        'Edit<span class="sr-only">: payment of 10 Jan 2027</span>',
+        'action="' . route('payments.update', $w['payment']) . '"',
+        'action="' . route('payments.destroy', $w['payment']) . '"',
+    ];
+
+    $this->actingAs(User::factory()->role('viewer')->create(['granted_permissions' => ['payments.view']]));
+    $html = $panel();
+    expect($html)->toContain('4,321.99');
+    foreach ($controls as $control) {
+        expect($html)->not->toContain($control);
+    }
+
+    $this->actingAs(User::factory()->role('viewer')->create(['granted_permissions' => ['payments.view', 'payments.edit']]));
+    expect($panel())->toContain(...$controls);
+});
+
 test('the branch page opens the tab the address or a redirect asks for', function () {
     $w = branchPagesWorld();
     $page = route('branches.show', [$w['client'], $w['branch']]);
@@ -125,6 +151,21 @@ test('the DB info tab opens after saving the branch database details', function 
     expect(branchPagesOpenPanels($html))->toBe(['panel-db']);
 });
 
+test('a payment added on the branch page lands on the Payments tab', function () {
+    $w = branchPagesWorld();
+    $page = route('branches.show', [$w['client'], $w['branch']]);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $html = $this->from($page)->followingRedirects()
+        ->post(route('clients.payments.store', $w['client']), ['branch_id' => $w['branch']->id, 'amount' => 25, 'paid_at' => '2027-01-02'])
+        ->assertOk()->assertSee('Branch payment recorded.')->getContent();
+    expect(branchPagesOpenPanels($html))->toBe(['panel-payments']);
+
+    // A payment without a branch still goes to the client page.
+    $this->from($page)->post(route('clients.payments.store', $w['client']), ['amount' => 25, 'paid_at' => '2027-01-02'])
+        ->assertRedirect(route('clients.show', $w['client']));
+});
+
 // The old button printed the values into a quoted JavaScript string, which an apostrophe in a name broke.
 test('the share button passes the contact as JSON', function () {
     $w = branchPagesWorld();
@@ -133,6 +174,20 @@ test('the share button passes the contact as JSON', function () {
     $this->get(route('branches.show', [$w['client'], $w['branch']]))->assertOk()
         ->assertSee('onclick="shareContact(JSON.parse(', false)
         ->assertDontSee("shareContact('", false);
+});
+
+test('a contact without an email has no Email link on the branch page or the client page', function () {
+    $w = branchPagesWorld();
+    $w['client']->contacts()->create(['name' => 'Sam Phone', 'phone' => '204-555-0100', 'branch_id' => $w['branch']->id]);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $this->get(route('branches.show', [$w['client'], $w['branch'], 'tab' => 'contacts']))->assertOk()
+        ->assertSee('<a href="mailto:dana@example.com" class="', false)->assertSee('>Email<span class="sr-only">: Dana O&#039;Hara</span></a>', false)
+        ->assertDontSee('href="mailto:"', false)->assertDontSee('Email<span class="sr-only">: Sam Phone</span>', false);
+
+    $this->get(route('clients.show', [$w['client'], 'tab' => 'people']))->assertOk()
+        ->assertSee('<a href="mailto:dana@example.com"', false)->assertSee('Sam Phone')
+        ->assertDontSee('href="mailto:"', false);
 });
 
 test('the price history page shows the form and the delete button by permission', function () {
@@ -175,6 +230,20 @@ test('a refused price change says why on the price history page', function () {
     $this->from($page)->followingRedirects()->post(route('subscription-history.store', $client), ['new_price' => 'abc', 'reason' => 'Review'])->assertOk()
         ->assertSee('The new price field must be a number.')
         ->assertSee('value="abc"', false)->assertSee('>Review</textarea>', false);
+});
+
+test('a price change refused for want of a subscription keeps what was typed', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'South', 'location' => 'Selkirk']);
+    $page = route('subscription-history.index', $client);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $this->from($page)->followingRedirects()
+        ->post(route('subscription-history.store', $client), ['branch_id' => $branch->id, 'new_price' => '149.50', 'reason' => 'Second workstation'])->assertOk()
+        ->assertSee('There is no subscription to change the price of.')
+        ->assertSee('<option value="' . $branch->id . '" selected>South</option>', false)
+        ->assertSee('value="149.50"', false)->assertSee('>Second workstation</textarea>', false);
+    expect(SubscriptionPriceHistory::count())->toBe(0);
 });
 
 test('neither page carries the old gradient header', function () {

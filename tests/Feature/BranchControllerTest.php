@@ -128,7 +128,7 @@ class BranchControllerTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         $this->post(route('clients.payments.store', $client), ['branch_id' => $branch->id, 'amount' => 25, 'paid_at' => '2027-01-02'])
-            ->assertRedirect(route('branches.show', [$client, $branch]));
+            ->assertRedirect(route('branches.show', [$client, $branch, 'tab' => 'payments']));
         $this->get(route('branches.show', [$client, $branch]))->assertSee('Branch payment recorded.');
 
         $this->from(route('branches.show', [$client, $branch]))

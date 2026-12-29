@@ -3,6 +3,8 @@
 use App\Models\Client;
 use App\Models\SubscriptionPriceHistory;
 use App\Models\User;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Spatie\Activitylog\Models\Activity;
 
 function priceHistoryEntry(Client $client, array $attributes = []): SubscriptionPriceHistory
@@ -84,4 +86,19 @@ test('the client page links to the price history page', function () {
         ->get(route('clients.show', $client))
         ->assertOk()
         ->assertSee(route('subscription-history.index', $client));
+});
+
+// $dates did nothing in Laravel 12, so changed_at used to come back as the database string.
+test('changed_at reads as a date, and a deleted entry logs it as it is stored', function () {
+    Carbon::setTestNow('2027-03-15 10:00:00');
+    $client = Client::factory()->create();
+    $entry = priceHistoryEntry($client);
+
+    expect($entry->fresh()->changed_at)->toBeInstanceOf(CarbonInterface::class)
+        ->and($entry->fresh()->changed_at->toDateTimeString())->toBe('2027-03-15 10:00:00');
+
+    $this->actingAs(User::factory()->create())->delete(route('subscription-history.destroy', [$client, $entry]))->assertRedirect();
+    expect(Activity::where('log_name', 'subscription-history')->sole()->properties['deleted']['changed_at'])->toBe('2027-03-15 10:00:00');
+
+    Carbon::setTestNow();
 });

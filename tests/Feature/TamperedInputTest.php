@@ -265,7 +265,7 @@ test('the sign-in and confirm-password forms refuse a list', function () {
 });
 
 // The profile email guard skips lowercase for a list only; a refused string shows every rule it fails.
-test('a refused profile email string shows each message it shows on main', function (string $email, array $messages) {
+test('a refused profile email string shows every message it fails', function (string $email, array $messages) {
     $user = User::factory()->create(['email' => 'avery@example.com']);
 
     $this->actingAs($user)->from(route('profile.edit'))->patch(route('profile.update'), ['name' => 'Avery', 'email' => $email])

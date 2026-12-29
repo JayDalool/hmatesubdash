@@ -58,7 +58,7 @@ class SubscriptionLifecycleController extends Controller
                 'nullable', 'required_if:action,change_plan', 'integer',
                 Rule::exists('subscription_plans', 'id')->where('product_id', $license->product_id),
             ],
-            'new_price' => 'nullable|numeric|min:0',
+            'new_price' => 'nullable|numeric|min:0|max:99999999.99', // the license price, decimal(10,2)
         ], [
             'reason.required_unless' => 'Give a reason for this change.',
             'new_plan_id.required_if' => 'Choose the new plan.',
