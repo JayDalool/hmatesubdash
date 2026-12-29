@@ -711,7 +711,9 @@ test('one currency: new quotations and contracts take the Settings currency, exi
     ])->assertSessionHasNoErrors();
     expect($contract->fresh()->currency)->toBe('JOD')->and((float) $contract->fresh()->value)->toBe(600.0);
 
-    $this->get(route('contracts.create'))->assertOk()->assertSee('value="USD"', false);
+    // The new contract's value is in the Settings currency, shown beside the amount.
+    expect($this->get(route('contracts.create'))->assertOk()->getContent())->toMatch('~<span id="value-currency"[^>]*>USD</span>~');
+    expect($this->get(route('contracts.edit', $contract))->assertOk()->getContent())->toMatch('~<span id="value-currency"[^>]*>JOD</span>~');
 });
 
 test('a payment can carry an invoice number and a scan, added now or later', function () {

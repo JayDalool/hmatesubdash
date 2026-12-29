@@ -208,6 +208,10 @@ class ContractController extends Controller
         ], [
             'status_reason.required_if' => 'Give a reason when a contract is cancelled or terminated.',
             'client_id.in' => 'This contract has payments, subscriptions or a quotation for this client, so its client cannot change.',
+        ], [
+            'client_id' => 'client',
+            'status_reason' => 'reason',
+            'notes' => 'internal notes',
         ]);
     }
 
