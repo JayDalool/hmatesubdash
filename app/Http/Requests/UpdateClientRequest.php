@@ -13,7 +13,8 @@ class UpdateClientRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'nullable|string|max:255',
+            // clients.name cannot be empty: as on Add client.
+            'name' => 'required|string|max:255',
             'location' => 'nullable|string|max:255',
         ];
     }
