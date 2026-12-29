@@ -142,3 +142,18 @@ test('the branches list shows the last page for a page past the end', function (
         ->assertSeeText('Showing 26–27 of 27');
     expect(collect($page->viewData('branches')->items())->map(fn ($row) => $row['branch']->name)->all())->toBe(['Zone 26', 'Zone 27']);
 });
+
+test('the branch page links to Edit branch for clients.edit only', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North']);
+    $link = 'href="' . e(route('branches.edit', [$client, $branch])) . '"';
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs(followupsUser($role))->get(route('branches.show', [$client, $branch]))->assertOk()
+            ->assertSee($link, false)->assertSeeText('Edit branch');
+    }
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(followupsUser($role))->get(route('branches.show', [$client, $branch]))->assertOk()
+            ->assertDontSee($link, false)->assertDontSeeText('Edit branch');
+    }
+});
