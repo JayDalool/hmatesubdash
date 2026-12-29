@@ -269,3 +269,28 @@ test('the clients list runs the same number of queries for few and for many clie
     $add(10);
     expect($count())->toBe($small);
 });
+
+test('a client is deleted from its edit page, only by users with clients.delete', function () {
+    $client = Client::factory()->create(['name' => 'Delete Me Clinic']);
+    // The update form posts to the same address; the delete form is the one with DELETE.
+    $deleteForm = 'action="' . route('clients.destroy', $client) . '" class="mt-3"';
+
+    // Staff edit clients but may not delete them.
+    $this->actingAs(lpUser('staff'));
+    $this->get(route('clients.edit', $client))->assertOk()->assertDontSee('Delete client')->assertDontSee('value="DELETE"', false);
+
+    $this->actingAs(lpUser('admin'));
+    $this->get(route('clients.edit', $client))->assertOk()
+        ->assertSee('Delete client')->assertSee($deleteForm, false)->assertSee('value="DELETE"', false)
+        ->assertSee('This cannot be undone.');
+
+    // A refused delete comes back to the edit page and says why.
+    lpTicket($client);
+    $this->from(route('clients.edit', $client))->delete(route('clients.destroy', $client))->assertRedirect(route('clients.edit', $client));
+    $this->get(route('clients.edit', $client))->assertSee('cannot be deleted while they exist');
+
+    Ticket::query()->delete();
+    $this->from(route('clients.edit', $client))->delete(route('clients.destroy', $client))->assertRedirect(route('clients.index'));
+    $this->get(route('clients.index'))->assertSee('Client deleted.');
+    expect(Client::find($client->id))->toBeNull();
+});

@@ -634,9 +634,9 @@ test('a client with quotations, contracts or payments cannot be deleted', functi
         ->assertSessionHas('error', fn ($message) => str_contains($message, '1 contract and 1 payment'));
     expect(Client::find($this->client->id))->not->toBeNull();
 
-    // The clients list has a Delete button too; the refusal shows there.
-    $this->from(route('clients.index'))->delete(route('clients.destroy', $this->client))->assertRedirect(route('clients.index'));
-    $this->get(route('clients.index'))->assertSee('cannot be deleted while they exist');
+    // Delete is on the client's edit page; the refusal shows there.
+    $this->from(route('clients.edit', $this->client))->delete(route('clients.destroy', $this->client))->assertRedirect(route('clients.edit', $this->client));
+    $this->get(route('clients.edit', $this->client))->assertSee('cannot be deleted while they exist');
 });
 
 test('payments on the client and contract pages can be edited and deleted by payment editors only', function () {
