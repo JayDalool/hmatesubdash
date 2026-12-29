@@ -2,6 +2,8 @@
 
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\Contract;
+use App\Models\Payment;
 use App\Models\Ticket;
 use App\Models\User;
 use Carbon\Carbon;
@@ -26,6 +28,31 @@ function l2Ticket(Client $client, array $attributes = []): Ticket
     $ticket->forceFill($attributes + ['number' => Ticket::nextNumber(), 'created_at' => now()->subHour(), 'last_activity_at' => now()->subHour()])->save();
 
     return $ticket;
+}
+
+// A contract with its instalments ([due date, amount]) and payments ([date, amount]).
+function l2Contract(Client $client, float $value, array $instalments = [], array $payments = [], array $attributes = []): Contract
+{
+    $contract = new Contract($attributes + [
+        'client_id' => $client->id, 'status' => 'active', 'issue_date' => '2027-01-01',
+        'start_date' => '2027-01-01', 'value' => $value, 'currency' => 'USD',
+    ]);
+    $contract->number = Contract::nextNumber();
+    $contract->save();
+    foreach ($instalments as [$due, $amount]) {
+        $contract->instalments()->create(['due_date' => $due, 'amount' => $amount]);
+    }
+    foreach ($payments as [$paid, $amount]) {
+        Payment::create(['client_id' => $client->id, 'contract_id' => $contract->id, 'amount' => $amount, 'currency' => $contract->currency, 'paid_at' => $paid]);
+    }
+
+    return $contract;
+}
+
+// Numbers of the records on the page, in order: tickets, or the contracts' rows.
+function l2ContractNumbers($response): array
+{
+    return collect($response->viewData('contracts')->items())->map(fn ($row) => $row['contract']->number)->all();
 }
 
 // Numbers of the tickets on the page, in order.
@@ -239,4 +266,154 @@ test('the tickets list runs the same number of queries for few and for many tick
     $small = l2Queries($this, route('tickets.index'));
     $add(10);
     expect(l2Queries($this, route('tickets.index')))->toBe($small);
+});
+
+test('the contracts list shows number and period, client, value and paid, balance, overdue, next due and status', function () {
+    $northgate = Client::factory()->create(['name' => 'Northgate Dental']);
+    // 12,000 in four instalments; 3,000 paid, so the second one (1 Feb) is overdue and next.
+    l2Contract($northgate, 12000, [['2027-01-01', 3000], ['2027-02-01', 3000], ['2027-04-01', 3000], ['2027-07-01', 3000]], [['2027-01-02', 3000]],
+        ['start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
+    l2Contract(Client::factory()->create(['name' => 'Cedar Pharmacy']), 500, [['2027-06-01', 500]], [], ['status' => 'draft', 'start_date' => '2027-03-01', 'currency' => 'JOD']);
+    l2Contract(Client::factory()->create(['name' => 'Harbor Physio']), 900, [['2026-11-01', 900]], [], ['status' => 'cancelled', 'status_reason' => 'Closed', 'start_date' => '2026-10-01']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('contracts.index'))->assertOk()
+        ->assertSeeText('3 contracts · 2 open')
+        ->assertSeeInOrder(['Contract', 'Client', 'Value', 'Balance', 'Overdue', 'Next due', 'Status'])
+        // Latest start first.
+        ->assertSeeInOrder(['C-2027-0002', 'C-2027-0001', 'C-2027-0003'])
+        ->assertSeeText('1 Jan 2027 – 31 Dec 2027')
+        ->assertSeeText('1 Mar 2027 – no end date')
+        ->assertSeeText('Northgate Dental')
+        ->assertSeeText('12,000.00 USD')
+        ->assertSeeText('3,000.00 paid')
+        ->assertSeeText('9,000.00 USD')
+        ->assertSeeText('1 Feb 2027')
+        ->assertSeeText('500.00 JOD')
+        ->assertSeeText('Draft')
+        ->assertSeeText('Cancelled')
+        // Totals cover the draft and active ones, per currency: not the cancelled 900.
+        ->assertSeeText('Open contract value')
+        ->assertSeeText('500.00 JOD · 12,000.00 USD')
+        ->assertSeeText('0.00 JOD · 3,000.00 USD')
+        ->assertSee(route('contracts.show', Contract::where('value', 12000)->sole()))
+        ->assertDontSee('value="DELETE"', false);
+});
+
+test('contracts are for commercial.view roles, and New contract only for commercial.edit', function () {
+    $contract = l2Contract(Client::factory()->create(), 100);
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('contracts.index'))->assertOk()->assertSeeText($contract->number)->assertSee(route('contracts.create'))
+            ->assertDontSee(route('contracts.edit', $contract));
+    }
+
+    $this->actingAs(l2User('staff', ['revoked_permissions' => ['commercial.edit']]));
+    $this->get(route('contracts.index'))->assertOk()->assertDontSee(route('contracts.create'));
+
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(l2User($role));
+        $this->get(route('contracts.index'))->assertForbidden();
+    }
+
+    // Edit and Delete are on the contract's own page, for commercial.edit only.
+    $this->actingAs(l2User('admin'));
+    $this->get(route('contracts.show', $contract))->assertSee(route('contracts.edit', $contract))->assertSeeText('Delete contract');
+    $this->actingAs(l2User('staff', ['revoked_permissions' => ['commercial.edit']]));
+    $this->get(route('contracts.show', $contract))->assertDontSee(route('contracts.edit', $contract))->assertDontSeeText('Delete contract');
+});
+
+test('the contract views are the statuses and Overdue, with counts, and the old status and overdue addresses lead to them', function () {
+    $client = Client::factory()->create();
+    $late = l2Contract($client, 1000, [['2027-02-01', 1000]]);
+    $draft = l2Contract($client, 200, [['2027-06-01', 200]], [], ['status' => 'draft']);
+    $done = l2Contract($client, 300, [['2027-01-01', 300]], [['2027-01-01', 300]], ['status' => 'completed']);
+
+    $this->actingAs(l2User('staff'));
+    $this->get(route('contracts.index'))->assertOk()
+        ->assertViewHas('views', fn ($v) => $v['all'][1] === 3 && $v['overdue'][1] === 1 && $v['active'][1] === 1 && $v['draft'][1] === 1
+            && $v['completed'][1] === 1 && $v['cancelled'][1] === 0 && $v['terminated'][1] === 0);
+
+    expect(l2ContractNumbers($this->get(route('contracts.index', ['view' => 'overdue']))))->toBe([$late->number])
+        ->and(l2ContractNumbers($this->get(route('contracts.index', ['view' => 'draft']))))->toBe([$draft->number])
+        ->and(l2ContractNumbers($this->get(route('contracts.index', ['view' => 'completed']))))->toBe([$done->number]);
+
+    // Totals follow the view: a completed contract is not open, so nothing is totalled.
+    $this->get(route('contracts.index', ['view' => 'completed']))->assertViewHas('totals', fn ($t) => $t['value'] === []);
+
+    $this->get(route('contracts.index', ['status' => 'draft', 'q' => 'C-']))->assertRedirect(route('contracts.index', ['q' => 'C-', 'view' => 'draft']));
+    $this->get(route('contracts.index', ['overdue' => 1]))->assertRedirect(route('contracts.index', ['view' => 'overdue']));
+});
+
+test('contracts are searched by number and client and filtered by client', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $oak = Client::factory()->create(['name' => 'Oakwood Health']);
+    $a = l2Contract($cedar, 100);
+    $b = l2Contract($oak, 200);
+    Client::factory()->create(['name' => 'No Contracts Clinic']);
+
+    $this->actingAs(l2User('staff'));
+    expect(l2ContractNumbers($this->get(route('contracts.index', ['q' => 'cedar']))))->toBe([$a->number])
+        ->and(l2ContractNumbers($this->get(route('contracts.index', ['q' => $b->number]))))->toBe([$b->number])
+        ->and(l2ContractNumbers($this->get(route('contracts.index', ['client_id' => $oak->id]))))->toBe([$b->number])
+        // An id that is not one of the choices is ignored.
+        ->and(l2ContractNumbers($this->get(route('contracts.index', ['client_id' => 'x']))))->toHaveCount(2);
+
+    // Only clients with contracts are offered.
+    $this->get(route('contracts.index'))->assertSeeText('Oakwood Health')->assertDontSeeText('No Contracts Clinic');
+    $this->get(route('contracts.index', ['q' => 'nothing']))->assertSeeText('No contracts match “nothing”.')->assertSeeText('Clear filters');
+});
+
+test('contracts sort by start, client, value, balance, overdue and next due, and an unknown sort falls back to start', function () {
+    $zeta = Client::factory()->create(['name' => 'Zeta Clinic']);
+    $alpha = Client::factory()->create(['name' => 'Alpha Lab']);
+    // Big: 5,000, 1,000 overdue, next due 1 Feb. Small: 800, nothing due before June. Paid: nothing left.
+    $big = l2Contract($zeta, 5000, [['2027-02-01', 1000], ['2027-08-01', 4000]], [], ['start_date' => '2027-01-01']);
+    $small = l2Contract($alpha, 800, [['2027-06-01', 800]], [], ['start_date' => '2027-02-01']);
+    $paid = l2Contract($alpha, 2000, [['2027-01-01', 2000]], [['2027-01-01', 2000]], ['start_date' => '2026-06-01']);
+
+    $this->actingAs(l2User('staff'));
+    $list = fn (array $query = []) => l2ContractNumbers($this->get(route('contracts.index', $query)));
+
+    expect($list())->toBe([$small->number, $big->number, $paid->number])
+        ->and($list(['sort' => 'start', 'dir' => 'asc']))->toBe([$paid->number, $big->number, $small->number])
+        ->and($list(['sort' => 'client']))->toBe([$small->number, $paid->number, $big->number]) // ties: latest start first
+        ->and($list(['sort' => 'value']))->toBe([$big->number, $paid->number, $small->number])
+        ->and($list(['sort' => 'balance']))->toBe([$big->number, $small->number, $paid->number])
+        ->and($list(['sort' => 'overdue']))->toBe([$big->number, $small->number, $paid->number])
+        // Nothing left to pay goes last both ways.
+        ->and($list(['sort' => 'next']))->toBe([$big->number, $small->number, $paid->number])
+        ->and($list(['sort' => 'next', 'dir' => 'desc']))->toBe([$small->number, $big->number, $paid->number])
+        ->and($list(['sort' => 'number', 'dir' => 'up']))->toBe([$small->number, $big->number, $paid->number]);
+
+    $this->get(route('contracts.index', ['sort' => 'overdue']))->assertSee('aria-sort="descending"', false)->assertSeeText('Most overdue first');
+});
+
+test('the contracts list shows 25 per page and its page links keep the view, search and sort', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    foreach (range(1, 26) as $i) {
+        l2Contract($client, 100 + $i, [], [], ['start_date' => now()->subDays($i)->toDateString()]);
+    }
+
+    $this->actingAs(l2User('staff'));
+    $query = ['view' => 'active', 'q' => 'Cedar', 'sort' => 'value', 'dir' => 'asc'];
+    $first = $this->get(route('contracts.index', $query))->assertOk()->assertSeeText('Showing 1–25 of 26');
+    $first->assertSee(e(route('contracts.index', $query + ['page' => 2])), false);
+    expect(l2ContractNumbers($this->get(route('contracts.index', $query + ['page' => 2]))))->toBe([Contract::where('value', 126)->value('number')]);
+});
+
+test('the contracts list runs the same number of queries for few and for many contracts', function () {
+    $add = function (int $n) {
+        foreach (range(1, $n) as $i) {
+            l2Contract(Client::factory()->create(), 1000, [['2027-02-01', 500], ['2027-06-01', 500]], [['2027-01-15', 200]]);
+        }
+    };
+
+    $this->actingAs(l2User('admin'));
+    $add(2);
+    l2Queries($this, route('contracts.index'));
+    $small = l2Queries($this, route('contracts.index'));
+    $add(10);
+    expect(l2Queries($this, route('contracts.index')))->toBe($small);
 });

@@ -207,7 +207,9 @@ test('the contracts list totals each currency separately and can show overdue on
         ->assertSee('C-2027-0003') // listed, but cancelled contracts are left out of the totals
         ->assertDontSee('1,999.00 USD');
 
-    $page = $this->get(route('contracts.index', ['overdue' => 1]))->assertOk();
+    // "Overdue only" is the Overdue view now; the old address leads to it.
+    $this->get(route('contracts.index', ['overdue' => 1]))->assertRedirect(route('contracts.index', ['view' => 'overdue']));
+    $page = $this->get(route('contracts.index', ['view' => 'overdue']))->assertOk();
     $page->assertSee('C-2027-0001')->assertDontSee('C-2027-0002');
 });
 
