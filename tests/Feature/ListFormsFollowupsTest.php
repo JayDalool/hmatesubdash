@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AccessRequest;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Ticket;
@@ -156,4 +157,20 @@ test('the branch page links to Edit branch for clients.edit only', function () {
         $this->actingAs(followupsUser($role))->get(route('branches.show', [$client, $branch]))->assertOk()
             ->assertDontSee($link, false)->assertDontSeeText('Edit branch');
     }
+});
+
+test('the dashboard links the waiting live-access requests to the Waiting for approval view', function () {
+    $client = Client::factory()->create();
+    $tech = followupsUser('technical');
+    $access = new AccessRequest(['client_id' => $client->id, 'environment' => 'production', 'reason' => 'Check printer', 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]);
+    $access->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id, 'status' => 'pending'])->save();
+
+    $page = $this->actingAs($tech)->get(route('dashboard'))->assertOk();
+    $dom = new DOMDocument;
+    @$dom->loadHTML($page->getContent());
+    $href = fn (string $text) => (new DOMXPath($dom))->query("//a[normalize-space(.)='{$text}']")->item(0)?->getAttribute('href');
+
+    expect($href('1 waiting'))->toBe(route('access.index', ['view' => 'pending']))
+        ->and($href('0 sessions live'))->toBe(route('access.index'));
+    expect($this->get($href('1 waiting'))->assertOk()->viewData('view'))->toBe('pending');
 });
