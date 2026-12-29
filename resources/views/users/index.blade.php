@@ -1,64 +1,78 @@
+{{-- Users. Rows from UserController::index; the page, adding and opening a user need users.manage. --}}
+@use('App\Support\ListPage')
 <x-app-layout>
-    <div class="flex min-h-screen bg-slate-50">
+    @php
+        $notes = [
+            'name' => ['asc' => 'Sorted by name', 'desc' => 'Sorted by name, Z to A'],
+            'email' => ['asc' => 'Sorted by email', 'desc' => 'Sorted by email, Z to A'],
+        ];
+        $total = $views['all'][1];
+        $filters = $search !== '' || $role;
+        $filtered = $filters || $view !== 'all';
+    @endphp
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            <section>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Access Control</p>
-                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Users</h1>
-                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
-                            Each user has a role. Individual permissions can be added or removed on top of the role.
-                        </p>
-                    </div>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash />
 
-                    <div class="flex flex-wrap gap-2">
-                        <a href="{{ route('users.create') }}" class="btn-primary">
-                            + Add User
-                        </a>
-                    </div>
-                </div>
-            </section>
+        <x-list.header title="Users" :count="$total . ' ' . Str::plural('user', $total) . ' · ' . $views['disabled'][1] . ' disabled'">
+            <x-slot:actions>
+                <a href="{{ route('users.create') }}" class="btn-primary">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Add user</a>
+            </x-slot:actions>
+        </x-list.header>
 
-            @if(session('success'))
-                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {{ session('success') }}
-                </div>
-            @endif
+        <div class="space-y-3">
+            <x-list.views :views="$views" :current="$view" label="Users by status" />
 
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-slate-50 text-left text-slate-500">
-                        <tr>
-                            <th class="px-4 py-3 font-semibold">Name</th>
-                            <th class="px-4 py-3 font-semibold">Email</th>
-                            <th class="px-4 py-3 font-semibold">Role</th>
-                            <th class="px-4 py-3 font-semibold">Individual changes</th>
-                            <th class="px-4 py-3"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($users as $user)
-                            @php
-                                $changes = count($user->granted_permissions ?? []) + count($user->revoked_permissions ?? []);
-                            @endphp
-                            <tr class="border-t border-slate-100">
-                                <td class="px-4 py-3 font-semibold text-slate-900">{{ $user->name }}</td>
-                                <td class="px-4 py-3 text-slate-600">{{ $user->email }}</td>
-                                <td class="px-4 py-3">
-                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $user->isDisabled() ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700' }}">
-                                        {{ $user->roleLabel() }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3 text-slate-600">{{ $changes ? $changes . ' changed' : 'None' }}</td>
-                                <td class="px-4 py-3 text-right">
-                                    <a href="{{ route('users.edit', $user) }}" class="btn-primary btn-sm">Edit</a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </section>
+            <x-list.filters :search="$search" placeholder="Name or email…" label="Search users"
+                            :clear="$filters ? ListPage::url(['q' => null, 'role' => null]) : null" :note="$notes[$sorting['column']][$sorting['dir']]">
+                <x-list.select name="role" label="Role" any="Any role" :options="$roles" :value="$role" />
+            </x-list.filters>
+
+            <x-list.table :rows="$users" caption="Users">
+                <x-slot:head>
+                    <x-list.sort column="name" label="Name" :sorting="$sorting" />
+                    <x-list.sort column="email" label="Email" :sorting="$sorting" />
+                    <th scope="col">Role</th>
+                    <th scope="col">Individual changes</th>
+                    <th scope="col">Status</th>
+                </x-slot:head>
+
+                @forelse($users as $user)
+                    @php
+                        $granted = count($user->granted_permissions ?? []);
+                        $revoked = count($user->revoked_permissions ?? []);
+                        $changes = collect([$granted ? $granted . ' added' : null, $revoked ? $revoked . ' removed' : null])->filter()->implode(' · ');
+                    @endphp
+                    <tr>
+                        <td data-cell="main">
+                            <a href="{{ route('users.edit', $user) }}" class="rounded-sm font-medium text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $user->name }}</a>
+                        </td>
+                        <td class="max-sm:basis-full max-sm:break-all">{{ $user->email }}</td>
+                        <td>{{ $user->roleLabel() }}</td>
+                        <td @class(['max-sm:!hidden' => $changes === ''])>
+                            @if($changes !== '')
+                                <span class="text-gray-400 sm:hidden">Permissions</span>
+                                {{ $changes }}
+                            @else
+                                <span class="text-gray-400">None</span>
+                            @endif
+                        </td>
+                        <td data-cell="status"><x-list.badge :tone="$user->isDisabled() ? 'critical' : 'good'" :text="$user->isDisabled() ? 'Disabled' : 'Active'" /></td>
+                    </tr>
+                @empty
+                    <x-list.empty colspan="5" :clear="$filtered ? ListPage::url(['q' => null, 'role' => null, 'view' => null]) : null">
+                        @if(! $filtered)
+                            No users yet.
+                        @elseif($search !== '')
+                            No users match “{{ $search }}”{{ $view !== 'all' || $role ? ' with these filters' : '' }}.
+                        @else
+                            No users match these filters.
+                        @endif
+                    </x-list.empty>
+                @endforelse
+            </x-list.table>
+
+            <p class="text-xs text-gray-600">Each user has a role. Individual permissions can be added or removed on top of the role.</p>
         </div>
     </div>
 </x-app-layout>

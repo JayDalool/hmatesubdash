@@ -644,3 +644,92 @@ test('the products list shows 25 per page, keeps the query string, and runs the 
         ->assertSee(e(route('products.index', ['q' => 'System', 'view' => 'active', 'sort' => 'name', 'dir' => 'desc', 'page' => 2])), false);
     expect(l3Rows($this->get($url . '&page=2'), 'products'))->toBe(['System 01']);
 });
+
+// ---------------------------------------------------------------- Users
+
+test('the users list shows name, email, role, individual changes and status, and a row opens the user', function () {
+    $me = l3User('admin', ['name' => 'Dana Admin', 'email' => 'dana@example.com']);
+    $lee = l3UserWith('technical', granted: ['backups.view', 'access.approve'], revoked: ['vault.reveal']);
+    $lee->forceFill(['name' => 'Lee Tech', 'email' => 'lee@example.com', 'remember_token' => 'remember-me-token-123'])->save();
+    l3User('disabled', ['name' => 'Old Account', 'email' => 'old@example.com']);
+
+    $this->actingAs($me);
+    $response = $this->get(route('users.index'))->assertOk()
+        ->assertSeeText('3 users · 1 disabled')
+        ->assertSeeInOrder(['Name', 'Email', 'Role', 'Individual changes', 'Status'])
+        ->assertSeeInOrder(['Dana Admin', 'dana@example.com', 'Admin', 'None', 'Active'])
+        ->assertSeeInOrder(['Lee Tech', 'lee@example.com', 'Technical', '2 added · 1 removed', 'Active'])
+        ->assertSeeInOrder(['Old Account', 'old@example.com', 'Disabled (cannot log in)', 'None', 'Disabled'])
+        ->assertSee(route('users.edit', $lee))
+        ->assertSee(route('users.create'))
+        ->assertSeeText('Individual permissions can be added or removed on top of the role.');
+    // No Edit buttons in the rows, and nothing the list does not need.
+    expect($response->getContent())->not->toContain('btn-primary btn-sm')
+        ->not->toContain($lee->fresh()->password)->not->toContain('remember-me-token-123');
+
+    // The row's Edit button is now the name; the user's page is where access is changed.
+    $this->get(route('users.edit', $lee))->assertOk()->assertSee('action="' . route('users.update', $lee) . '"', false);
+});
+
+test('only users.manage opens the users list', function () {
+    $this->actingAs(l3User('admin'))->get(route('users.index'))->assertOk()->assertSee(route('users.create'));
+    foreach (['staff', 'technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(l3User($role))->get(route('users.index'))->assertForbidden();
+    }
+    $this->actingAs(l3UserWith('viewer', granted: ['users.manage']))->get(route('users.index'))->assertOk()->assertSee(route('users.create'));
+    $this->actingAs(l3UserWith('admin', revoked: ['users.manage']))->get(route('users.index'))->assertForbidden();
+});
+
+test('user views count for the search and role, and users are searched by name and email', function () {
+    $me = l3User('admin', ['name' => 'Dana Admin', 'email' => 'dana@example.com']);
+    l3User('technical', ['name' => 'Lee Tech', 'email' => 'lee@example.com']);
+    l3User('technical', ['name' => 'Sam Field', 'email' => 'sam@example.com']);
+    l3User('disabled', ['name' => 'Old Tech', 'email' => 'old@example.com']);
+
+    $this->actingAs($me);
+    $this->get(route('users.index'))->assertViewHas('views', fn ($v) => $v['all'][1] === 4 && $v['active'][1] === 3 && $v['disabled'][1] === 1);
+    $this->get(route('users.index', ['q' => 'tech']))->assertViewHas('views', fn ($v) => $v['all'][1] === 2 && $v['active'][1] === 1 && $v['disabled'][1] === 1);
+    expect(l3Rows($this->get(route('users.index', ['q' => 'sam@'])), 'users'))->toBe(['Sam Field'])
+        ->and(l3Rows($this->get(route('users.index', ['role' => 'technical'])), 'users'))->toBe(['Lee Tech', 'Sam Field'])
+        ->and(l3Rows($this->get(route('users.index', ['view' => 'disabled'])), 'users'))->toBe(['Old Tech'])
+        ->and(l3Rows($this->get(route('users.index', ['view' => 'active'])), 'users'))->toBe(['Dana Admin', 'Lee Tech', 'Sam Field'])
+        // Disabled is a view, not a role to filter by; an unknown role is ignored.
+        ->and(l3Rows($this->get(route('users.index', ['role' => 'disabled'])), 'users'))->toHaveCount(4)
+        ->and(l3Rows($this->get(route('users.index', ['role' => 'root'])), 'users'))->toHaveCount(4);
+
+    $this->get(route('users.index'))->assertDontSee('<option value="disabled"', false);
+    $this->get(route('users.index', ['q' => 'nobody', 'role' => 'support']))->assertOk()
+        ->assertSeeText('No users match “nobody” with these filters.')->assertSeeText('Clear filters');
+});
+
+test('users sort by name and email, and an unknown sort falls back to name', function () {
+    $me = l3User('admin', ['name' => 'Bea', 'email' => 'zed@example.com']);
+    l3User('staff', ['name' => 'Ann', 'email' => 'mid@example.com']);
+    l3User('staff', ['name' => 'Cal', 'email' => 'abe@example.com']);
+
+    $this->actingAs($me);
+    expect(l3Rows($this->get(route('users.index')), 'users'))->toBe(['Ann', 'Bea', 'Cal'])
+        ->and(l3Rows($this->get(route('users.index', ['dir' => 'desc'])), 'users'))->toBe(['Cal', 'Bea', 'Ann'])
+        ->and(l3Rows($this->get(route('users.index', ['sort' => 'email'])), 'users'))->toBe(['Cal', 'Ann', 'Bea']);
+
+    $this->get(route('users.index', ['sort' => 'password', 'dir' => 'desc']))->assertOk()
+        ->assertViewHas('sorting', fn ($s) => $s['column'] === 'name' && $s['dir'] === 'desc');
+});
+
+test('the users list shows 25 per page, keeps the query string, and runs the same queries for few and many', function () {
+    $me = l3User('admin', ['name' => 'Admin', 'email' => 'admin@example.com']);
+    $add = fn (int $n, int $from) => collect(range($from, $from + $n - 1))
+        ->each(fn ($i) => l3UserWith('staff', granted: ['backups.view'])->forceFill(['name' => sprintf('Staff %02d', $i)])->save());
+
+    $this->actingAs($me);
+    $add(2, 1);
+    l3Queries($this, route('users.index'));
+    $small = l3Queries($this, route('users.index'));
+    $add(24, 3);
+    expect(l3Queries($this, route('users.index')))->toBe($small);
+
+    $url = route('users.index', ['q' => 'Staff', 'view' => 'active', 'role' => 'staff', 'sort' => 'name', 'dir' => 'desc']);
+    $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
+        ->assertSee(e(route('users.index', ['q' => 'Staff', 'view' => 'active', 'role' => 'staff', 'sort' => 'name', 'dir' => 'desc', 'page' => 2])), false);
+    expect(l3Rows($this->get($url . '&page=2'), 'users'))->toBe(['Staff 01']);
+});

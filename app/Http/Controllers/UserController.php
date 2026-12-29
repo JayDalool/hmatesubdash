@@ -3,17 +3,56 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::orderBy('name')->get();
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        // Disabled is a role in config/permissions.php but is the Disabled view here.
+        $roles = collect(User::roles())->except('disabled')->map(fn ($role) => $role['label']);
+        $role = is_string($request->query('role')) && $roles->has($request->query('role')) ? $request->query('role') : null;
 
-        return view('users.index', compact('users'));
+        // Only what the list shows: no password hash or remember token.
+        $filtered = fn () => User::query()
+            ->select(['id', 'name', 'email', 'role', 'granted_permissions', 'revoked_permissions'])
+            ->when($role, fn ($q, $v) => $q->where('role', $v))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('email', 'like', "%{$search}%")));
+
+        $all = $filtered()->count();
+        $disabled = $filtered()->where('role', 'disabled')->count();
+        $views = [
+            'all' => ['All', $all, null],
+            'active' => ['Active', $all - $disabled, null],
+            'disabled' => ['Disabled', $disabled, null],
+        ];
+        $view = ListPage::view($request, $views);
+
+        $columns = ['name' => 'asc', 'email' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'name');
+
+        // $sort is a whitelisted column and $dir asc or desc (ListPage::sort).
+        $users = $filtered()
+            ->when($view === 'active', fn ($q) => $q->where(fn ($q) => $q->where('role', '!=', 'disabled')->orWhereNull('role')))
+            ->when($view === 'disabled', fn ($q) => $q->where('role', 'disabled'))
+            ->orderBy($sort, $dir)->orderBy('id')
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('users.index', [
+            'users' => $users,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'roles' => $roles,
+            'role' => $role,
+        ]);
     }
 
     public function create()
