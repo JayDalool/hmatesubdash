@@ -1,10 +1,13 @@
 <?php
 
+use App\Mail\BackupsAtRisk;
 use App\Models\AccessRequest;
+use App\Models\BackupTarget;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 
 function followupsUser(string $role): User
 {
@@ -173,4 +176,23 @@ test('the dashboard links the waiting live-access requests to the Waiting for ap
     expect($href('1 waiting'))->toBe(route('access.index', ['view' => 'pending']))
         ->and($href('0 sessions live'))->toBe(route('access.index'));
     expect($this->get($href('1 waiting'))->assertOk()->viewData('view'))->toBe('pending');
+});
+
+test('the backups at-risk email links to the Need attention view', function () {
+    config(['backups.notify' => ['it@example.com']]);
+    Mail::fake();
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $target = BackupTarget::create(['client_id' => $client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+    $target->record('failed', null, null, 'manual', null);
+
+    $this->artisan('backups:report')->assertSuccessful();
+
+    Mail::assertSent(BackupsAtRisk::class, function (BackupsAtRisk $mail) {
+        $mail->assertSeeInHtml('href="' . route('backups.index', ['view' => 'at_risk']) . '"', false)
+            ->assertSeeInText('Cedar Pharmacy')->assertSeeInText('Nightly');
+
+        return true;
+    });
+    $this->actingAs(followupsUser('technical'))->get(route('backups.index', ['view' => 'at_risk']))->assertOk()
+        ->assertViewHas('view', 'at_risk');
 });
