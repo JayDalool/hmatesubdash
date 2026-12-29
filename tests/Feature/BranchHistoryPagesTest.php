@@ -5,6 +5,7 @@ use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\SubscriptionPriceHistory;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 // The branch page and the client's price history page in the redesigned look: what each role sees,
 // which tab opens, and none of the old gradient header.
@@ -91,6 +92,31 @@ test('the branch page hides what a role may not use', function () {
     $this->get($page)->assertOk()
         ->assertSee(route('payments.destroy', $w['payment']))->assertSee(route('contacts.destroy', $w['contact']))->assertSeeText('Edit branch')
         ->assertDontSee('branch-host-marker')->assertDontSee($dbForm, false);
+});
+
+// No built-in role has payments.view without payments.edit, so single granted permissions pin the check.
+test('branch payments can be changed only with payments.edit', function () {
+    $w = branchPagesWorld();
+    $page = route('branches.show', [$w['client'], $w['branch'], 'tab' => 'payments']);
+    $panel = fn () => Str::betweenFirst($this->get($page)->assertOk()->getContent(), 'id="panel-payments"', 'id="panel-subscription"');
+    $controls = [
+        'id="show-payment-form"',
+        'action="' . route('clients.payments.store', $w['client']) . '"',
+        '<span class="sr-only">Actions</span>',
+        'Edit<span class="sr-only">: payment of 10 Jan 2027</span>',
+        'action="' . route('payments.update', $w['payment']) . '"',
+        'action="' . route('payments.destroy', $w['payment']) . '"',
+    ];
+
+    $this->actingAs(User::factory()->role('viewer')->create(['granted_permissions' => ['payments.view']]));
+    $html = $panel();
+    expect($html)->toContain('4,321.99');
+    foreach ($controls as $control) {
+        expect($html)->not->toContain($control);
+    }
+
+    $this->actingAs(User::factory()->role('viewer')->create(['granted_permissions' => ['payments.view', 'payments.edit']]));
+    expect($panel())->toContain(...$controls);
 });
 
 test('the branch page opens the tab the address or a redirect asks for', function () {
