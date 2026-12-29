@@ -128,3 +128,16 @@ test('a license without a term is titled without a double or trailing space', fu
     expect($titles(Overview::for($user)['attention']))->toBe(['H-Mate annual license ended 20 Dec 2026', 'H-Mate license ends 20 Jan'])
         ->and($titles(Overview::attentionFor($user, $client)))->toBe(['H-Mate annual license ended 20 Dec 2026', 'H-Mate license ends 20 Jan']);
 });
+
+test('the narrow-screen menu drawer is invisible in the markup, before Alpine runs', function () {
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $html = $this->get(route('profile.edit'))->assertOk()->getContent();
+    preg_match('/<aside id="app-menu"[^>]*>/', $html, $aside);
+
+    // Static class: hidden below lg until Alpine opens it; lg and up it is never made invisible.
+    preg_match('/\sclass="([^"]*)"/', $aside[0], $class);
+    expect(explode(' ', $class[1]))->toContain('max-lg:invisible', '-translate-x-full', 'lg:translate-x-0')
+        ->not->toContain('invisible', 'lg:invisible', 'hidden')
+        ->and($aside[0])->toContain(":class=\"{ 'translate-x-0 max-lg:shadow-xl': menu, 'max-lg:invisible': ! menu }\"");
+});
