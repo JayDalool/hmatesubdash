@@ -217,14 +217,15 @@ test('the overview runs the same number of queries however many records there ar
         return count(DB::getQueryLog());
     };
     $count(); // settings are loaded once per request
-    $before = $count();
     dashAttentionData($this->client);
+    dashSession($this->client, 'expired');
     $before = $count();
 
     $other = Client::factory()->create();
     $other->branches()->create(['name' => 'North']);
     foreach (range(1, 5) as $i) {
         dashAttentionData($other);
+        dashSession($other, 'revoked');
     }
 
     expect($count())->toBe($before)->and($before)->toBeLessThan(45);
@@ -289,7 +290,7 @@ test('the dashboard tiles, charts and tables show the figures', function () {
 
     $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
         ->assertSee('Monday 15 March 2027')
-        // tiles: 4 subscriptions (cancelled one included) of which 2 active
+        // tiles: 5 subscriptions (the cancelled one included), 2 of them active
         ->assertSee('of 5</span>', false)->assertSee('1 expiring')->assertSee('1 expired')
         ->assertSee('1,000.00 overdue')->assertSee('2 open contracts')
         ->assertSee('February: 250.00 USD')
@@ -324,4 +325,63 @@ test('the dashboard no longer lists clients, searches them or offers to delete t
     $this->actingAs(User::factory()->create())->get(route('dashboard', ['q' => 'Hidden']))->assertOk()
         ->assertDontSee('Hidden Harbour Clinic')->assertDontSee('db-host-marker.internal')
         ->assertDontSee('placeholder="Search clients..."', false)->assertDontSee(route('clients.destroy', Client::where('name', 'Hidden Harbour Clinic')->value('id')));
+});
+
+function dashSession(Client $client, string $status, ?string $summary = null): AccessRequest
+{
+    $access = dashAccess($client, '2027-03-14 08:00:00');
+    $access->forceFill([
+        'status' => $status, 'started_at' => '2027-03-14 09:00:00', 'work_performed' => $summary,
+        'ended_at' => $status === 'active' ? null : '2027-03-14 10:00:00',
+    ])->save();
+
+    return $access;
+}
+
+test('a session that ended without a work summary needs attention; one in progress does not', function () {
+    $owed = dashSession($this->client, 'expired');
+    dashSession($this->client, 'revoked', 'Restarted the print spooler');
+    dashSession($this->client, 'active');
+    $items = fn (User $user) => collect(Overview::for($user)['attention']['items'])->where('kind', 'access_summary')->values();
+
+    expect($items($owed->technician))->toHaveCount(1)
+        ->and($items($owed->technician)[0])->toMatchArray([
+            'title' => 'Live access to Bright Smile Clinic ended without a work summary',
+            'url' => route('access.show', $owed), 'action' => 'Write summary', 'severity' => 'warning',
+        ])
+        ->and($items($owed->technician)[0]['meta'])->toContain("Request {$owed->number}")->toContain('Expired 1 day ago')
+        ->and($items(User::factory()->role('support')->create())[0]['action'])->toBe('Open')
+        ->and(Overview::for($owed->technician)['access']['summaries_owed'])->toBe(1)
+        ->and($items(User::factory()->role('staff')->create()))->toBeEmpty();
+
+    $this->actingAs($owed->technician)->get(route('dashboard'))->assertOk()
+        ->assertSee('Summary owed')->assertSee('Write summary');
+});
+
+test('the pipeline total names its currency when it is not the Settings one', function () {
+    Lead::forceCreate(['company_name' => 'Euro Dental', 'stage' => 'new', 'currency' => 'EUR', 'expected_value' => 500, 'next_follow_up_on' => '2027-04-01']);
+
+    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
+        ->assertSee('Expected value by stage, USD')
+        ->assertSee('tabular-nums">500.00 EUR</span>', false);
+});
+
+test('the backups card counts overdue follow-ups', function () {
+    $target = dashBackup($this->client, 'Nightly NAS', 'failed', null);
+    $target->followups()->create(['action' => 'Replace the disk', 'due_date' => '2027-03-10']);
+    $target->followups()->create(['action' => 'Check the next run', 'due_date' => '2027-03-20']);
+
+    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()->assertSee('1 follow-up overdue');
+});
+
+test('chart bars are not tab stops; columns are read as images and bar rows as one line', function () {
+    Payment::create(['client_id' => $this->client->id, 'amount' => 250, 'paid_at' => '2027-03-02', 'currency' => 'USD']);
+    dashTicket($this->client, 'Printer offline', 'medium', '2027-03-15 08:00:00');
+    Lead::forceCreate(['company_name' => 'North Dental', 'stage' => 'new', 'currency' => 'USD', 'expected_value' => 500, 'next_follow_up_on' => '2027-04-01']);
+
+    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
+        ->assertDontSee('tabindex', false)
+        ->assertSee('role="img" aria-label="Mar 2027 (to date): 250.00 USD"', false)
+        // the lead count per stage is only in the hover tip and this line
+        ->assertSee('<span class="sr-only">New · 1 lead · USD: ', false);
 });

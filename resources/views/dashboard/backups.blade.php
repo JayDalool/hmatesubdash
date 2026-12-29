@@ -13,7 +13,7 @@
         <a href="{{ $backups ? route('backups.index') : route('access.index') }}" class="{{ $link }} ml-auto">{{ $backups ? 'Backups' : 'Requests' }}</a>
     </div>
     @if($backups)
-        <p class="mb-3 mt-0.5 text-[13px] text-gray-600">{{ $backups['tracked'] }} {{ Str::plural('backup', $backups['tracked']) }} tracked · {{ $backups['at_risk'] }} {{ $backups['at_risk'] === 1 ? 'needs' : 'need' }} attention</p>
+        <p class="mb-3 mt-0.5 text-[13px] text-gray-600">{{ $backups['tracked'] }} {{ Str::plural('backup', $backups['tracked']) }} tracked · {{ $backups['at_risk'] }} {{ $backups['at_risk'] === 1 ? 'needs' : 'need' }} attention @if($backups['overdue_followups'])· <span class="{{ $flag('warning') }}">{{ $backups['overdue_followups'] }} {{ Str::plural('follow-up', $backups['overdue_followups']) }} overdue</span>@endif</p>
         @if($backups['tracked'])
             <div class="mb-0.5 mt-1 flex h-2 gap-0.5" role="img"
                  aria-label="Backups: {{ collect($backups['by_health'])->map(fn ($n, $h) => $n . ' ' . strtolower($labels[$h]))->implode(', ') }}">

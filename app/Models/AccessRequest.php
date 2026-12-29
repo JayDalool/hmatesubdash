@@ -33,6 +33,9 @@ class AccessRequest extends Model
     // Access is granted (or in use) only in these states, and only until expires_at.
     public const LIVE = ['approved', 'active'];
 
+    // A session that ended without the technician closing it; its work summary is written afterwards.
+    public const ENDED_UNCLOSED = ['revoked', 'expired'];
+
     protected $fillable = ['client_id', 'branch_id', 'installation_id', 'ticket_id', 'environment', 'reason', 'scope', 'requested_minutes', 'technician_user_id'];
 
     // Integer casts so `===` against a user id holds whatever the driver or the form returned.
@@ -97,10 +100,11 @@ class AccessRequest extends Model
         return in_array($this->status, self::LIVE, true) && $this->expires_at?->isFuture();
     }
 
-    // Work summary still owed: the session started but no summary was written.
+    // Work summary still owed: the session started and was revoked or expired before one was written.
+    // A session in progress owes nothing yet: it is closed with its summary.
     public function needsSummary(): bool
     {
-        return $this->started_at !== null && $this->work_performed === null;
+        return $this->started_at !== null && $this->work_performed === null && in_array($this->status, self::ENDED_UNCLOSED, true);
     }
 
     public function durationMinutes(): ?int

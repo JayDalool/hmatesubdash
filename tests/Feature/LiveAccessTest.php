@@ -123,6 +123,9 @@ test('access expires on time and the summary is still owed; revoke ends it at on
     $access = AccessRequest::sole();
     decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 30]);
     $this->actingAs($this->tech)->post(route('access.start', $access));
+    // In progress: it is closed with its summary, so nothing is owed yet.
+    expect($access->fresh()->needsSummary())->toBeFalse();
+    $this->get(route('access.index'))->assertSee($access->number)->assertDontSee('Work summary missing');
 
     Carbon::setTestNow('2027-01-10 09:31:00');
     $this->artisan('access:expire')->expectsOutput('Expired: 1')->assertSuccessful();

@@ -20,6 +20,6 @@
     @endif
     <div class="mt-3 flex justify-between gap-3 border-t border-black/[.08] pt-2.5 text-[13px] text-gray-600">
         <span>{{ $leads['open'] }} open {{ Str::plural('lead', $leads['open']) }}</span>
-        <span class="text-right tabular-nums">{{ count($leads['value']) > 1 ? \App\Support\Money::formatTotals($leads['value']) : number_format(array_sum($leads['value']), 2) }}</span>
+        <span class="text-right tabular-nums">{{ array_keys($leads['value']) === [$leads['currency']] || $leads['value'] === [] ? number_format(array_sum($leads['value']), 2) : \App\Support\Money::formatTotals($leads['value']) }}</span>
     </div>
 </section>
