@@ -227,8 +227,7 @@ class Overview
         }
 
         // The page is about this client, so its name is left out of each item's details.
-        $items = array_map(fn (array $item) => ['meta' => implode(' · ', array_filter(explode(' · ', $item['meta']), fn ($part) => $part !== $client->name))] + $item,
-            self::mostUrgent($attention));
+        $items = array_map(fn (array $item) => ['meta' => $item['meta_without_client']] + $item, self::mostUrgent($attention));
 
         return ['items' => $items, 'total' => $total];
     }
@@ -367,7 +366,8 @@ class Overview
                 default => ' ends ' . self::day($s->end_date),
             },
             [
-                $s->client?->name . ($s->branch ? ' · ' . $s->branch->name : ''),
+                'client' => $s->client?->name,
+                $s->branch?->name,
                 $s->price !== null ? Money::price($s->price) . (self::PER_TERM[$s->term] ?? '') : null,
                 $expired ? null : match ($days) { 0 => 'ends today', 1 => '1 day left', default => "{$days} days left" },
             ],
@@ -386,7 +386,7 @@ class Overview
 
         return self::item('contract_overdue',
             Money::format($amount, $contract->currency) . ' not paid',
-            ["Contract {$contract->number}", $contract->client?->name,
+            ["Contract {$contract->number}", 'client' => $contract->client?->name,
                 $late->count() === 1 ? 'due ' . self::day($since) : $late->count() . ' instalments, the first due ' . self::day($since)],
             route('contracts.show', $contract),
             $user->can('payments.edit') ? 'Record payment' : 'Open',
@@ -400,7 +400,7 @@ class Overview
 
         return self::item($critical ? 'ticket_critical' : 'ticket_past_target',
             $ticket->subject,
-            ["Ticket {$ticket->number}", $ticket->client?->name, implode(', ', array_filter([
+            ["Ticket {$ticket->number}", 'client' => $ticket->client?->name, implode(', ', array_filter([
                 $critical ? null : strtolower($ticket->priorityLabel()),
                 strtolower($ticket->statusLabel()),
                 $ticket->assigned_user_id ? null : 'unassigned',
@@ -416,7 +416,7 @@ class Overview
     {
         return self::item('backup_' . $health,
             $target->name,
-            [$target->client?->name, $target->last_success_at ? 'last good copy ' . self::day($target->last_success_at) : 'no good copy recorded'],
+            ['client' => $target->client?->name, $target->last_success_at ? 'last good copy ' . self::day($target->last_success_at) : 'no good copy recorded'],
             route('backups.show', $target),
             'Open',
             $target->last_success_at?->getTimestamp() ?? 0,
@@ -459,13 +459,17 @@ class Overview
         );
     }
 
+    // $meta: the detail parts in order; the client's name, if any, under the key 'client', so the
+    // client page can leave it out (a branch may have the same name, so it is not matched by text).
     private static function item(string $kind, string $title, array $meta, string $url, string $action, int $sort): array
     {
         [$severity, $label] = self::ATTENTION_KINDS[$kind];
+        $meta = array_filter($meta, fn ($m) => $m !== null && $m !== '');
 
         return [
             'kind' => $kind, 'severity' => $severity, 'label' => $label, 'title' => $title,
-            'meta' => implode(' · ', array_filter($meta, fn ($m) => $m !== null && $m !== '')),
+            'meta' => implode(' · ', $meta),
+            'meta_without_client' => implode(' · ', array_diff_key($meta, ['client' => true])),
             'url' => $url, 'action' => $action, 'sort' => $sort,
         ];
     }

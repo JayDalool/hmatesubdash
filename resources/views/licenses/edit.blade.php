@@ -60,7 +60,7 @@
 
                             {{-- Corrected here like the price and dates (nothing else changes a term). A license
                                  added before the term was asked for may still have none. --}}
-                            @include('licenses.partials.term', ['selected' => $license->term, 'required' => $license->term !== null])
+                            @include('licenses.partials.term', ['selected' => $license->term, 'required' => $license->term !== null, 'hint' => 'Changing the term does not convert the price: update it too.'])
 
                             <div class="xl:col-span-3">
                                 <label class="form-label">Start Date</label>

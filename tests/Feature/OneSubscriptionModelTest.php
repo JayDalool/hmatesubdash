@@ -473,13 +473,16 @@ test('the license page corrects the term, and gives one to a license that has no
     $annual = ClientProductSubscription::factory()->for($client)->create(['term' => 'annual', 'end_date' => now()->addMonths(3)]);
     $fields = fn (ClientProductSubscription $l) => ['client_id' => $l->client_id, 'product_id' => $l->product_id, 'end_date' => $l->end_date->toDateString(), 'price' => $l->price];
 
-    $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('<option value="annual" selected>', false);
+    $this->get(route('licenses.edit', $annual))->assertOk()->assertSee('<option value="annual" selected>', false)
+        ->assertSee('Changing the term does not convert the price');
 
     $this->put(route('licenses.update', $none), $fields($none) + ['term' => 'monthly'])->assertSessionHasNoErrors();
     expect($none->fresh())->term->toBe('monthly')->status->toBe('active')
         ->and($none->logs()->latest('id')->first()->note)->toContain('Term set to monthly')->toContain('Status changed from expiring to active');
 
-    $this->put(route('licenses.update', $annual), $fields($annual))->assertSessionHasNoErrors(); // left empty: unchanged
+    // Left out, or left on "Select term" as the form sends it: unchanged.
+    $this->put(route('licenses.update', $annual), $fields($annual))->assertSessionHasNoErrors();
+    $this->put(route('licenses.update', $annual), $fields($annual) + ['term' => ''])->assertSessionHasNoErrors();
     expect($annual->fresh()->term)->toBe('annual');
     $this->put(route('licenses.update', $annual), $fields($annual) + ['term' => 'monthly'])->assertSessionHasNoErrors();
     expect($annual->fresh()->term)->toBe('monthly')
