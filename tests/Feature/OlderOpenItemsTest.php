@@ -1,12 +1,17 @@
 <?php
 
 use App\Models\Client;
+use App\Models\ClientProductSubscription;
 use App\Models\Feature;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\SubscriptionPlanSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+afterEach(fn () => Carbon::setTestNow());
 
 test('plans and features link through feature_subscription_plan, from either side', function () {
     $product = Product::create(['code' => 'HMATE', 'name' => 'H-Mate', 'is_active' => true]);
@@ -43,4 +48,47 @@ test('every fillable or cast client attribute is a clients column', function () 
 
     expect(array_values(array_diff($client->getFillable(), $columns)))->toBe([])
         ->and(array_values(array_diff(array_keys($client->getCasts()), $columns)))->toBe([]);
+});
+
+test('a license end date with a time counts by calendar day, as the date alone does', function () {
+    Carbon::setTestNow('2027-01-02 10:00:00');
+    $status = fn (string $end, ?string $term) => ClientProductSubscription::dateStatus(Carbon::parse($end), $term);
+
+    // Ends today, later than now or earlier: not expired yet.
+    expect($status('2027-01-02 15:00:00', 'monthly'))->toBe('expiring')
+        ->and($status('2027-01-02 08:00:00', 'annual'))->toBe('expiring')
+        ->and($status('2027-01-01 23:59:00', 'monthly'))->toBe('expired');
+
+    // The last day of each window, with and without a time, and the day after it.
+    foreach ([['monthly', '2027-01-09', '2027-01-10'], ['annual', '2027-04-02', '2027-04-03'], [null, '2027-04-02', '2027-04-03']] as [$term, $last, $after]) {
+        expect($status($last, $term))->toBe('expiring')
+            ->and($status("{$last} 15:00:00", $term))->toBe('expiring', "{$term} {$last} 15:00")
+            ->and($status("{$after} 00:30:00", $term))->toBe('active');
+    }
+
+    // The caller's date is left as it was.
+    $end = Carbon::parse('2027-01-09 15:00:00');
+    ClientProductSubscription::dateStatus($end, 'monthly');
+    expect($end->format('H:i'))->toBe('15:00');
+
+});
+
+test('a subscription started with a time on its start date stores the status its end date shows', function () {
+    Carbon::setTestNow('2027-01-02 10:00:00');
+    $this->actingAs(User::factory()->create());
+    $product = Product::create(['code' => 'HMATE', 'name' => 'H-Mate', 'is_active' => true]);
+    $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => 'PLUS', 'price' => 100, 'duration_days' => 30]);
+    $client = Client::factory()->create();
+
+    // Ends 9 January at 15:00: seven days from today, the last day of the monthly window.
+    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+        'subscription_plan_id' => $plan->id, 'subscription_start_date' => '2026-12-09 15:00', 'term' => 'monthly', 'is_suspended' => 0,
+    ])->assertSessionHasNoErrors();
+
+    $license = $client->clientSubscriptions()->sole();
+    expect($license->end_date->toDateString())->toBe('2027-01-09')
+        ->and($license->status)->toBe('expiring')
+        ->and($license->calculated_status)->toBe('expiring')
+        ->and($license->days_until_expiry)->toBe(7);
+
 });
