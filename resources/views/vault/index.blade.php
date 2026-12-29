@@ -63,7 +63,9 @@
                             <span class="{{ $sub }}">{{ $credential->kindLabel() }}{{ $credential->installation ? ' · ' . $credential->installation->name : '' }}</span>
                         </td>
                         <td>{{ $credential->client?->name }}{{ $credential->branch ? ' · ' . $credential->branch->name : '' }}</td>
-                        <td @class(['max-sm:break-all', 'max-sm:!hidden' => ! $credential->username && ! $credential->host])>{{ $credential->username ?? '—' }}{{ $credential->host ? ' @ ' . $credential->host : '' }}</td>
+                        <td @class(['max-sm:break-all', 'max-sm:!hidden' => ! $credential->username && ! $credential->host])>
+                            {{ collect([$credential->username, $credential->host])->filter()->implode(' @ ') ?: '—' }}
+                        </td>
                         <td class="tracking-widest text-gray-400 max-sm:!hidden"><span aria-hidden="true">••••••••</span><span class="sr-only">Hidden</span></td>
                         <td @class(['max-sm:!hidden' => ! $credential->secret_changed_at])>
                             <span class="text-gray-400 sm:hidden">Changed</span>

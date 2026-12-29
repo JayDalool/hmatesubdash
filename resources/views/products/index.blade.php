@@ -46,7 +46,7 @@
                             @endif
                             <span class="{{ $sub }}">{{ $product->code }}</span>
                         </td>
-                        <td class="w-full min-w-[260px] !whitespace-normal max-sm:min-w-0 max-sm:basis-full">
+                        <td @class(['w-full min-w-[260px] !whitespace-normal max-sm:min-w-0 max-sm:basis-full', 'max-sm:!hidden' => ! $product->description])>
                             @if($product->description)
                                 <span class="line-clamp-2">{{ $product->description }}</span>
                             @else
