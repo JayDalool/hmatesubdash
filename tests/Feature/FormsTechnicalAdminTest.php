@@ -230,3 +230,79 @@ test('a refused user save keeps what was typed but never the password, and the a
         ->and(Activity::where('log_name', 'users')->count())->toBe($logged + 3)
         ->and(json_encode(Activity::where('log_name', 'users')->get()->pluck('properties')))->not->toContain('password-');
 });
+
+// ---------------------------------------------------------------- Installations
+
+test('Add installation and Edit installation use the form pattern, show no key or secret, and only installations.manage opens them', function () {
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $installation = Installation::create(['client_id' => $cedar->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active', 'ram_gb' => 16]);
+    $key = $installation->issueApiKey();
+    $secret = $installation->issueWebhookSecret();
+
+    foreach (['admin', 'technical'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $page = $this->get(route('installations.create', ['client_id' => $cedar->id]))->assertOk()
+            ->assertSeeText('An API key and webhook secret are created when you save. They are shown once.')
+            ->assertSeeInOrder(['Add installation', 'Installation', 'Name', 'Installation id', 'Status', 'Product', 'Notes',
+                'Client', 'Branch', 'Webhook', 'Webhook URL', 'Server profile', 'Do not put passwords here.', 'Technical notes', 'Cancel', 'Create installation']);
+        expect(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaXpath($page, "//form[@action='" . route('installations.store') . "']//input[@id='instance_id'][@required]")->length)->toBe(1)
+            ->and(ftaXpath($page, "//input[@id='ram_gb'][@type='number']")->length)->toBe(1);
+
+        $page = $this->get(route('installations.edit', $installation))->assertOk()
+            ->assertSeeInOrder(['Edit Main', 'Installation', 'Client', 'Webhook', 'Server profile', 'Save changes'])
+            ->assertDontSeeText('They are shown once.')
+            ->assertDontSee($key)->assertDontSee($secret)->assertDontSee($installation->api_key_hash);
+        expect(ftaAttr($page, "//input[@id='instance_id']", 'value'))->toBe('hm-1')
+            ->and(ftaAttr($page, "//input[@id='ram_gb']", 'value'))->toBe('16')
+            ->and(ftaSelected($page, 'client_id'))->toBe((string) $cedar->id)
+            ->and(ftaAttr($page, "//a[.='Cancel']", 'href'))->toBe(route('installations.show', $installation))
+            ->and(ftaAttr($page, "//form[.//input[@name='_method'][@value='PUT']]", 'action'))->toBe(route('installations.update', $installation));
+    }
+
+    foreach (['staff', 'support', 'viewer'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $this->get(route('installations.create'))->assertForbidden();
+        $this->get(route('installations.edit', $installation))->assertForbidden();
+    }
+});
+
+test('a refused installation save keeps what was typed and names the fields as the form does', function () {
+    $cedar = Client::factory()->create();
+    $north = Branch::create(['client_id' => $cedar->id, 'name' => 'North']);
+    $elsewhere = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'Elsewhere']);
+    $this->actingAs(ftaUser('technical'));
+
+    $this->from(route('installations.create'))->post(route('installations.store'), [
+        'client_id' => '', 'branch_id' => $north->id, 'name' => 'Main <b>', 'instance_id' => '', 'status' => 'active',
+        'webhook_url' => 'not a url', 'ram_gb' => 'lots', 'server_name' => 'SRV-01',
+    ])->assertRedirect(route('installations.create'))->assertSessionHasErrors([
+        'client_id' => 'The client field is required.',
+        'instance_id' => 'The installation id field is required.',
+        'webhook_url' => 'The webhook URL field must be a valid URL.',
+        'ram_gb' => 'The RAM (GB) field must be an integer.',
+    ]);
+    $page = $this->get(route('installations.create'))->assertOk()->assertSeeText('The installation was not saved.')->assertDontSee('Main <b>', false);
+    // Without a client the branch cannot be checked against it either.
+    expect(ftaSummaryTargets($page))->toBe(['instance_id', 'client_id', 'branch_id', 'webhook_url', 'ram_gb'])
+        ->and(ftaAttr($page, "//input[@id='name']", 'value'))->toBe('Main <b>')
+        ->and(ftaAttr($page, "//input[@id='server_name']", 'value'))->toBe('SRV-01')
+        ->and(ftaAttr($page, "//input[@id='ram_gb']", 'value'))->toBe('lots')
+        ->and(ftaAttr($page, "//input[@id='webhook_url']", 'aria-describedby'))->toBe('webhook_url-help webhook_url-error');
+    foreach (['instance_id', 'client_id', 'branch_id', 'webhook_url', 'ram_gb'] as $id) {
+        ftaExpectInvalid($page, $id);
+    }
+    // The branch list is drawn by Alpine; the chosen branch comes back in its :selected.
+    $page->assertSee("String(b.id) === '{$north->id}'", false);
+
+    $this->post(route('installations.store'), ['client_id' => $cedar->id, 'branch_id' => $elsewhere->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active', 'product_id' => 999])
+        ->assertSessionHasErrors(['branch_id' => 'The selected branch is invalid.', 'product_id' => 'The selected product is invalid.']);
+
+    // Valid saves still go to the installation page; a new one shows its key and secret there once.
+    $this->post(route('installations.store'), ['client_id' => $cedar->id, 'branch_id' => $north->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active', 'environment' => 'production'])
+        ->assertSessionHasNoErrors()->assertSessionHas('issued')->assertRedirect(route('installations.show', Installation::sole()));
+    $installation = Installation::sole();
+    $this->put(route('installations.update', $installation), ['client_id' => $cedar->id, 'branch_id' => '', 'name' => 'Main clinic', 'instance_id' => 'hm-1', 'status' => 'active'])
+        ->assertSessionHasNoErrors()->assertRedirect(route('installations.show', $installation));
+    expect($installation->fresh()->only('name', 'branch_id'))->toBe(['name' => 'Main clinic', 'branch_id' => null]);
+});

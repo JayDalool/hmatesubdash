@@ -179,6 +179,19 @@ class InstallationController extends Controller
             'tailscale_name' => 'nullable|string|max:255',
             'tunnel_hostname' => 'nullable|string|max:255',
             'technical_notes' => 'nullable|string|max:10000',
+        ], [], [
+            // As the installation form names them: "The client field is required."
+            'client_id' => 'client',
+            'branch_id' => 'branch',
+            'product_id' => 'product',
+            'instance_id' => 'installation id',
+            'webhook_url' => 'webhook URL',
+            'cpu' => 'CPU',
+            'ram_gb' => 'RAM (GB)',
+            'disk_gb' => 'disk (GB)',
+            'app_version' => 'H-Mate version',
+            'database_engine' => 'database',
+            'tailscale_name' => 'Tailscale machine name',
         ]);
     }
 
