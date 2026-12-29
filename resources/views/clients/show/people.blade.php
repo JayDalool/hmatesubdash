@@ -50,7 +50,13 @@
                 <table class="{{ $table }}">
                     <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Location</th>@can('clients.edit')<th><span class="sr-only">Actions</span></th>@endcan</tr></thead>
                     @foreach($client->contacts as $contact)
-                        <tbody x-data="{ editing: false }">
+                        @php
+                            // A refused edit of this contact opens again with what was typed.
+                            $editForm = "contact-{$contact->id}";
+                            $edited = old('_form') === $editForm;
+                            $editValue = fn (string $key) => $edited ? $oldFor($editForm, $key) : $contact->{$key};
+                        @endphp
+                        <tbody x-data="{ editing: @js($edited) }">
                             <tr>
                                 <td class="font-medium">{{ $contact->name }}</td>
                                 <td>@if($contact->email)<a href="mailto:{{ $contact->email }}" class="hover:underline">{{ $contact->email }}</a>@else — @endif</td>
@@ -70,15 +76,16 @@
                                 @endcan
                             </tr>
                             @can('clients.edit')
-                                <tr x-show="editing" x-cloak>
+                                <tr x-show="editing" @unless($edited) x-cloak @endunless>
                                     <td colspan="5" class="!whitespace-normal">
                                         <form id="contact-{{ $contact->id }}" method="POST" action="{{ route('contacts.update', $contact) }}" class="grid grid-cols-1 gap-2 py-1 sm:grid-cols-2 lg:grid-cols-4">
                                             @csrf
                                             @method('PUT')
-                                            <input name="name" value="{{ $contact->name }}" class="{{ $input }}" required aria-label="Name">
-                                            <input name="email" type="email" value="{{ $contact->email }}" class="{{ $input }}" aria-label="Email">
-                                            <input name="phone" value="{{ $contact->phone }}" class="{{ $input }}" aria-label="Phone">
-                                            <input name="location" value="{{ $contact->location }}" class="{{ $input }}" aria-label="Location">
+                                            <input type="hidden" name="_form" value="{{ $editForm }}">
+                                            <input name="name" value="{{ $editValue('name') }}" class="{{ $input }}" required aria-label="Name">
+                                            <input name="email" type="email" value="{{ $editValue('email') }}" class="{{ $input }}" aria-label="Email">
+                                            <input name="phone" value="{{ $editValue('phone') }}" class="{{ $input }}" aria-label="Phone">
+                                            <input name="location" value="{{ $editValue('location') }}" class="{{ $input }}" aria-label="Location">
                                             <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
                                                 <button type="submit" class="btn-primary btn-sm">Save</button>
                                                 <button type="button" class="btn-secondary btn-sm" @click="editing = false">Cancel</button>

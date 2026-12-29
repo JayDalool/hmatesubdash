@@ -370,6 +370,44 @@ test('a refused form reopens its tab and, for a new payment, the form with what 
         ->toMatch('/<form id="payment-form"[^>]*x-show="paying"\s*class=/');
 });
 
+test('a refused contact edit opens that contact again with what was typed', function () {
+    $this->actingAs(cpUser('admin'));
+    $dana = $this->client->contacts()->create(['name' => 'Dana Desk', 'phone' => '204-555-0100']);
+    $lee = $this->client->contacts()->create(['name' => 'Lee Front', 'phone' => '204-555-0199']);
+    $rows = function (string $html): array {
+        preg_match_all('/<tbody x-data="\{ editing: (true|false) \}">(.*?)<\/tbody>/s', $html, $m, PREG_SET_ORDER);
+
+        return collect($m)->mapWithKeys(fn ($row) => [(int) Str::between($row[2], 'id="contact-', '"') => ['open' => $row[1] === 'true', 'html' => $row[2]]])->all();
+    };
+
+    // The phone field takes 20 characters; the form has no limit of its own.
+    $html = $this->from(route('clients.show', [$this->client, 'tab' => 'people']))->followingRedirects()
+        ->put(route('contacts.update', $dana), ['_form' => "contact-{$dana->id}", 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'phone' => '+1 204 555 0100 ext. 4321', 'location' => 'Front desk'])
+        ->assertOk()->assertViewHas('tab', 'people')->assertSee('The phone field must not be greater than 20 characters.')
+        ->getContent();
+    expect($dana->fresh()->name)->toBe('Dana Desk');
+
+    $refused = $rows($html)[$dana->id];
+    expect($refused['open'])->toBeTrue()
+        ->and($refused['html'])->toContain('value="Dana Reyes"', 'value="dana@example.com"', 'value="+1 204 555 0100 ext. 4321"', 'value="Front desk"')
+        ->not->toContain('x-cloak');
+    // The other contact and the add form keep their stored values and stay closed.
+    expect($rows($html)[$lee->id]['open'])->toBeFalse()
+        ->and($rows($html)[$lee->id]['html'])->toContain('value="Lee Front"', 'value="204-555-0199"', 'x-cloak')
+        ->and($html)->toMatch('/<form id="contact-form"[^>]*style="display: none"/')
+        ->and(Str::between($html, 'id="contact-name"', '>'))->toContain('value=""');
+
+    // A tampered list (name[]=x) opens the row with no value for it.
+    $html = $this->from(route('clients.show', [$this->client, 'tab' => 'people']))->followingRedirects()
+        ->put(route('contacts.update', $dana), ['_form' => "contact-{$dana->id}", 'name' => ['x'], 'phone' => '204-555-0111'])->assertOk()->getContent();
+    expect($rows($html)[$dana->id]['open'])->toBeTrue()->and($rows($html)[$dana->id]['html'])->toContain('name="name" value=""', 'value="204-555-0111"');
+
+    // Without a refused edit every contact is shown closed, with its stored values.
+    $html = $this->get(route('clients.show', [$this->client, 'tab' => 'people']))->getContent();
+    expect(collect($rows($html))->pluck('open')->all())->toBe([false, false])
+        ->and($rows($html)[$dana->id]['html'])->toContain('value="Dana Desk"', 'value="204-555-0100"');
+});
+
 test('the licenses tab lists every license with its history and actions for editors only', function () {
     $license = cpLicense($this->client, ['term' => 'annual', 'end_date' => '2027-12-01', 'license_key' => 'KEY-123']);
     $cancelled = cpLicense($this->client, ['term' => 'annual', 'end_date' => '2027-12-01', 'status' => 'cancelled']);
