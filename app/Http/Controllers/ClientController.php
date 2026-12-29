@@ -7,9 +7,8 @@ use App\Http\Requests\UpdateClientRequest;
 use App\Models\AccessRequest;
 use App\Models\Attachment;
 use App\Models\Client;
-use App\Models\Feature;
-use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use App\Support\ClientPage;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
@@ -114,37 +113,12 @@ class ClientController extends Controller
             ->with('success', 'Client deleted.');
     }
 
-    public function show(Client $client)
+    public function show(Request $request, Client $client)
     {
-        $client->load([
-            'clientSubscriptions.plan.features',
-            'branches.subscriptions',
-            'contacts',
-            'payments.branch',
-            'payments.contract',
-            'payments.attachments',
-            'quotations.items',
-            'contracts.instalments',
-            'contracts.payments',
-            'attachments.uploadedBy',
-            'notes.user',
-            'productSubscriptions.product',
-            'productSubscriptions.branch',
-            'productSubscriptions.plan',
-            'productSubscriptions.logs.user',
-        ]);
+        $page = ClientPage::for($client, $request->user());
+        // ?tab= first, then a tab a redirect asked for; old tab names still work.
+        $tab = ClientPage::tab($page['tabs'], $request->query('tab'), session('tab'));
 
-        $plans = SubscriptionPlan::with('product')->get();
-        $features = Feature::all();
-        $products = Product::where('is_active', true)->orderBy('name')->get();
-        $planFeatures = $client->primarySubscription()?->plan?->features ?? collect();
-
-        return view('clients.show', compact(
-            'client',
-            'plans',
-            'features',
-            'products',
-            'planFeatures'
-        ));
+        return view('clients.show', compact('client', 'page', 'tab'));
     }
 }

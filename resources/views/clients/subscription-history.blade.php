@@ -1,230 +1,79 @@
+{{-- Plan and price changes for the client and its branches, and the renewal reminders sent. On the
+     client page's Licenses tab, under the licenses table (which shows the current subscriptions). --}}
 @php
-    $getStatusData = fn (string $key) => [\App\Models\ClientProductSubscription::statusLabel($key), \App\Models\ClientProductSubscription::statusBadge($key)];
-
-    $clientSubscription = $client->primarySubscription();
-    [$clientStatusText, $clientStatusClass] = $getStatusData($client->subscriptionStatus());
-
     $historyRows = collect();
 
     foreach ($client->subscriptionHistories as $history) {
-        $historyRows->push([
-            'changed_at' => $history->changed_at,
-            'type' => 'Client',
-            'entity_name' => $client->name,
-            'plan_name' => $history->plan_name,
-            'discount_percent' => $history->discount_percent,
-            'old_price' => $history->old_price,
-            'new_price' => $history->new_price,
-            'start_date' => $history->start_date,
-            'end_date' => $history->end_date,
-            'note' => $history->note,
-            'changed_by' => $history->user?->name,
-        ]);
+        $historyRows->push(['history' => $history, 'covers' => 'Whole client']);
     }
-
     foreach ($client->branches as $branch) {
         foreach ($branch->subscriptionHistories as $history) {
-            $historyRows->push([
-                'changed_at' => $history->changed_at,
-                'type' => 'Branch',
-                'entity_name' => $branch->name,
-                'plan_name' => $history->plan_name,
-                'discount_percent' => $history->discount_percent,
-                'old_price' => $history->old_price,
-                'new_price' => $history->new_price,
-                'start_date' => $history->start_date,
-                'end_date' => $history->end_date,
-                'note' => $history->note,
-                'changed_by' => $history->user?->name,
-            ]);
+            $historyRows->push(['history' => $history, 'covers' => $branch->name]);
         }
     }
 
-    $historyRows = $historyRows->sortByDesc('changed_at');
+    $historyRows = $historyRows->sortByDesc(fn ($row) => [$row['history']->changed_at?->getTimestamp() ?? 0, $row['history']->id])->values();
+    $reminders = $client->reminderLogs()->with('remindable.product', 'remindable.branch')->limit(20)->get();
+    $historyCard = 'min-w-0 rounded-[10px] border border-black/[.08] bg-white px-4 py-4 sm:px-[18px]';
+    $historyTable = 'w-full border-collapse text-[13px] [&_td]:whitespace-nowrap [&_td]:border-b [&_td]:border-black/[.08] [&_td]:px-2 [&_td]:py-1.5 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-black/[.08] [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:text-gray-600 [&_tbody:last-child>tr:last-child>td]:border-b-0';
 @endphp
 
-<div class="space-y-6">
-    <div>
-        <h4 class="text-xl font-semibold text-slate-900">Current Live Subscriptions</h4>
-        <p class="text-sm text-slate-500">This section shows active, expiring, expired, and suspended subscriptions, even if they are current.</p>
+<section class="{{ $historyCard }}" aria-labelledby="price-history-heading">
+    <div class="flex items-baseline gap-2">
+        <h2 id="price-history-heading" class="text-sm font-semibold">Price history</h2>
+        {{-- Manual price changes are kept in a separate log (subscription_price_histories), on their own page. --}}
+        <a href="{{ route('subscription-history.index', $client) }}" class="ml-auto rounded-sm text-[13px] text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Price changes</a>
     </div>
-
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs uppercase tracking-wide text-slate-500">Client</p>
-                    <h5 class="text-lg font-semibold text-slate-900">{{ $client->name }}</h5>
-                </div>
-                <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $clientStatusClass }}">
-                    {{ $clientStatusText }}
-                </span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                    <p class="text-slate-500">Plan</p>
-                    <p class="font-medium text-slate-900">{{ $clientSubscription?->plan?->name ?? 'N/A' }}</p>
-                </div>
-                <div>
-                    <p class="text-slate-500">Term</p>
-                    <p class="font-medium text-slate-900">{{ ucfirst($clientSubscription?->term ?? 'monthly') }}</p>
-                </div>
-                <div>
-                    <p class="text-slate-500">Start Date</p>
-                    <p class="font-medium text-slate-900">{{ $clientSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
-                </div>
-                <div>
-                    <p class="text-slate-500">End Date</p>
-                    <p class="font-medium text-slate-900">{{ $clientSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                </div>
-                <div>
-                    <p class="text-slate-500">Price</p>
-                    <p class="font-medium text-slate-900">{{ \App\Support\Money::price($clientSubscription?->price) }}</p>
-                </div>
-                <div>
-                    <p class="text-slate-500">Discount</p>
-                    <p class="font-medium text-slate-900">{{ $clientSubscription?->discount_percent ?? 0 }}%</p>
-                </div>
-            </div>
-        </div>
-
-        @foreach($client->branches as $branch)
-            @php
-                $branchSubscription = $branch->primarySubscription();
-                [$branchStatusText, $branchStatusClass] = $getStatusData($branch->subscriptionStatus());
-            @endphp
-
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <p class="text-xs uppercase tracking-wide text-slate-500">Branch</p>
-                        <h5 class="text-lg font-semibold text-slate-900">{{ $branch->name }}</h5>
-                    </div>
-                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $branchStatusClass }}">
-                        {{ $branchStatusText }}
-                    </span>
-                </div>
-
-                <div class="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                        <p class="text-slate-500">Plan</p>
-                        <p class="font-medium text-slate-900">{{ $branchSubscription?->plan?->name ?? 'N/A' }}</p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500">Term</p>
-                        <p class="font-medium text-slate-900">{{ ucfirst($branchSubscription?->term ?? 'monthly') }}</p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500">Start Date</p>
-                        <p class="font-medium text-slate-900">{{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500">End Date</p>
-                        <p class="font-medium text-slate-900">{{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500">Price</p>
-                        <p class="font-medium text-slate-900">{{ \App\Support\Money::price($branchSubscription?->price) }}</p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500">Discount</p>
-                        <p class="font-medium text-slate-900">{{ $branchSubscription?->discount_percent ?? 0 }}%</p>
-                    </div>
-                </div>
-            </div>
-        @endforeach
-    </div>
-
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <div>
-                <h5 class="text-lg font-semibold text-slate-900">Subscription Change History</h5>
-                <p class="text-sm text-slate-500">Historical plan and price updates for the client and its branches.</p>
-            </div>
-            {{-- Manual price changes are kept in a separate log (subscription_price_histories). --}}
-            <a href="{{ route('subscription-history.index', $client) }}" class="btn-secondary btn-sm whitespace-nowrap">
-                Price History
-            </a>
-        </div>
-
-        @if($historyRows->count())
-            <div class="overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-slate-50 border-b border-slate-200">
-                        <tr class="text-left text-slate-600">
-                            <th class="px-5 py-3 font-semibold">Changed</th>
-                            <th class="px-5 py-3 font-semibold">Type</th>
-                            <th class="px-5 py-3 font-semibold">Entity</th>
-                            <th class="px-5 py-3 font-semibold">Plan</th>
-                            <th class="px-5 py-3 font-semibold">Start</th>
-                            <th class="px-5 py-3 font-semibold">End</th>
-                            <th class="px-5 py-3 font-semibold">Discount</th>
-                            <th class="px-5 py-3 font-semibold">Old Price</th>
-                            <th class="px-5 py-3 font-semibold">New Price</th>
-                            <th class="px-5 py-3 font-semibold">Changed By</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($historyRows as $row)
-                            <tr class="border-b border-slate-100">
-                                <td class="px-5 py-3 text-slate-600">{{ $row['changed_at'] ?? '—' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['type'] }}</td>
-                                <td class="px-5 py-3 font-medium text-slate-900">{{ $row['entity_name'] }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['plan_name'] ?? 'N/A' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['start_date'] ?? '—' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['end_date'] ?? '—' }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['discount_percent'] ?? 0 }}%</td>
-                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($row['old_price']) }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ \App\Support\Money::price($row['new_price']) }}</td>
-                                <td class="px-5 py-3 text-slate-600">{{ $row['changed_by'] ?? 'System' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @else
-            <div class="px-5 py-8 text-sm text-slate-500">
-                No subscription history available yet.
-            </div>
-        @endif
-    </div>
-
-    @php
-        $reminders = $client->reminderLogs()->with('remindable.product', 'remindable.branch')->limit(20)->get();
-    @endphp
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200">
-            <h5 class="text-lg font-semibold text-slate-900">Reminders Sent</h5>
-            <p class="text-sm text-slate-500">Renewal emails sent to this client's contacts (latest 20).</p>
-        </div>
-        @if($reminders->isNotEmpty())
-            <div class="overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-slate-50 text-slate-600">
+    <p class="mb-2 mt-0.5 text-[13px] text-gray-600">Plan and price changes for the client and its branches.</p>
+    @if($historyRows->isNotEmpty())
+        <div class="relative -mx-4 overflow-x-auto px-4 sm:-mx-[18px] sm:px-[18px]">
+            <table class="{{ $historyTable }}">
+                <thead>
+                    <tr><th>Changed</th><th>Covers</th><th>Plan</th><th>Start</th><th>End</th><th class="!text-right">Discount</th><th class="!text-right">Old price</th><th class="!text-right">New price</th><th>By</th></tr>
+                </thead>
+                <tbody>
+                    @foreach($historyRows as $row)
+                        @php $history = $row['history']; @endphp
                         <tr>
-                            <th class="px-5 py-3 text-left font-semibold">Sent</th>
-                            <th class="px-5 py-3 text-left font-semibold">Subscription</th>
-                            <th class="px-5 py-3 text-left font-semibold">Reminder</th>
-                            <th class="px-5 py-3 text-left font-semibold">To</th>
+                            <td>{{ $history->changed_at?->format('j M Y H:i') ?? '—' }}</td>
+                            <td>{{ $row['covers'] }}</td>
+                            <td>{{ $history->plan_name ?? '—' }}</td>
+                            <td>{{ $history->start_date?->format('j M Y') ?? '—' }}</td>
+                            <td>{{ $history->end_date?->format('j M Y') ?? '—' }}</td>
+                            <td class="text-right tabular-nums">{{ $history->discount_percent ?? 0 }}%</td>
+                            <td class="text-right tabular-nums">{{ \App\Support\Money::price($history->old_price) }}</td>
+                            <td class="text-right tabular-nums">{{ \App\Support\Money::price($history->new_price) }}</td>
+                            <td>{{ $history->user?->name ?? 'System' }}</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($reminders as $reminder)
-                            <tr class="border-t border-slate-100">
-                                <td class="px-5 py-3 text-slate-600">{{ $reminder->sent_at->format('Y-m-d H:i') }}</td>
-                                <td class="px-5 py-3 text-slate-900">
-                                    {{ $reminder->remindable?->product?->name ?? 'Deleted subscription' }}{{ $reminder->remindable?->branch ? ' · ' . $reminder->remindable->branch->name : '' }}
-                                </td>
-                                <td class="px-5 py-3 text-slate-600">{{ str_replace(['ends_in_', '_'], ['Ends in ', ' '], $reminder->kind) }} days</td>
-                                <td class="px-5 py-3 text-slate-600">{{ implode(', ', $reminder->recipients ?? []) }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @else
-            <div class="px-5 py-6 text-sm text-slate-500">No reminders sent yet.</div>
-        @endif
-    </div>
-</div>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @else
+        <p class="text-[13px] text-gray-600">No plan or price changes recorded.</p>
+    @endif
+</section>
+
+<section class="{{ $historyCard }}" aria-labelledby="reminders-heading">
+    <h2 id="reminders-heading" class="text-sm font-semibold">Reminders sent</h2>
+    <p class="mb-2 mt-0.5 text-[13px] text-gray-600">Renewal emails sent to this client's contacts (latest 20).</p>
+    @if($reminders->isNotEmpty())
+        <div class="relative -mx-4 overflow-x-auto px-4 sm:-mx-[18px] sm:px-[18px]">
+            <table class="{{ $historyTable }}">
+                <thead><tr><th>Sent</th><th>Subscription</th><th>Reminder</th><th>To</th></tr></thead>
+                <tbody>
+                    @foreach($reminders as $reminder)
+                        <tr>
+                            <td>{{ $reminder->sent_at->format('Y-m-d H:i') }}</td>
+                            <td>{{ $reminder->remindable?->product?->name ?? 'Deleted subscription' }}{{ $reminder->remindable?->branch ? ' · ' . $reminder->remindable->branch->name : '' }}</td>
+                            <td>{{ str_replace(['ends_in_', '_'], ['Ends in ', ' '], $reminder->kind) }} days</td>
+                            <td>{{ implode(', ', $reminder->recipients ?? []) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @else
+        <p class="text-[13px] text-gray-600">No reminders sent yet.</p>
+    @endif
+</section>

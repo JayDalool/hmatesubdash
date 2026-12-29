@@ -66,14 +66,19 @@ test('a viewer sees no comment, contact or branch controls', function () {
         ->assertDontSee(route('clients.notes.store', $client))
         ->assertDontSee(route('clients.contacts.store', $client))
         ->assertDontSee(route('contacts.destroy', $contact))
-        ->assertDontSee('Save Branch')
-        ->assertDontSee('Add Comment');
+        ->assertDontSee('action="' . route('branches.store', $client) . '"', false)
+        ->assertDontSee('action="' . route('branches.destroy', [$client, $branch]) . '"', false)
+        ->assertDontSee(route('notes.destroy', $client->notes()->sole()))
+        ->assertDontSee('Save branch')
+        ->assertDontSee('Save note');
     $this->get(route('branches.show', [$client, $branch]))->assertOk()
         ->assertDontSee(route('clients.contacts.store', $client))
         ->assertDontSee(route('contacts.update', $contact));
 
     $this->actingAs(userWithRole('staff'));
     $this->get(route('clients.show', $client))->assertOk()
+        ->assertSee('action="' . route('branches.store', $client) . '"', false)
+        ->assertSee(route('notes.destroy', $client->notes()->sole()))
         ->assertSee(route('clients.notes.store', $client))
         ->assertSee(route('contacts.destroy', $contact));
 });
@@ -185,12 +190,13 @@ test('payments are hidden from technical users unless granted payments.view', fu
     $technical = userWithRole('technical');
     $this->actingAs($technical);
     $this->get(route('clients.show', $client))->assertOk()
-        ->assertDontSee('Payments Total')->assertDontSee('4,321.99');
+        ->assertDontSee('Paid in ' . today()->year)->assertDontSee('4,321.99');
 
     $technical->forceFill(['granted_permissions' => ['payments.view']])->save();
     $this->actingAs($technical->fresh());
     $this->get(route('clients.show', $client))->assertOk()
-        ->assertSee('Payments Total')->assertSee('4,321.99')->assertDontSee('Save Payment');
+        ->assertSee('Paid in ' . today()->year)->assertSee('4,321.99')
+        ->assertDontSee(route('clients.payments.store', $client))->assertDontSee('Save payment');
 });
 
 test('only admins can delete subscription price history', function () {
