@@ -252,3 +252,15 @@ test('the lists paged in SQL show the last page for a page past the end', functi
     ]))->forceFill(['number' => Quotation::nextNumber()])->save()],
     'leads' => ['leads.index', 'leads', fn () => (new Lead(['company_name' => 'Lakeside Clinic']))->forceFill(['stage' => 'new'])->save()],
 ]);
+
+test('Add product with Active unticked creates an inactive product; ticked, an active one', function () {
+    $this->actingAs(followupsUser('admin'));
+    // Ticked by default.
+    $this->get(route('products.create'))->assertOk()->assertSee('name="is_active" value="1" checked', false);
+
+    // The form sends no is_active when the box is unticked.
+    $this->post(route('products.store'), ['name' => 'Lab Link', 'code' => 'LABLINK'])->assertRedirect(route('products.index'));
+    $this->post(route('products.store'), ['name' => 'HR Mate', 'code' => 'HRMATE', 'is_active' => '1'])->assertRedirect(route('products.index'));
+
+    expect(Product::pluck('is_active', 'code')->all())->toBe(['LABLINK' => false, 'HRMATE' => true]);
+});

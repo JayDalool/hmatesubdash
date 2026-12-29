@@ -64,7 +64,8 @@ class ProductController extends Controller
         ], [], self::ATTRIBUTES);
 
         $validated['code'] = ($validated['code'] ?? null) ?: Str::upper(Str::slug($validated['name'], '_'));
-        $validated['is_active'] = $request->boolean('is_active', true);
+        // An unticked box sends nothing: inactive, as in update(). The form starts ticked.
+        $validated['is_active'] = $request->boolean('is_active');
 
         if (Product::where('code', $validated['code'])->exists()) {
             return back()
