@@ -340,3 +340,146 @@ test('a valid quotation save still creates a draft with its lines, and an edit r
     expect($quotation->items()->pluck('unit_price')->all())->toEqual(['10.00', '20.00'])
         ->and($quotation->fresh()->total())->toBe(250.0);
 });
+
+// --- Leads -------------------------------------------------------------------------------------
+
+function fcLead(array $attributes = []): \App\Models\Lead
+{
+    $lead = new \App\Models\Lead($attributes + ['company_name' => 'Pearl Dental', 'contact_name' => 'Dr. Example', 'email' => 'pearl@example.com']);
+    $lead->stage = 'contacted';
+    $lead->save();
+
+    return $lead;
+}
+
+test('Add lead and Edit lead use the form pattern and only leads.edit opens them', function () {
+    $owner = fcUser('staff');
+    $lead = fcLead([
+        'phone' => '0790000001', 'location' => 'Brandon', 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plus->id,
+        'branches_count' => 3, 'expected_value' => 4500, 'owner_user_id' => $owner->id, 'source' => 'Website',
+        'next_follow_up_on' => '2027-03-20', 'notes' => 'Wants a demo',
+    ]);
+
+    foreach (['admin', 'staff'] as $role) {
+        $this->actingAs($user = fcUser($role));
+        $page = $this->get(route('leads.create'))->assertOk()
+            ->assertSeeInOrder(['Add lead', 'Company and contact', 'Company / clinic', 'Contact person', 'optional', 'Email', 'Phone', 'Location',
+                'Interest', 'Interested in', 'Plan', 'Branches', 'Expected value', 'Follow-up', 'Owner', 'Source', 'Next follow-up', 'Notes',
+                'Cancel', 'Save lead']);
+        $form = "//form[@action='" . route('leads.store') . "']";
+        foreach (array_keys(['company_name' => 1, 'contact_name' => 1, 'email' => 1, 'phone' => 1, 'location' => 1, 'product_id' => 1, 'subscription_plan_id' => 1,
+            'branches_count' => 1, 'expected_value' => 1, 'owner_user_id' => 1, 'source' => 1, 'next_follow_up_on' => 1, 'notes' => 1]) as $id) {
+            expect(fcXpath($page, "{$form}//*[@id='{$id}'][@name='{$id}']")->length)->toBe(1, $id);
+        }
+        expect(fcXpath($page, "//input[@id='company_name'][@required]")->length)->toBe(1)
+            // A new lead is owned by whoever adds it, and its value is in today's currency.
+            ->and(fcXpath($page, "//select[@id='owner_user_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $user->id)
+            ->and(fcXpath($page, "//*[@id='expected_value-currency']")->item(0)->textContent)->toBe('USD')
+            ->and(fcXpath($page, "//select[@id='subscription_plan_id']")->item(0)->getAttribute('aria-describedby'))->toBe('subscription_plan_id-help');
+
+        $page = $this->get(route('leads.edit', $lead))->assertOk()
+            ->assertSeeInOrder(['Edit Pearl Dental', 'Company and contact', 'Interest', 'Follow-up', 'Save changes']);
+        expect(fcXpath($page, "//form[.//input[@name='_method'][@value='PUT']]")->item(0)->getAttribute('action'))->toBe(route('leads.update', $lead))
+            ->and(fcXpath($page, "//input[@id='company_name']")->item(0)->getAttribute('value'))->toBe('Pearl Dental')
+            ->and(fcXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Brandon')
+            ->and(fcXpath($page, "//select[@id='product_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $this->hmate->id)
+            ->and(fcXpath($page, "//select[@id='subscription_plan_id']//option[@*[local-name()=':selected']]")->item(0)->getAttribute(':selected'))->toContain("'{$this->plus->id}'")
+            ->and(fcXpath($page, "//input[@id='branches_count']")->item(0)->getAttribute('value'))->toBe('3')
+            ->and(fcXpath($page, "//input[@id='expected_value']")->item(0)->getAttribute('value'))->toBe('4500.00')
+            ->and(fcXpath($page, "//select[@id='owner_user_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $owner->id)
+            ->and(fcXpath($page, "//select[@id='source']/option[@selected]")->item(0)->textContent)->toBe('Website')
+            ->and(fcXpath($page, "//input[@id='next_follow_up_on']")->item(0)->getAttribute('value'))->toBe('2027-03-20')
+            ->and(fcXpath($page, "//textarea[@id='notes']")->item(0)->textContent)->toBe('Wants a demo');
+    }
+
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(fcUser($role));
+        $this->get(route('leads.create'))->assertForbidden();
+        $this->get(route('leads.edit', $lead))->assertForbidden();
+        $this->put(route('leads.update', $lead), ['company_name' => 'x'])->assertForbidden();
+    }
+});
+
+test('a refused lead save keeps what was typed, marks the fields and links to them from the summary', function () {
+    $other = SubscriptionPlan::create(['product_id' => Product::create(['name' => 'HR-Mate', 'code' => 'HR', 'is_active' => true])->id, 'name' => 'Basic', 'price' => 10]);
+    $this->actingAs(fcUser('staff'));
+
+    $this->from(route('leads.create'))->post(route('leads.store'), [
+        'company_name' => '', 'contact_name' => 'Dr. Example <b>', 'email' => 'not-an-email', 'phone' => '0790000002', 'location' => 'Selkirk',
+        'product_id' => $this->hmate->id, 'subscription_plan_id' => $other->id, 'branches_count' => 2, 'expected_value' => -1,
+        'owner_user_id' => fcUser('viewer')->id, 'source' => 'Referral', 'next_follow_up_on' => '2027-03-22', 'notes' => 'Met at the fair',
+    ])->assertRedirect(route('leads.create'))
+        ->assertSessionHasErrors(['company_name', 'email', 'subscription_plan_id', 'expected_value', 'owner_user_id']);
+    expect(\App\Models\Lead::count())->toBe(0);
+
+    $page = $this->get(route('leads.create'))->assertOk()
+        ->assertSeeText('The lead was not saved.')->assertDontSee('Dr. Example <b>', false)
+        ->assertSeeText('The plan must belong to the chosen product.');
+    expect(fcSummaryTargets($page))->toBe(['company_name', 'email', 'subscription_plan_id', 'expected_value', 'owner_user_id'])
+        ->and(fcXpath($page, "//input[@id='company_name']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(fcXpath($page, "//input[@id='company_name']")->item(0)->getAttribute('aria-describedby'))->toBe('company_name-error')
+        ->and(fcXpath($page, "//input[@id='email']")->item(0)->getAttribute('value'))->toBe('not-an-email')
+        ->and(fcXpath($page, "//select[@id='subscription_plan_id']")->item(0)->getAttribute('aria-describedby'))->toBe('subscription_plan_id-help subscription_plan_id-error')
+        ->and(fcXpath($page, "//input[@id='expected_value']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(fcXpath($page, "//input[@id='expected_value']")->item(0)->getAttribute('aria-describedby'))->toBe('expected_value-currency expected_value-help expected_value-error')
+        ->and(fcXpath($page, "//input[@id='expected_value']")->item(0)->getAttribute('value'))->toBe('-1')
+        ->and(fcXpath($page, "//select[@id='owner_user_id']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(fcXpath($page, "//input[@id='contact_name']")->item(0)->getAttribute('value'))->toBe('Dr. Example <b>')
+        ->and(fcXpath($page, "//input[@id='contact_name']")->item(0)->hasAttribute('aria-invalid'))->toBeFalse()
+        ->and(fcXpath($page, "//input[@id='phone']")->item(0)->getAttribute('value'))->toBe('0790000002')
+        ->and(fcXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Selkirk')
+        ->and(fcXpath($page, "//select[@id='product_id']/option[@selected]")->item(0)->getAttribute('value'))->toBe((string) $this->hmate->id)
+        ->and(fcXpath($page, "//input[@id='branches_count']")->item(0)->getAttribute('value'))->toBe('2')
+        ->and(fcXpath($page, "//select[@id='source']/option[@selected]")->item(0)->textContent)->toBe('Referral')
+        ->and(fcXpath($page, "//input[@id='next_follow_up_on']")->item(0)->getAttribute('value'))->toBe('2027-03-22')
+        ->and(fcXpath($page, "//textarea[@id='notes']")->item(0)->textContent)->toBe('Met at the fair');
+});
+
+test('lead validation messages name the field as the form does', function () {
+    $lead = fcLead();
+    $this->actingAs(fcUser('staff'));
+
+    $this->post(route('leads.store'), [
+        'company_name' => '', 'contact_name' => str_repeat('x', 256), 'product_id' => 999999, 'branches_count' => 10001,
+        'owner_user_id' => fcUser('viewer')->id, 'next_follow_up_on' => 'soon',
+    ])->assertSessionHasErrors([
+        'company_name' => 'The company / clinic field is required.',
+        'contact_name' => 'The contact person field must not be greater than 255 characters.',
+        'product_id' => 'The selected product is invalid.',
+        'branches_count' => 'The branches field must not be greater than 10000.',
+        'owner_user_id' => 'The selected owner is invalid.',
+        'next_follow_up_on' => 'The next follow-up field must be a valid date.',
+    ]);
+    $this->put(route('leads.update', $lead), ['company_name' => 'Pearl Dental', 'expected_value' => 'lots'])
+        ->assertSessionHasErrors(['expected_value' => 'The expected value field must be a number.']);
+});
+
+test('an older lead keeps a source the form no longer offers', function () {
+    $lead = fcLead(['source' => 'Trade magazine']);
+    $this->actingAs(fcUser('staff'));
+
+    $page = $this->get(route('leads.edit', $lead))->assertOk();
+    expect(fcXpath($page, "//select[@id='source']/option[@selected]")->item(0)->textContent)->toBe('Trade magazine')
+        ->and(fcXpath($page, "//select[@id='source']/option")->length)->toBe(count(config('leads.sources')) + 2);
+    // A lead with a listed source gets the list only.
+    expect(fcXpath($this->get(route('leads.edit', fcLead(['source' => 'Website']))), "//select[@id='source']/option")->length)->toBe(count(config('leads.sources')) + 1);
+
+    $this->put(route('leads.update', $lead), ['company_name' => 'Pearl Dental', 'source' => 'Trade magazine'])->assertSessionHasNoErrors();
+    expect($lead->fresh()->source)->toBe('Trade magazine');
+});
+
+test('a valid lead save still adds the lead at stage New, and an edit saves', function () {
+    $this->actingAs($user = fcUser('staff'));
+
+    $response = $this->post(route('leads.store'), [
+        'company_name' => 'Pearl Dental', 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plus->id,
+        'expected_value' => 4500, 'owner_user_id' => $user->id, 'source' => 'Referral',
+    ])->assertSessionHasNoErrors();
+    $lead = \App\Models\Lead::sole();
+    $response->assertRedirect(route('leads.show', $lead))->assertSessionHas('success', 'Lead added.');
+    expect($lead)->stage->toBe('new')->currency->toBe('USD')->owner_user_id->toBe($user->id);
+
+    $this->put(route('leads.update', $lead), ['company_name' => 'Pearl Dental Group', 'next_follow_up_on' => '2027-03-20'])
+        ->assertSessionHasNoErrors()->assertRedirect(route('leads.show', $lead));
+    expect($lead->fresh())->company_name->toBe('Pearl Dental Group')->stage->toBe('new');
+});
