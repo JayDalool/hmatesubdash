@@ -196,3 +196,21 @@ test('the backups at-risk email links to the Need attention view', function () {
     $this->actingAs(followupsUser('technical'))->get(route('backups.index', ['view' => 'at_risk']))->assertOk()
         ->assertViewHas('view', 'at_risk');
 });
+
+// bootstrap/app.php keeps secrets out of the old input a refused form flashes to the session.
+test('a refused vault save does not keep the secret in the session', function () {
+    $client = Client::factory()->create();
+    $this->actingAs(followupsUser('technical'));
+    $from = route('vault.create');
+
+    $this->from($from)->post(route('vault.store'), [
+        'client_id' => $client->id, 'kind' => 'server', 'username' => 'admin', 'secret' => 'pw-marker-vault', 'label' => '',
+    ])->assertRedirect($from)->assertSessionHasErrors('label');
+
+    expect(session()->getOldInput())->toHaveKey('username')->not->toHaveKey('secret');
+    $this->get($from)->assertOk()->assertDontSee('pw-marker-vault');
+
+    // The customer database password, the other key kept out.
+    $this->post(route('clients.db.store', $client), ['db_host' => '', 'db_password' => 'pw-marker-db'])->assertSessionHasErrors('db_host');
+    expect(session()->getOldInput())->toHaveKey('db_host')->not->toHaveKey('db_password');
+});
