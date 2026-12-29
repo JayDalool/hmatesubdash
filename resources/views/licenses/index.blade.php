@@ -76,7 +76,8 @@
                                 <span class="text-gray-400">—</span>
                             @endif
                         </td>
-                        <td class="text-right tabular-nums">
+                        {{-- On phones the price starts the third line, with Renew after it. --}}
+                        <td class="text-right tabular-nums max-sm:basis-[calc(100%_-_6rem)]">
                             @if($license->price !== null)
                                 {{ number_format((float) $license->price, 2) }} <span class="text-gray-500">{{ $currency }}{{ $perTerm[$license->term] ?? '' }}</span>
                             @else
