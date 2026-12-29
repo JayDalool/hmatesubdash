@@ -3,6 +3,7 @@
 use App\Models\Feature;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use Database\Seeders\SubscriptionPlanSeeder;
 use Illuminate\Support\Facades\DB;
 
 test('plans and features link through feature_subscription_plan, from either side', function () {
@@ -23,4 +24,13 @@ test('plans and features link through feature_subscription_plan, from either sid
         // The pivot rows carry their timestamps; the JSON column is untouched.
         ->and(DB::table('feature_subscription_plan')->whereNull('created_at')->count())->toBe(0)
         ->and($plan->fresh()->features)->toBe(['Billing']);
+});
+
+test('the plan seeder stores features as a JSON list, not a JSON string', function () {
+    $this->seed(SubscriptionPlanSeeder::class);
+
+    $plus = SubscriptionPlan::where('name', 'PLUS')->firstOrFail();
+    expect($plus->features)->toBeArray()->toContain('Billing & Payments')
+        ->and(json_decode(DB::table('subscription_plans')->where('name', 'PLUS')->value('features'), true))->toBe($plus->features)
+        ->and(SubscriptionPlan::pluck('features')->every(fn ($features) => is_array($features) && count($features) > 5))->toBeTrue();
 });
