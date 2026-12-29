@@ -53,7 +53,7 @@ class SubscriptionPriceHistoryController extends Controller
             : $client->primarySubscription();
 
         if (!$subscription) {
-            return back()->withErrors([
+            return back()->withInput()->withErrors([
                 'new_price' => 'There is no subscription to change the price of. Set one on the Subscription tab first.',
             ]);
         }

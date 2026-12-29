@@ -206,6 +206,20 @@ test('a refused price change says why on the price history page', function () {
         ->assertSee('value="abc"', false)->assertSee('>Review</textarea>', false);
 });
 
+test('a price change refused for want of a subscription keeps what was typed', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'South', 'location' => 'Selkirk']);
+    $page = route('subscription-history.index', $client);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $this->from($page)->followingRedirects()
+        ->post(route('subscription-history.store', $client), ['branch_id' => $branch->id, 'new_price' => '149.50', 'reason' => 'Second workstation'])->assertOk()
+        ->assertSee('There is no subscription to change the price of.')
+        ->assertSee('<option value="' . $branch->id . '" selected>South</option>', false)
+        ->assertSee('value="149.50"', false)->assertSee('>Second workstation</textarea>', false);
+    expect(SubscriptionPriceHistory::count())->toBe(0);
+});
+
 test('neither page carries the old gradient header', function () {
     $w = branchPagesWorld();
     $this->actingAs(User::factory()->role('admin')->create());
