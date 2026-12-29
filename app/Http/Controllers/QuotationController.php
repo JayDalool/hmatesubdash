@@ -376,42 +376,52 @@ class QuotationController extends Controller
             'items.*.discount_percent' => 'discount',
         ]);
 
+        // Lines are named by their place in the list sent, as the form's summary names them, not by
+        // their keys: a key can be text (items[foo]) or leave gaps.
+        $lines = array_filter((array) $request->input('items', []), 'is_array');
+
         // A plan must belong to the product on the same line.
-        $validator->after(function (Validator $validator) use ($request) {
-            foreach ((array) $request->input('items', []) as $i => $item) {
+        $validator->after(function (Validator $validator) use ($lines) {
+            foreach (array_keys($lines) as $n => $i) {
+                $item = $lines[$i];
                 if (! empty($item['subscription_plan_id'])) {
                     $planProduct = SubscriptionPlan::whereKey($item['subscription_plan_id'])->value('product_id');
                     // A tampered list (items[0][product_id][]=x) is no product; its own rule refuses it.
                     $product = is_scalar($item['product_id'] ?? null) ? (string) $item['product_id'] : '';
                     if ((string) $planProduct !== $product) {
-                        $validator->errors()->add("items.{$i}.subscription_plan_id", 'Line ' . ($i + 1) . ': the plan belongs to a different product.');
+                        $validator->errors()->add("items.{$i}.subscription_plan_id", 'Line ' . ($n + 1) . ': the plan belongs to a different product.');
                     }
                 }
             }
         });
 
-        // What accepting would write that its columns cannot hold (Quotation::overLimits()), worked
-        // out from the lines whose numbers are valid; the total only once all of them and the tax are.
-        $validator->after(function (Validator $validator) use ($request) {
-            $items = (array) $request->input('items', []);
+        // What accepting would write that its columns cannot hold (Quotation::overLimits()): a line
+        // once its own numbers are valid, the total once every line's and the tax are.
+        $validator->after(function (Validator $validator) use ($request, $lines) {
             $numbers = ['unit_price', 'quantity', 'periods', 'discount_percent'];
-            $valid = collect($items)->filter(fn ($item, $i) => is_array($item)
-                && ! collect($numbers)->contains(fn ($field) => $validator->errors()->has("items.{$i}.{$field}")));
-
-            $quotation = new Quotation(['tax_percent' => (float) $request->input('tax_percent')]);
-            $quotation->setRelation('items', $valid->map(fn ($item) => new QuotationItem([
-                'unit_price' => (float) $item['unit_price'],
-                'quantity' => (int) $item['quantity'],
-                'periods' => (int) $item['periods'],
-                'discount_percent' => (float) ($item['discount_percent'] ?? 0),
-            ])));
-
-            $overLimits = $quotation->overLimits();
-            if ($valid->count() < count($items) || $validator->errors()->has('tax_percent')) {
-                unset($overLimits['total']);
+            $valid = collect();
+            foreach (array_keys($lines) as $n => $i) {
+                if (collect($numbers)->contains(fn ($field) => $validator->errors()->has("items.{$i}.{$field}"))) {
+                    continue;
+                }
+                $line = new QuotationItem([
+                    'unit_price' => (float) $lines[$i]['unit_price'],
+                    'quantity' => (int) $lines[$i]['quantity'],
+                    'periods' => (int) $lines[$i]['periods'],
+                    'discount_percent' => (float) ($lines[$i]['discount_percent'] ?? 0),
+                ]);
+                if ($line->isOverLimit()) {
+                    $validator->errors()->add("items.{$i}.unit_price", QuotationItem::overLimitMessage($n + 1));
+                }
+                $valid->push($line);
             }
-            foreach ($overLimits as $key => $message) {
-                $validator->errors()->add($key, $message);
+
+            if ($valid->count() < count((array) $request->input('items', [])) || $validator->errors()->has('tax_percent')) {
+                return;
+            }
+            $quotation = (new Quotation(['tax_percent' => (float) $request->input('tax_percent')]))->setRelation('items', $valid);
+            if ($message = $quotation->overLimits(withSubscriptions: false)['total'] ?? null) {
+                $validator->errors()->add('total', $message);
             }
         });
 

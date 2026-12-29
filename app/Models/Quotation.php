@@ -61,18 +61,17 @@ class Quotation extends Model
     public const MAX_TOTAL = 9999999999.99;
 
     /**
-     * What accepting would write that its column cannot hold, as messages by field:
-     * items.{i}.unit_price for a line's subscription (checked only when subscriptions are made
-     * from the lines), total for the contract.
+     * What accepting would write that its column cannot hold: a message for each line over a
+     * subscription's limit (checked only when subscriptions are made from the lines), and one
+     * under 'total' for the contract.
      */
     public function overLimits(bool $withSubscriptions = true): array
     {
         $errors = [];
         if ($withSubscriptions) {
-            foreach ($this->items as $i => $item) {
-                if (max($item->listPrice(), $item->pricePerTerm()) > QuotationItem::MAX_PRICE_PER_TERM) {
-                    $errors["items.{$i}.unit_price"] = 'Line ' . ($i + 1) . ': price per term × quantity comes to more than '
-                        . number_format(QuotationItem::MAX_PRICE_PER_TERM, 2) . ', the most a subscription can be priced at.';
+            foreach ($this->items->values() as $n => $item) {
+                if ($item->isOverLimit()) {
+                    $errors[] = QuotationItem::overLimitMessage($n + 1);
                 }
             }
         }

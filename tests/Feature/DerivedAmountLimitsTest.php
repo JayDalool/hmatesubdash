@@ -188,3 +188,36 @@ test('a quotation with a line over the subscription limit can still be accepted 
         ->and(cents(Contract::sole()->value))->toBe('100000000.00')
         ->and(ClientProductSubscription::count())->toBe(0);
 });
+
+// Lines are named by their place in the list sent, as the form's summary names them, whatever
+// their keys; each error stays on the line's own key.
+test('a line under a key that is not a number gets a validation error, not a 500', function (bool $planOfOtherProduct, string $field, string $message) {
+    $other = Product::create(['name' => 'HR-Mate', 'code' => 'HRMATE', 'is_active' => true]);
+    $form = route('quotations.create');
+    $payload = limitsQuotation($this->client, $this->product, []);
+    $payload['items'] = ['foo' => $planOfOtherProduct
+        ? ['product_id' => $other->id, 'subscription_plan_id' => $this->plan->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => '100']
+        : ['product_id' => $this->product->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 2, 'unit_price' => '50000000']];
+
+    $this->from($form)->post(route('quotations.store'), $payload)->assertRedirect($form)->assertSessionHasErrors("items.foo.{$field}");
+    expect(session('errors')->first("items.foo.{$field}"))->toStartWith($message)
+        ->and(Quotation::count())->toBe(0);
+})->with([
+    'over the limit' => [false, 'unit_price', 'Line 1: price per term × quantity'],
+    'a plan of another product' => [true, 'subscription_plan_id', 'Line 1: the plan belongs to a different product.'],
+]);
+
+test('a line under a gapped key is named by its place in the list', function () {
+    $other = Product::create(['name' => 'HR-Mate', 'code' => 'HRMATE', 'is_active' => true]);
+    $line = ['product_id' => $this->product->id, 'term' => 'monthly', 'periods' => 1, 'quantity' => 1, 'unit_price' => '100'];
+    $payload = limitsQuotation($this->client, $this->product, []);
+    $payload['items'] = [
+        3 => $line,
+        7 => ['quantity' => 2, 'unit_price' => '50000000'] + $line,
+        9 => ['product_id' => $other->id, 'subscription_plan_id' => $this->plan->id] + $line,
+    ];
+
+    $this->post(route('quotations.store'), $payload)->assertSessionHasErrors(['items.7.unit_price', 'items.9.subscription_plan_id']);
+    expect(session('errors')->first('items.7.unit_price'))->toStartWith('Line 2: price per term × quantity')
+        ->and(session('errors')->first('items.9.subscription_plan_id'))->toBe('Line 3: the plan belongs to a different product.');
+});

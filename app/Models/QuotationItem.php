@@ -52,6 +52,19 @@ class QuotationItem extends Model
         return round((float) $this->unit_price * $this->quantity * (1 - (float) $this->discount_percent / 100), 2);
     }
 
+    // More than its subscription can be priced at, before or after discount.
+    public function isOverLimit(): bool
+    {
+        return max($this->listPrice(), $this->pricePerTerm()) > self::MAX_PRICE_PER_TERM;
+    }
+
+    // $line is the line's place in the quotation, from 1, as the form names it.
+    public static function overLimitMessage(int $line): string
+    {
+        return "Line {$line}: price per term × quantity comes to more than "
+            . number_format(self::MAX_PRICE_PER_TERM, 2) . ', the most a subscription can be priced at.';
+    }
+
     public function total(): float
     {
         return round($this->pricePerTerm() * $this->periods, 2);
