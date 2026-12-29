@@ -11,12 +11,12 @@ class DbCredentialController extends Controller
     public function updateClient(Request $request, Client $client)
     {
         $validated = $request->validate([
-            'db_host' => 'required|string',
-            'db_port' => 'required|string',
-            'db_name' => 'required|string',
-            'db_username' => 'required|string',
+            'db_host' => 'required|string|max:255',
+            'db_port' => 'required|string|max:255',
+            'db_name' => 'required|string|max:255',
+            'db_username' => 'required|string|max:255',
             'db_password' => 'nullable|string',
-            'link' => 'nullable|url',
+            'link' => 'nullable|url|max:255',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $client->db_password);
@@ -35,12 +35,12 @@ class DbCredentialController extends Controller
         }
 
         $validated = $request->validate([
-            'db_host' => 'required|string',
-            'db_port' => 'required|string',
-            'db_name' => 'required|string',
-            'db_username' => 'required|string',
+            'db_host' => 'required|string|max:255',
+            'db_port' => 'required|string|max:255',
+            'db_name' => 'required|string|max:255',
+            'db_username' => 'required|string|max:255',
             'db_password' => 'nullable|string',
-            'link' => 'nullable|url',
+            'link' => 'nullable|url|max:255',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $branch->db_password);
@@ -57,12 +57,12 @@ class DbCredentialController extends Controller
     protected function handleUpdate(Request $request, $model)
     {
         $validated = $request->validate([
-            'db_host' => 'required|string',
-            'db_port' => 'required|string',
-            'db_name' => 'required|string',
-            'db_username' => 'required|string',
+            'db_host' => 'required|string|max:255',
+            'db_port' => 'required|string|max:255',
+            'db_name' => 'required|string|max:255',
+            'db_username' => 'required|string|max:255',
             'db_password' => 'nullable|string',
-            'link' => 'nullable|url',
+            'link' => 'nullable|url|max:255',
         ]);
 
         $validated = $this->preserveExistingPassword($request, $validated, $model->db_password ?? null);
@@ -85,12 +85,12 @@ class DbCredentialController extends Controller
     public function store(Request $request, Client $client)
     {
         $validated = $request->validate([
-            'db_host' => 'required|string',
-            'db_port' => 'required|string',
-            'db_name' => 'required|string',
-            'db_username' => 'required|string',
+            'db_host' => 'required|string|max:255',
+            'db_port' => 'required|string|max:255',
+            'db_name' => 'required|string|max:255',
+            'db_username' => 'required|string|max:255',
             'db_password' => 'nullable|string',
-            'link' => 'nullable|url',
+            'link' => 'nullable|url|max:255',
         ]);
 
         $client->update($validated);

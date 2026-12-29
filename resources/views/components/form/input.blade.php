@@ -3,6 +3,10 @@
 {{-- A text, date or number input inside x-form.field, which gives it its name, id and descriptions. --}}
 @php
     $id ??= $name;
+    // A tampered request can post a list (subject[]=x); old() then gives the list back, which is no text to show.
+    if (is_array($attributes->get('value'))) {
+        $attributes = $attributes->except('value');
+    }
     $invalid = $errors->has($name);
     $describedBy = trim(($help ? "{$id}-help " : '') . ($invalid ? "{$id}-error" : ''));
 @endphp

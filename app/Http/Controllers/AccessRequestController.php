@@ -75,12 +75,11 @@ class AccessRequestController extends Controller
         [$sort, $dir] = ListPage::sort($request, $columns, 'number');
 
         // $dir is asc or desc (ListPage::sort), never the request's own text.
-        $requests = $scopes[$view]($filtered())->with(['client:id,name', 'branch:id,name', 'technician:id,name'])
+        $requests = ListPage::paginateQuery($scopes[$view]($filtered())->with(['client:id,name', 'branch:id,name', 'technician:id,name'])
             ->when($sort === 'number', fn ($q) => $q->orderBy('id', $dir))
             ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'access_requests.client_id'), $dir)->orderByDesc('id'))
             // The start the Window column shows; requests not yet decided go last either way.
-            ->when($sort === 'window', fn ($q) => $q->orderByRaw('coalesce(started_at, decided_at) is null')->orderByRaw('coalesce(started_at, decided_at) ' . $dir)->orderByDesc('id'))
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->when($sort === 'window', fn ($q) => $q->orderByRaw('coalesce(started_at, decided_at) is null')->orderByRaw('coalesce(started_at, decided_at) ' . $dir)->orderByDesc('id')));
 
         return view('access.index', [
             'requests' => $requests,

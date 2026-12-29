@@ -19,10 +19,12 @@
     // Coming from a converted lead: start the first line with the lead's product, plan and
     // branch count (a lead can have a branch count without a product).
     if (! $editing && ! old('items')) {
-        if (request('product_id')) {
+        // A tampered list (?product_id[]=x) is ignored.
+        $leadProduct = is_scalar(request('product_id')) ? (string) request('product_id') : '';
+        if ($leadProduct) {
             $leadPlan = $plans->firstWhere('id', (int) request('subscription_plan_id'));
-            $lines[0]['product_id'] = (string) request('product_id');
-            if ($leadPlan && (int) $leadPlan->product_id === (int) request('product_id')) {
+            $lines[0]['product_id'] = $leadProduct;
+            if ($leadPlan && (int) $leadPlan->product_id === (int) $leadProduct) {
                 $lines[0]['subscription_plan_id'] = (string) $leadPlan->id;
                 $lines[0]['unit_price'] = round((float) $leadPlan->price * 12, 2);
             }

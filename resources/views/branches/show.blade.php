@@ -1,8 +1,11 @@
 
 <x-app-layout>
   <x-slot name="header">
-    <div class="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 px-6 py-4 rounded shadow text-white">
       <h2 class="text-xl font-semibold">{{ $branch->name }} — {{ $client->name }}</h2>
+      @can('clients.edit')
+        <a href="{{ route('branches.edit', [$client, $branch]) }}" class="btn-secondary">Edit branch</a>
+      @endcan
     </div>
   </x-slot>
 

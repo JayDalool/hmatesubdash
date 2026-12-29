@@ -64,13 +64,12 @@ class QuotationController extends Controller
         $columns = ['issued' => 'desc', 'client' => 'asc', 'valid' => 'asc'];
         [$sort, $dir] = ListPage::sort($request, $columns, 'issued');
 
-        $quotations = $scopes[$view]($filtered())->with(['client:id,name', 'items'])
+        $quotations = ListPage::paginateQuery($scopes[$view]($filtered())->with(['client:id,name', 'items'])
             // $dir is asc or desc (ListPage::sort), never the request's own text.
             ->when($sort === 'client', fn ($q) => $q->orderBy(Client::selectRaw('lower(name)')->whereColumn('clients.id', 'quotations.client_id'), $dir))
             ->when($sort === 'valid', fn ($q) => $q->orderByRaw('valid_until is null')->orderBy('valid_until', $dir))
             // Ties, and the default: the latest issued first, as before.
-            ->orderBy('issue_date', $sort === 'issued' ? $dir : 'desc')->orderBy('id', $sort === 'issued' ? $dir : 'desc')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy('issue_date', $sort === 'issued' ? $dir : 'desc')->orderBy('id', $sort === 'issued' ? $dir : 'desc'));
 
         return view('quotations.index', [
             'quotations' => $quotations,
@@ -372,7 +371,9 @@ class QuotationController extends Controller
             foreach ((array) $request->input('items', []) as $i => $item) {
                 if (! empty($item['subscription_plan_id'])) {
                     $planProduct = SubscriptionPlan::whereKey($item['subscription_plan_id'])->value('product_id');
-                    if ((string) $planProduct !== (string) ($item['product_id'] ?? '')) {
+                    // A tampered list (items[0][product_id][]=x) is no product; its own rule refuses it.
+                    $product = is_scalar($item['product_id'] ?? null) ? (string) $item['product_id'] : '';
+                    if ((string) $planProduct !== $product) {
                         $validator->errors()->add("items.{$i}.subscription_plan_id", 'Line ' . ($i + 1) . ': the plan belongs to a different product.');
                     }
                 }

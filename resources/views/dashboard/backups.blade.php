@@ -42,7 +42,11 @@
         @endif
         <div class="mt-3 flex justify-between gap-3 border-t border-black/[.08] pt-2.5 text-[13px] text-gray-600">
             <span>Live access</span>
-            <a href="{{ route('access.index') }}" class="text-right text-gray-600 hover:underline">{{ $access['live'] }} {{ Str::plural('session', $access['live']) }} live · <span class="{{ $access['pending'] ? $flag('warning') : '' }}">{{ $access['pending'] }} waiting</span></a>
+            {{-- Live sessions are on the Open view; the waiting ones have their own. --}}
+            <span class="text-right">
+                <a href="{{ route('access.index') }}" class="hover:underline">{{ $access['live'] }} {{ Str::plural('session', $access['live']) }} live</a> ·
+                <a href="{{ route('access.index', ['view' => 'pending']) }}" class="hover:underline {{ $access['pending'] ? $flag('warning') : '' }}">{{ $access['pending'] }} waiting</a>
+            </span>
         </div>
     @endif
 </section>

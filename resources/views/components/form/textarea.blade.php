@@ -4,6 +4,8 @@
 {{-- A textarea inside x-form.field, which gives it its name, id and descriptions. --}}
 @php
     $id ??= $name;
+    // A tampered request can post a list (body[]=x); old() then gives the list back, which is no text to show.
+    $value = is_array($value) ? null : $value;
     $invalid = $errors->has($name);
     $describedBy = trim(($help ? "{$id}-help " : '') . ($invalid ? "{$id}-error" : ''));
 @endphp

@@ -36,10 +36,9 @@ class ProductController extends Controller
         [$sort, $dir] = ListPage::sort($request, $columns, 'name');
 
         // $dir is asc or desc (ListPage::sort), never the request's own text.
-        $products = $filtered()
+        $products = ListPage::paginateQuery($filtered()
             ->when($view !== 'all', fn ($q) => $q->where('is_active', $view === 'active'))
-            ->orderBy('name', $dir)->orderBy('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy('name', $dir)->orderBy('id'));
 
         return view('products.index', [
             'products' => $products,
@@ -65,7 +64,8 @@ class ProductController extends Controller
         ], [], self::ATTRIBUTES);
 
         $validated['code'] = ($validated['code'] ?? null) ?: Str::upper(Str::slug($validated['name'], '_'));
-        $validated['is_active'] = $request->boolean('is_active', true);
+        // An unticked box sends nothing: inactive, as in update(). The form starts ticked.
+        $validated['is_active'] = $request->boolean('is_active');
 
         if (Product::where('code', $validated['code'])->exists()) {
             return back()

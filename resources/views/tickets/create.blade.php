@@ -5,8 +5,11 @@
             'client_id' => 'Client', 'branch_id' => 'Branch', 'subject' => 'Subject', 'priority' => 'Priority', 'category' => 'Category',
             'body' => 'What they reported', 'reporter_name' => "Reporter's name", 'reporter_email' => "Reporter's email",
         ];
-        $clientId = (string) old('client_id', $clientId);
-        $branchId = (string) old('branch_id');
+        $clientId = old('client_id', $clientId);
+        $branchId = old('branch_id');
+        // A tampered request can post a list (branch_id[]=1); old() gives it back, and it is no id.
+        $clientId = is_array($clientId) ? '' : (string) $clientId;
+        $branchId = is_array($branchId) ? '' : (string) $branchId;
     @endphp
     <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
         <x-flash :with-errors="false" />

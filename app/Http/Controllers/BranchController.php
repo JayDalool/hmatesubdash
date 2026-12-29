@@ -75,10 +75,11 @@ class BranchController extends Controller
     public function store(Client $client, Request $request)
     {
         $data = $request->validate([
-            'name' => 'required|string',
-            'location' => 'nullable|string',
-            'db_name' => 'nullable|string',
-            'db_host' => 'nullable|string',
+            // max:255: the columns are varchar(255); longer text fails to save on MySQL.
+            'name' => 'required|string|max:255',
+            'location' => 'nullable|string|max:255',
+            'db_name' => 'nullable|string|max:255',
+            'db_host' => 'nullable|string|max:255',
         ], [], self::ATTRIBUTES);
 
         // The branch's subscription is set afterwards on its Subscription tab.
@@ -116,11 +117,12 @@ class BranchController extends Controller
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
-            'location' => 'nullable|string',
-            'db_host' => 'nullable|string',
-            'db_port' => 'nullable|string',
-            'db_name' => 'nullable|string',
-            'db_username' => 'nullable|string',
+            'location' => 'nullable|string|max:255',
+            'db_host' => 'nullable|string|max:255',
+            'db_port' => 'nullable|string|max:255',
+            'db_name' => 'nullable|string|max:255',
+            'db_username' => 'nullable|string|max:255',
+            // A text column (it holds the encrypted password), so no 255 limit.
             'db_password' => 'nullable|string',
         ], [], self::ATTRIBUTES);
 

@@ -32,7 +32,7 @@ class VaultController extends Controller
 
         // The secret is not even read: the list never shows it, and the search never looks at it.
         // $dir is asc or desc (ListPage::sort), never the request's own text.
-        $credentials = VaultCredential::query()
+        $credentials = ListPage::paginateQuery(VaultCredential::query()
             ->select(['id', 'client_id', 'branch_id', 'installation_id', 'label', 'kind', 'username', 'host', 'secret_changed_at'])
             ->with(['client:id,name', 'branch:id,name', 'installation:id,name'])
             ->when($client, fn ($q, $id) => $q->where('client_id', $id))
@@ -45,8 +45,7 @@ class VaultController extends Controller
             ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'vault_credentials.client_id'), $dir)->orderBy('label'))
             // A credential without a date goes last either way.
             ->when($sort === 'changed', fn ($q) => $q->orderByRaw('secret_changed_at is null')->orderBy('secret_changed_at', $dir))
-            ->orderBy('id')
-            ->paginate(ListPage::PER_PAGE)->withQueryString();
+            ->orderBy('id'));
 
         return view('vault.index', [
             'credentials' => $credentials,
