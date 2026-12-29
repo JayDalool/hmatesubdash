@@ -21,7 +21,9 @@ class SubscriptionPriceHistory extends Model
 
     public $timestamps = false;
 
-    protected $dates = ['changed_at'];
+    protected $casts = [
+        'changed_at' => 'datetime',
+    ];
 
     public function client()
     {

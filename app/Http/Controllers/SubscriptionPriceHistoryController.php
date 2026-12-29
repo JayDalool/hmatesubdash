@@ -80,13 +80,14 @@ class SubscriptionPriceHistoryController extends Controller
     {
         abort_unless($subscriptionHistory->client()->is($client), 404);
 
-        // Deleting removes part of the price record, so keep what was deleted.
+        // Deleting removes part of the price record, so keep what was deleted. changed_at is logged as
+        // stored ("Y-m-d H:i:s"), as before it was cast to a date, so older and newer entries read alike.
+        $deleted = $subscriptionHistory->only(['id', 'branch_id', 'old_price', 'new_price', 'reason', 'changed_by_user_id'])
+            + ['changed_at' => $subscriptionHistory->getRawOriginal('changed_at')];
         activity('subscription-history')
             ->causedBy(Auth::user())
             ->performedOn($client)
-            ->withProperties(['deleted' => $subscriptionHistory->only([
-                'id', 'branch_id', 'old_price', 'new_price', 'reason', 'changed_by_user_id', 'changed_at',
-            ])])
+            ->withProperties(['deleted' => $deleted])
             ->log('deleted price history entry');
 
         $subscriptionHistory->delete();
