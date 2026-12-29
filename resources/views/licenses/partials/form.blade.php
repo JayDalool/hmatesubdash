@@ -42,10 +42,15 @@
 
     <x-form.section title="Client" description="Who the license is for.">
         @if($client)
-            <div class="min-w-0">
-                <span class="mb-1.5 block text-[13px] font-medium text-gray-900">Client</span>
-                <p class="flex h-9 items-center rounded-lg bg-gray-100 px-2.5 text-gray-900">{{ $client->name }}</p>
-            </div>
+            {{-- The fixed client carries the id the error summary links to, and shows a client_id error
+                 (the client deleted meanwhile) under it. --}}
+            <x-form.field name="client_id" label="Client" group>
+                <p id="client_id" tabindex="-1" @if($errors->has('client_id')) aria-describedby="client_id-error" @endif
+                   @class([
+                       'flex h-9 items-center rounded-lg bg-gray-100 px-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-600',
+                       'ring-1 ring-[#dc3c3d]' => $errors->has('client_id'),
+                   ])>{{ $client->name }}</p>
+            </x-form.field>
         @else
             <x-form.field name="client_id" label="Client">
                 <x-form.select required>
