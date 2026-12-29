@@ -384,7 +384,8 @@ test('every active role can open the pages it is allowed to see', function () {
         route('branches.show', [$client, $branch]),
         route('products.index'),
         route('licenses.index'),
-        route('expiry-alerts.index'),
+        // Where Expiry Alerts now lives; its old address redirects here.
+        route('licenses.index', ['view' => 'renewal']),
         route('profile.edit'),
     ];
 
@@ -393,6 +394,7 @@ test('every active role can open the pages it is allowed to see', function () {
         foreach ($pages as $page) {
             $this->get($page)->assertOk();
         }
+        $this->get(route('expiry-alerts.index'))->assertRedirect(route('licenses.index', ['view' => 'renewal']));
     }
 
     $this->actingAs($admin);

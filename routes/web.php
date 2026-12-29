@@ -13,7 +13,6 @@ use App\Http\Controllers\{
     SubscriptionPriceHistoryController,
     SubscriptionController,
     DbCredentialController,
-    ExpiryAlertController,
     ProductController,
     ClientProductSubscriptionController,
     UserController,
@@ -48,7 +47,12 @@ Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(f
     // Read-only pages
     Route::middleware('can:clients.view')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-        Route::get('/expiry-alerts', [ExpiryAlertController::class, 'index'])->name('expiry-alerts.index');
+        // Expiry Alerts became the Licenses list's Needs renewal view (it listed expiring and expired
+        // licenses, whichever ?status it had). Old links and bookmarks land there, search kept.
+        Route::get('/expiry-alerts', fn (Request $request) => redirect()->route('licenses.index', array_filter([
+            'view' => 'renewal',
+            'q' => is_string($request->query('q')) ? $request->query('q') : null,
+        ], fn ($value) => $value !== null && $value !== '')))->name('expiry-alerts.index');
         Route::get('/subscriptions/{type}/{id}', [SubscriptionController::class, 'show'])->name('subscriptions.show');
         Route::get('/clients/{client}/subscription-history', [SubscriptionPriceHistoryController::class, 'index'])->name('subscription-history.index');
         Route::get('products', [ProductController::class, 'index'])->name('products.index');

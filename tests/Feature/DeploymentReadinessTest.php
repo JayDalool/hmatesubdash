@@ -269,14 +269,16 @@ test('products licenses activity logs and expiry alerts behave correctly', funct
         'price' => 50,
     ])->assertSessionHasNoErrors();
 
-    $this->get('/expiry-alerts?status=expiring')
-        ->assertOk()
-        ->assertSee('HRMATE')
-        ->assertSee($client->name);
+    // Expiry Alerts is now the Licenses list's Needs renewal view: the old address redirects there.
+    $this->get('/expiry-alerts?status=expiring')->assertRedirect(route('licenses.index', ['view' => 'renewal']));
+    $this->get('/expiry-alerts?status=expired')->assertRedirect(route('licenses.index', ['view' => 'renewal']));
 
-    $this->get('/expiry-alerts?status=expired')
+    $listed = collect($this->followingRedirects()->get('/expiry-alerts?status=expiring')
         ->assertOk()
-        ->assertSee('PHARMACY');
+        ->assertSee($client->name)
+        ->viewData('licenses')->items());
+    expect($listed->pluck('product_id'))->toContain($expiringProduct->id, $expiredProduct->id)
+        ->and($listed->pluck('calculated_status')->unique()->sort()->values()->all())->toBe(['expired', 'expiring']);
 
     $this->put(route('licenses.update', $expiringLicense), [
         'client_id' => $client->id,

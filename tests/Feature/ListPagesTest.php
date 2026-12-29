@@ -408,3 +408,24 @@ test('Renew shows only for expiring and expired licenses and only to users who c
             ->assertSee(e(route('clients.show', [$client, 'tab' => 'licenses'])), false);
     }
 });
+
+test('Expiry Alerts redirects to the Needs renewal view, keeps the search, and is gone from the menu', function () {
+    $this->actingAs(lpUser('viewer'));
+    $renewal = route('licenses.index', ['view' => 'renewal']);
+
+    $this->get('/expiry-alerts')->assertRedirect($renewal);
+    $this->get('/expiry-alerts?status=expiring')->assertRedirect($renewal);
+    $this->get('/expiry-alerts?status=expired&q=Cedar')->assertRedirect(route('licenses.index', ['view' => 'renewal', 'q' => 'Cedar']));
+    $this->get('/expiry-alerts?q=')->assertRedirect($renewal);
+
+    expect(collect(\App\Support\Navigation::items())->pluck('label'))->not->toContain('Expiry Alerts')
+        ->and(collect(\App\Support\Navigation::items())->pluck('route'))->not->toContain('expiry-alerts.index');
+
+    // The dashboard's Needs attention card links to the view instead.
+    $this->get(route('dashboard'))->assertOk()
+        ->assertSee(e($renewal), false)->assertSee('Licenses needing renewal')->assertDontSee('Expiry alerts');
+
+    // Still behind clients.view.
+    $this->actingAs(User::factory()->role('viewer')->create(['revoked_permissions' => ['clients.view']]));
+    $this->get('/expiry-alerts')->assertForbidden();
+});
