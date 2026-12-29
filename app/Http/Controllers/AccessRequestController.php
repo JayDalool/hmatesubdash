@@ -10,7 +10,9 @@ use App\Models\DocumentNumber;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
@@ -26,15 +28,71 @@ class AccessRequestController extends Controller
 {
     public function index(Request $request)
     {
-        $show = $request->query('show', 'open');
-        $requests = AccessRequest::with(['client', 'branch', 'technician', 'approver'])
-            ->when($show === 'open', fn ($q) => $q->where(fn ($q) => $q->whereIn('status', ['pending', 'approved', 'active'])
-                ->orWhere(fn ($q) => $q->whereNotNull('started_at')->whereNull('work_performed'))))
-            ->when($show === 'mine', fn ($q) => $q->where(fn ($q) => $q->where('technician_user_id', $request->user()->id)->orWhere('requested_by_user_id', $request->user()->id)))
-            ->when($request->integer('client_id'), fn ($q, $id) => $q->where('client_id', $id))
-            ->latest('id')->paginate(30)->withQueryString();
+        // The list used ?show=open|mine|all; bookmarks land on the same view.
+        if ($request->has('show')) {
+            return redirect()->route('access.index', array_filter(
+                ['view' => in_array($request->query('show'), ['mine', 'all'], true) ? $request->query('show') : null] + Arr::except($request->query(), 'show'),
+                fn ($value) => $value !== null && $value !== ''
+            ));
+        }
 
-        return view('access.index', compact('requests', 'show'));
+        $userId = $request->user()->id;
+        $query = fn (string $name) => is_string($request->query($name)) ? trim($request->query($name)) : '';
+        $search = $query('q');
+        $status = array_key_exists($query('status'), AccessRequest::STATUSES) ? $query('status') : null;
+        // The client page links here with ?client_id=. The filter then shows which client the list
+        // is for, offering the clients that have requests and the one asked for.
+        $clients = Client::whereIn('id', AccessRequest::select('client_id'))
+            ->when(ctype_digit($query('client_id')), fn ($q) => $q->orWhere('id', (int) $query('client_id')))
+            ->orderBy('name')->pluck('name', 'id');
+        $client = $clients->has($query('client_id')) ? (int) $query('client_id') : null;
+
+        $filtered = fn () => AccessRequest::query()
+            ->when($status, fn ($q, $v) => $q->where('status', $v))
+            ->when($client, fn ($q, $v) => $q->where('client_id', $v))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('number', 'like', "%{$search}%")
+                ->orWhere('reason', 'like', "%{$search}%")
+                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))));
+
+        // Open: waiting, approved or in session, or started and still owing its work summary.
+        $scopes = [
+            'open' => fn ($q) => $q->where(fn ($q) => $q->whereIn('status', ['pending', 'approved', 'active'])
+                ->orWhere(fn ($q) => $q->whereNotNull('started_at')->whereNull('work_performed'))),
+            'pending' => fn ($q) => $q->where('status', 'pending'),
+            'mine' => fn ($q) => $q->where(fn ($q) => $q->where('technician_user_id', $userId)->orWhere('requested_by_user_id', $userId)),
+            'all' => fn ($q) => $q,
+        ];
+        $views = [
+            'open' => ['Open', $scopes['open']($filtered())->count(), null],
+            'pending' => ['Waiting for approval', $scopes['pending']($filtered())->count(), 'warning'],
+            'mine' => ['Mine', $scopes['mine']($filtered())->count(), null],
+            'all' => ['All history', $scopes['all']($filtered())->count(), null],
+        ];
+        $view = ListPage::view($request, $views);
+
+        $columns = ['number' => 'desc', 'client' => 'asc', 'window' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'number');
+
+        // $dir is asc or desc (ListPage::sort), never the request's own text.
+        $requests = $scopes[$view]($filtered())->with(['client:id,name', 'branch:id,name', 'technician:id,name'])
+            ->when($sort === 'number', fn ($q) => $q->orderBy('id', $dir))
+            ->when($sort === 'client', fn ($q) => $q->orderBy(Client::select('name')->whereColumn('clients.id', 'access_requests.client_id'), $dir)->orderByDesc('id'))
+            // The start the Window column shows; requests not yet decided go last either way.
+            ->when($sort === 'window', fn ($q) => $q->orderByRaw('coalesce(started_at, decided_at) is null')->orderByRaw('coalesce(started_at, decided_at) ' . $dir)->orderByDesc('id'))
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        return view('access.index', [
+            'requests' => $requests,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'status' => $status,
+            'clients' => $clients,
+            'client' => $client,
+            'missingSummary' => $filtered()->whereNotNull('started_at')->whereNull('work_performed')->whereIn('status', AccessRequest::ENDED_UNCLOSED)->count(),
+        ]);
     }
 
     public function create(Request $request)

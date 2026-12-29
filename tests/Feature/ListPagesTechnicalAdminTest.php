@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AccessRequest;
 use App\Models\BackupTarget;
 use App\Models\Client;
 use App\Models\Installation;
@@ -273,4 +274,137 @@ test('the backups list shows 25 per page, keeps the query string, and runs the s
     $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
         ->assertSee(e(route('backups.index', ['q' => 'Copy', 'view' => 'at_risk', 'sort' => 'name', 'dir' => 'desc', 'page' => 2])), false);
     expect(l3Rows($this->get($url . '&page=2'), 'targets'))->toBe(['Copy 01']);
+});
+
+// ---------------------------------------------------------------- Live access
+
+// A request in $status, made by its technician; times as the controller's transitions set them.
+function l3Access(Client $client, User $technician, string $status = 'pending', array $attributes = []): AccessRequest
+{
+    $access = new AccessRequest(['client_id' => $client->id, 'environment' => 'production', 'reason' => 'Check the print queue', 'scope' => 'Logs only', 'requested_minutes' => 60, 'technician_user_id' => $technician->id]);
+    $access->forceFill($attributes + ['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $technician->id, 'status' => $status])->save();
+
+    return $access;
+}
+
+test('the live access list shows the request, customer, technician, window and status, and a row opens its request', function () {
+    $tech = l3User('technical', ['name' => 'Lee Navarro']);
+    $northgate = Client::factory()->create(['name' => 'Northgate Dental']);
+    $pending = l3Access($northgate, $tech, 'pending', ['reason' => 'Printer queue stuck since the update']);
+    l3Access($northgate, $tech, 'active', ['decided_at' => '2027-03-15 08:30:00', 'started_at' => '2027-03-15 09:00:00', 'expires_at' => '2027-03-15 11:00:00']);
+    l3Access($northgate, $tech, 'expired', ['decided_at' => '2027-03-14 08:00:00', 'started_at' => '2027-03-14 08:10:00', 'expires_at' => '2027-03-14 09:00:00', 'ended_at' => '2027-03-14 09:00:00']);
+    $closed = l3Access($northgate, $tech, 'closed', ['work_performed' => 'Cleared the queue', 'started_at' => '2027-03-13 08:00:00', 'decided_at' => '2027-03-13 07:00:00', 'expires_at' => '2027-03-13 09:00:00', 'ended_at' => '2027-03-13 08:30:00']);
+
+    $this->actingAs(l3User('support'));
+    $this->get(route('access.index'))->assertOk()
+        ->assertSeeText('3 open · 1 waiting for approval · 1 missing a work summary')
+        ->assertSeeInOrder(['Request', 'Customer', 'Technician', 'Window', 'Status'])
+        ->assertSeeText($pending->number)
+        ->assertSeeText('Printer queue stuck since the update')
+        ->assertSeeText('Northgate Dental')
+        ->assertSeeText('(production)')
+        ->assertSeeText('Lee Navarro')
+        ->assertSeeText('60 min requested')
+        ->assertSeeText('15 Mar 2027 09:00 → 11:00')
+        ->assertSeeText('Waiting for approval')
+        ->assertSeeText('In session')
+        ->assertSeeText('Work summary missing')
+        // Closed with its summary: only in All history.
+        ->assertDontSeeText($closed->number)
+        ->assertSee(route('access.show', $pending))
+        // Approving and the rest stay on the request's page.
+        ->assertDontSee(route('access.decide', $pending))
+        ->assertDontSee('value="DELETE"', false);
+});
+
+test('access.view opens the live access list and access.request adds Request access', function () {
+    l3Access(Client::factory()->create(), l3User('technical'));
+
+    foreach (['admin', 'technical', 'support'] as $role) {
+        $this->actingAs(l3User($role))->get(route('access.index'))->assertOk()->assertSee(route('access.create'));
+    }
+    foreach (['staff', 'viewer'] as $role) {
+        $this->actingAs(l3User($role))->get(route('access.index'))->assertForbidden();
+    }
+    $this->actingAs(l3UserWith('viewer', granted: ['access.view']))->get(route('access.index'))->assertOk()->assertDontSee(route('access.create'));
+    $this->actingAs(l3UserWith('support', revoked: ['access.request']))->get(route('access.index'))->assertOk()->assertDontSee(route('access.create'));
+    $this->actingAs(l3UserWith('support', revoked: ['access.view']))->get(route('access.index'))->assertForbidden();
+});
+
+test('access views count for the search and filters, and Mine is the requests I asked for or work on', function () {
+    $me = l3User('technical');
+    $other = l3User('technical');
+    $cedar = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $harbor = Client::factory()->create(['name' => 'Harbor Physio']);
+    $a = l3Access($cedar, $me, 'pending');
+    $b = l3Access($cedar, $other, 'approved', ['decided_at' => '2027-03-15 09:00:00', 'expires_at' => '2027-03-15 12:00:00']);
+    $c = l3Access($harbor, $other, 'rejected', ['requested_by_user_id' => $me->id, 'reason' => 'Restore yesterday\'s backup']);
+    $d = l3Access($harbor, $other, 'cancelled');
+
+    $this->actingAs($me);
+    $this->get(route('access.index'))
+        ->assertViewHas('views', fn ($v) => $v['open'][1] === 2 && $v['pending'][1] === 1 && $v['mine'][1] === 2 && $v['all'][1] === 4);
+    expect(l3Rows($this->get(route('access.index')), 'requests', 'number'))->toBe([$b->number, $a->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'mine'])), 'requests', 'number'))->toBe([$c->number, $a->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'pending'])), 'requests', 'number'))->toBe([$a->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'all', 'q' => 'harbor'])), 'requests', 'number'))->toBe([$d->number, $c->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'all', 'q' => 'yesterday'])), 'requests', 'number'))->toBe([$c->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'all', 'q' => $b->number])), 'requests', 'number'))->toBe([$b->number])
+        ->and(l3Rows($this->get(route('access.index', ['view' => 'all', 'status' => 'cancelled'])), 'requests', 'number'))->toBe([$d->number]);
+
+    $this->get(route('access.index', ['q' => 'cedar']))
+        ->assertViewHas('views', fn ($v) => $v['open'][1] === 2 && $v['mine'][1] === 1 && $v['all'][1] === 2);
+
+    // The client page's link: the list for that client, with the filter shown and Request access for it.
+    $this->get(route('access.index', ['view' => 'all', 'client_id' => $harbor->id]))->assertOk()
+        ->assertSee('name="client_id"', false)->assertSee(route('access.create', ['client_id' => $harbor->id]))
+        ->assertViewHas('requests', fn ($r) => collect($r->items())->pluck('client_id')->unique()->all() === [$harbor->id]);
+    $this->get(route('access.index'))->assertDontSee('name="client_id"', false);
+
+    // Old addresses keep their view.
+    $this->get(route('access.index', ['show' => 'mine']))->assertRedirect(route('access.index', ['view' => 'mine']));
+    $this->get(route('access.index', ['show' => 'open', 'client_id' => $cedar->id]))->assertRedirect(route('access.index', ['client_id' => $cedar->id]));
+
+    $this->get(route('access.index', ['status' => 'closed']))->assertOk()
+        ->assertSeeText('No requests match these filters in this view.')->assertSeeText('Clear filters');
+});
+
+test('access requests sort newest first, by customer and by window, and an unknown sort falls back to newest', function () {
+    $tech = l3User('technical');
+    $zeta = Client::factory()->create(['name' => 'Zeta Clinic']);
+    $alpha = Client::factory()->create(['name' => 'Alpha Clinic']);
+    $first = l3Access($zeta, $tech, 'approved', ['decided_at' => '2027-03-15 08:00:00', 'expires_at' => '2027-03-15 12:00:00']);
+    $second = l3Access($alpha, $tech, 'active', ['decided_at' => '2027-03-14 08:00:00', 'started_at' => '2027-03-15 09:00:00', 'expires_at' => '2027-03-15 12:00:00']);
+    $third = l3Access($alpha, $tech, 'pending');
+
+    $this->actingAs($tech);
+    expect(l3Rows($this->get(route('access.index')), 'requests', 'number'))->toBe([$third->number, $second->number, $first->number])
+        ->and(l3Rows($this->get(route('access.index', ['sort' => 'number', 'dir' => 'asc'])), 'requests', 'number'))->toBe([$first->number, $second->number, $third->number])
+        ->and(l3Rows($this->get(route('access.index', ['sort' => 'client'])), 'requests', 'number'))->toBe([$third->number, $second->number, $first->number])
+        ->and(l3Rows($this->get(route('access.index', ['sort' => 'window'])), 'requests', 'number'))->toBe([$second->number, $first->number, $third->number])
+        ->and(l3Rows($this->get(route('access.index', ['sort' => 'window', 'dir' => 'asc'])), 'requests', 'number'))->toBe([$first->number, $second->number, $third->number]);
+
+    $this->get(route('access.index', ['sort' => 'scope', 'dir' => 'up']))->assertOk()
+        ->assertViewHas('sorting', fn ($s) => $s['column'] === 'number' && $s['dir'] === 'desc');
+});
+
+test('the live access list shows 25 per page, keeps the query string, and runs the same queries for few and many', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $add = function (int $n) use ($client) {
+        foreach (range(1, $n) as $i) {
+            l3Access($client, l3User('technical'), 'pending', ['branch_id' => null]);
+        }
+    };
+
+    $this->actingAs(l3User('technical'));
+    $add(2);
+    l3Queries($this, route('access.index'));
+    $small = l3Queries($this, route('access.index'));
+    $add(24);
+    expect(l3Queries($this, route('access.index')))->toBe($small);
+
+    $url = route('access.index', ['q' => 'Cedar', 'view' => 'pending', 'sort' => 'number', 'dir' => 'asc']);
+    $first = $this->get($url)->assertOk()->assertSeeText('Showing 1–25 of 26')
+        ->assertSee(e(route('access.index', ['q' => 'Cedar', 'view' => 'pending', 'sort' => 'number', 'dir' => 'asc', 'page' => 2])), false);
+    expect(l3Rows($this->get($url . '&page=2'), 'requests', 'number'))->toBe([AccessRequest::orderByDesc('id')->value('number')]);
 });
