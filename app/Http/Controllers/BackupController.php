@@ -8,27 +8,78 @@ use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Installation;
 use App\Models\User;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 class BackupController extends Controller
 {
     public function index(Request $request)
     {
-        $show = $request->query('show', 'all');
-        $all = BackupTarget::with(['client', 'branch', 'installation'])->withCount('openFollowups')->orderBy('client_id')->orderBy('name')->get();
+        // The list used ?show=at_risk for Need attention; links already sent in the daily email
+        // and bookmarks land on the view.
+        if ($request->has('show')) {
+            return redirect()->route('backups.index', array_filter(
+                ['view' => $request->query('show') === 'at_risk' ? 'at_risk' : null] + Arr::except($request->query(), 'show'),
+                fn ($value) => $value !== null && $value !== ''
+            ));
+        }
 
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $types = config('backups.types');
+        $type = is_string($request->query('type')) && array_key_exists($request->query('type'), $types) ? $request->query('type') : null;
+
+        // Health is worked out from the last result and the expected interval (BackupTarget::health),
+        // so the views, the sort and the pages are worked out here over every backup. The coverage
+        // line is for all backups, whatever the search and filters.
+        $all = BackupTarget::with(['client:id,name', 'branch:id,name'])->withCount('openFollowups')->get();
         $coverage = [
             'targets' => $all->count(),
-            'ok' => $all->filter(fn ($t) => $t->health() === 'ok')->count(),
             'at_risk' => $all->filter->atRisk()->count(),
             'clients_without' => Client::whereDoesntHave('backupTargets')->count(),
             'overdue_followups' => BackupFollowup::whereNull('resolved_at')->whereDate('due_date', '<', today())->count(),
         ];
 
-        $targets = $show === 'at_risk' ? $all->filter->atRisk()->values() : $all;
+        $needle = mb_strtolower($search);
+        $matching = $all->filter(fn (BackupTarget $t) => ($type === null || $t->type === $type)
+            && ($needle === '' || str_contains(mb_strtolower($t->name . "\n" . $t->client?->name), $needle)));
 
-        return view('backups.index', compact('targets', 'coverage', 'show'));
+        $views = [
+            'all' => ['All', $matching->count(), null],
+            'ok' => ['OK', $matching->filter(fn ($t) => $t->health() === 'ok')->count(), null],
+            'at_risk' => ['Need attention', $matching->filter->atRisk()->count(), 'warning'],
+        ];
+        $view = ListPage::view($request, $views);
+
+        $columns = ['name' => 'asc', 'client' => 'asc', 'success' => 'asc', 'followups' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'client');
+        $clientName = fn (BackupTarget $t) => mb_strtolower($t->client?->name ?? '');
+        $key = match ($sort) {
+            'name' => fn ($t) => mb_strtolower($t->name),
+            'client' => fn ($t) => [$clientName($t), mb_strtolower($t->name)],
+            // Never succeeded goes last either way.
+            'success' => fn ($t) => $t->last_success_at?->format('Y-m-d H:i:s'),
+            'followups' => fn ($t) => (int) $t->open_followups_count,
+        };
+
+        $shown = match ($view) {
+            'ok' => $matching->filter(fn ($t) => $t->health() === 'ok'),
+            'at_risk' => $matching->filter->atRisk(),
+            default => $matching,
+        };
+        $targets = ListPage::paginate(ListPage::sortRows($shown, $key, $dir, fn ($t) => [$clientName($t), $t->id]), $request);
+
+        return view('backups.index', [
+            'targets' => $targets,
+            'coverage' => $coverage,
+            'search' => $search,
+            'views' => $views,
+            'view' => $view,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'types' => $types,
+            'type' => $type,
+        ]);
     }
 
     public function create(Request $request)

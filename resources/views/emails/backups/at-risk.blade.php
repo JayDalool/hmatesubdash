@@ -9,7 +9,7 @@
 @endforeach
 </x-mail::table>
 
-<x-mail::button :url="route('backups.index', ['show' => 'at_risk'])">
+<x-mail::button :url="route('backups.index', ['view' => 'at_risk'])">
 Open backups
 </x-mail::button>
 
