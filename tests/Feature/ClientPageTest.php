@@ -412,3 +412,39 @@ test('the page keeps its 404 and 403', function () {
     $this->actingAs(cpUser('viewer', ['revoked_permissions' => ['clients.view']]));
     $this->get(route('clients.show', $this->client))->assertForbidden();
 });
+
+test('a branch with the client\'s own name stays in the details; only the client part is left out', function () {
+    $admin = cpUser('admin');
+    $branch = Branch::create(['client_id' => $this->client->id, 'name' => 'Harbor View Clinic']);
+    cpLicense($this->client, ['branch_id' => $branch->id, 'term' => 'annual', 'end_date' => '2027-03-01', 'price' => 1200]);
+    cpTicket($this->client, 'Printer offline', 'critical', '2027-03-15 09:00:00');
+
+    $page = collect(Overview::attentionFor($admin, $this->client)['items'])->keyBy('kind');
+    $dashboard = collect(Overview::for($admin)['attention']['items'])->keyBy('kind');
+
+    expect($page['subscription_expired']['meta'])->toStartWith('Harbor View Clinic · 1,200.00')
+        ->and($dashboard['subscription_expired']['meta'])->toStartWith('Harbor View Clinic · Harbor View Clinic · 1,200.00')
+        ->and($page['ticket_critical']['meta'])->not->toContain('Harbor View Clinic')
+        ->and($dashboard['ticket_critical']['meta'])->toContain(' · Harbor View Clinic · ');
+});
+
+test('each tab count only counts records the role may see', function () {
+    cpContract($this->client, 1000, '2027-06-01');
+    $quotation = new Quotation(['client_id' => $this->client->id, 'status' => 'draft', 'issue_date' => '2027-03-01', 'currency' => 'USD']);
+    $quotation->number = Quotation::nextNumber();
+    $quotation->save();
+    Payment::create(['client_id' => $this->client->id, 'amount' => 100, 'currency' => 'USD', 'paid_at' => '2027-02-01']);
+    Payment::create(['client_id' => $this->client->id, 'amount' => 100, 'currency' => 'USD', 'paid_at' => '2027-03-01']);
+    cpTicket($this->client, 'Printer offline', 'medium', '2027-03-15 09:00:00');
+    cpTicket($this->client, 'Old question', 'low', '2027-03-01 09:00:00', 'closed');
+    $tabs = fn (User $user) => ClientPage::for($this->client->fresh(), $user)['tabs'];
+
+    // Two payments, one contract, one quotation.
+    expect($tabs(cpUser('admin')))->toMatchArray(['money' => '4', 'support' => '1 open'])
+        ->and($tabs(cpUser('staff'))['money'])->toBe('4')
+        ->and($tabs(cpUser('technical', ['granted_permissions' => ['payments.view']]))['money'])->toBe('2')
+        ->and($tabs(cpUser('viewer', ['granted_permissions' => ['commercial.view']]))['money'])->toBe('2')
+        ->and($tabs(cpUser('support')))->not->toHaveKey('money')
+        // Support without tickets.view: the tab, but no ticket count.
+        ->and($tabs(cpUser('technical', ['revoked_permissions' => ['tickets.view']])))->toHaveKey('support', null);
+});

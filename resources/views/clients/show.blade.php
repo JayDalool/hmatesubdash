@@ -112,7 +112,9 @@
         </div>
 
         @foreach(array_keys($tabs) as $key)
-            <section id="panel-{{ $key }}" role="tabpanel" aria-labelledby="tab-{{ $key }}" @if($tab !== $key) hidden @endif :hidden="tab !== @js($key)">
+            {{-- Focusable, so Tab reaches a panel that has no link or field of its own. --}}
+            <section id="panel-{{ $key }}" role="tabpanel" aria-labelledby="tab-{{ $key }}" tabindex="0"
+                     class="rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" @if($tab !== $key) hidden @endif :hidden="tab !== @js($key)">
                 @include('clients.show.' . $key)
             </section>
         @endforeach
@@ -129,7 +131,9 @@
                     this.remember();
                     this.$nextTick(() => this.reveal());
                 },
-                open(id, { scroll = false, focus = null } = {}) {
+                // Focus goes to the tab (or the field asked for): the link that was clicked may be in
+                // the panel that is now hidden, which would drop focus to the top of the page.
+                open(id, { scroll = false, focus = 'tab-' + id } = {}) {
                     if (! tabs.includes(id)) return;
                     this.tab = id;
                     this.remember();
@@ -139,7 +143,7 @@
                             const smooth = ! window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                             document.getElementById('client-tabs').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
                         }
-                        if (focus) document.getElementById(focus)?.focus();
+                        document.getElementById(focus)?.focus({ preventScroll: scroll });
                     });
                 },
                 recordPayment() {
@@ -153,7 +157,6 @@
                     event.preventDefault();
                     const id = tabs[(next + tabs.length) % tabs.length];
                     this.open(id);
-                    this.$nextTick(() => document.getElementById('tab-' + id).focus());
                 },
                 // Old tab names, and a tab chosen by a redirect, become ?tab=<tab> in the address.
                 remember() {
