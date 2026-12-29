@@ -377,7 +377,7 @@ test('a refused contact edit opens that contact again with what was typed', func
     $rows = function (string $html): array {
         preg_match_all('/<tbody x-data="\{ editing: (true|false) \}">(.*?)<\/tbody>/s', $html, $m, PREG_SET_ORDER);
 
-        return collect($m)->mapWithKeys(fn ($row) => [(int) Str::between($row[2], 'id="contact-', '"') => ['open' => $row[1] === 'true', 'html' => $row[2]]])->all();
+        return collect($m)->mapWithKeys(fn ($row) => [(int) Str::betweenFirst($row[2], 'id="contact-', '"') => ['open' => $row[1] === 'true', 'html' => $row[2]]])->all();
     };
 
     // The phone field takes 20 characters; the form has no limit of its own.
@@ -395,7 +395,7 @@ test('a refused contact edit opens that contact again with what was typed', func
     expect($rows($html)[$lee->id]['open'])->toBeFalse()
         ->and($rows($html)[$lee->id]['html'])->toContain('value="Lee Front"', 'value="204-555-0199"', 'x-cloak')
         ->and($html)->toMatch('/<form id="contact-form"[^>]*style="display: none"/')
-        ->and(Str::between($html, 'id="contact-name"', '>'))->toContain('value=""');
+        ->and(Str::betweenFirst($html, 'id="contact-name"', '>'))->toContain('value=""');
 
     // A tampered list (name[]=x) opens the row with no value for it.
     $html = $this->from(route('clients.show', [$this->client, 'tab' => 'people']))->followingRedirects()
@@ -415,9 +415,9 @@ test('the contact and branch inputs on the client page limit text as the server 
     $page = route('clients.show', [$this->client, 'tab' => 'people']);
     $html = $this->get($page)->assertOk()->getContent();
     $limits = function (string $formTag, array $names) use ($html) {
-        preg_match_all('/<input[^>]*\sname="(' . implode('|', $names) . ')"[^>]*>/', Str::between($html, $formTag, '</form>'), $m);
+        preg_match_all('/<input[^>]*\sname="(' . implode('|', $names) . ')"[^>]*>/', Str::betweenFirst($html, $formTag, '</form>'), $m);
 
-        return collect($m[1])->combine(collect($m[0])->map(fn ($tag) => (int) Str::between($tag, 'maxlength="', '"')))->all();
+        return collect($m[1])->combine(collect($m[0])->map(fn ($tag) => (int) Str::betweenFirst($tag, 'maxlength="', '"')))->all();
     };
     $contactFields = ['name', 'email', 'phone', 'location'];
     $add = $limits('<form id="contact-form"', $contactFields);
