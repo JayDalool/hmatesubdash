@@ -301,3 +301,41 @@ test('a client named in access requests cannot be deleted, so the audit trail st
     $this->actingAs($this->admin)->delete(route('clients.destroy', $unused))->assertSessionHas('success');
     expect(Client::find($unused->id))->toBeNull();
 });
+
+// Each entry records the status the request has after that action, as the expiry job does.
+test('each access log entry records the status after its action', function () {
+    $statuses = fn (AccessRequest $access) => Activity::where('log_name', 'access')->where('subject_id', $access->id)->oldest('id')
+        ->get()->map(fn ($a) => [$a->description, $a->properties['status']])->all();
+    $summary = ['work_performed' => 'Checked logs', 'actions_taken' => 'None', 'outcome' => 'no_action'];
+
+    requestAccess($this);
+    $closed = AccessRequest::latest('id')->first();
+    decide($this, $closed, ['decision' => 'approve', 'approved_minutes' => 60]);
+    $this->actingAs($this->tech)->post(route('access.start', $closed));
+    $this->post(route('access.close', $closed), $summary)->assertSessionHasNoErrors();
+    expect($statuses($closed))->toBe([
+        ['Access requested', 'pending'], ['Approved for 60 minutes', 'approved'], ['Session started', 'active'], ['Session closed with work summary', 'closed'],
+    ]);
+
+    requestAccess($this);
+    $rejected = AccessRequest::latest('id')->first();
+    decide($this, $rejected, ['decision' => 'reject', 'decision_note' => 'Use the test server']);
+    expect($statuses($rejected))->toBe([['Access requested', 'pending'], ['Rejected', 'rejected']]);
+
+    requestAccess($this);
+    $cancelled = AccessRequest::latest('id')->first();
+    $this->actingAs($this->tech)->post(route('access.cancel', $cancelled))->assertSessionHas('success');
+    expect($statuses($cancelled))->toBe([['Access requested', 'pending'], ['Request cancelled', 'cancelled']]);
+
+    // A revoked session keeps that status when its summary is written afterwards.
+    requestAccess($this);
+    $revoked = AccessRequest::latest('id')->first();
+    decide($this, $revoked, ['decision' => 'approve', 'approved_minutes' => 60]);
+    $this->actingAs($this->tech)->post(route('access.start', $revoked));
+    $this->actingAs($this->admin)->post(route('access.revoke', $revoked), ['end_reason' => 'Security concern', 'password' => 'password'])->assertSessionHasNoErrors();
+    $this->actingAs($this->tech)->post(route('access.close', $revoked), $summary)->assertSessionHasNoErrors();
+    expect($statuses($revoked))->toBe([
+        ['Access requested', 'pending'], ['Approved for 60 minutes', 'approved'], ['Session started', 'active'],
+        ['Access revoked: Security concern', 'revoked'], ['Work summary recorded', 'revoked'],
+    ]);
+});
