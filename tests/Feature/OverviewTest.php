@@ -39,21 +39,21 @@ afterEach(fn () => Carbon::setTestNow());
 test('the dashboard shows each area only to roles that may see it', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $this->actingAs($admin)->get(route('dashboard'))->assertOk()
-        ->assertSee('Open balance')->assertSee('700.00 USD')->assertSee('Overdue: 700.00 USD')
-        ->assertSee('1 open')->assertSee('1 past target')
-        ->assertSee('1 needs attention')
-        ->assertSee('1 follow-up due')
-        ->assertSee('0 waiting for approval');
+        ->assertSee('Money owed')->assertSee('700.00 overdue')
+        ->assertSee('1 critical')->assertSee('1 past target')
+        ->assertSee('1 backup tracked · 1 needs attention')
+        ->assertSee('Follow up with Pearl Dental')
+        ->assertSee('0 waiting');
 
     $support = User::factory()->create(['role' => 'support']);
     $this->actingAs($support)->get(route('dashboard'))->assertOk()
-        ->assertSee('Support tickets')->assertSee('needs attention')
-        ->assertDontSee('Open balance')->assertDontSee('Sales pipeline')->assertDontSee('Payments received');
+        ->assertSee('>Support tickets</h2>', false)->assertSee('needs attention')
+        ->assertDontSee('Money owed')->assertDontSee('>Sales pipeline</h2>', false)->assertDontSee('>Payments received</h2>', false);
 
     $staff = User::factory()->create(['role' => 'staff']);
     $this->actingAs($staff)->get(route('dashboard'))->assertOk()
-        ->assertSee('Open balance')->assertSee('Sales pipeline')
-        ->assertDontSee('Live access')->assertDontSee('Backups</h3>', false);
+        ->assertSee('Money owed')->assertSee('>Sales pipeline</h2>', false)
+        ->assertDontSee('Live access')->assertDontSee('Backups and live access');
 });
 
 test('the dashboard can be narrowed to one product', function () {
@@ -67,7 +67,8 @@ test('the dashboard can be narrowed to one product', function () {
     $one = \App\Support\Overview::for(auth()->user(), $hr->id);
     expect(array_sum($all['subscriptions']['by_status']))->toBe(2)
         ->and(array_sum($one['subscriptions']['by_status']))->toBe(1)
-        ->and($all['subscriptions']['renewals'])->toHaveCount(1);
+        ->and($all['subscriptions']['renewals'])->toHaveCount(2)
+        ->and($one['subscriptions']['renewals'])->toHaveCount(1);
     $this->get(route('dashboard', ['product_id' => $hr->id]))->assertOk();
 });
 
@@ -153,8 +154,10 @@ test('payments received are totalled per currency: the contract\'s, or the Setti
     Payment::create(['client_id' => $this->client->id, 'amount' => 50, 'paid_at' => '2027-01-09']);
     Payment::create(['client_id' => $this->client->id, 'contract_id' => $eur->id, 'amount' => 80, 'paid_at' => '2026-12-15']);
 
-    $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
-        ->assertSee('200.00 EUR · 50.00 JOD · 300.00 USD')->assertSee('Last month 80.00 EUR');
+    $this->actingAs(User::factory()->create(['role' => 'admin']));
+    expect(\App\Support\Overview::for(auth()->user())['payments']['this_month'])->toBe(['EUR' => 200.0, 'JOD' => 50.0, 'USD' => 300.0]);
+    $this->get(route('dashboard'))->assertOk()
+        ->assertSeeInOrder(['Received in January', '200.00', 'EUR', '50.00', 'JOD', '300.00', 'USD', 'December: 80.00 EUR']);
 });
 
 test('subscription figures keep their meaning without loading every subscription', function () {
@@ -180,24 +183,23 @@ test('subscription figures keep their meaning without loading every subscription
     $this->actingAs(User::factory()->create(['role' => 'admin']));
     $subscriptions = \App\Support\Overview::for(auth()->user())['subscriptions'];
 
-    expect($loaded)->toBe(8) // the renewals shown, nothing more
+    // Only the rows shown: 5 renewals, and for needs attention at most 8 expired (there are 2) and 8 expiring.
+    expect($loaded)->toBe(15)
         ->and($subscriptions['by_status'])->toEqualCanonicalizing(['expired' => 2, 'expiring' => 14, 'active' => 1, 'suspended' => 1])
-        ->and($subscriptions['by_product'])->toBe(['H-Mate' => 18])
-        ->and($subscriptions['by_plan'])->toBe(['H-Mate · Basic' => 17, 'H-Mate · No plan' => 1])
         ->and($subscriptions['renewals']->map(fn ($s) => $s->end_date->toDateString())->all())
-        ->toBe(['2027-01-10', '2027-01-12', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23', '2027-01-24', '2027-01-25'])
+        ->toBe(['2027-01-10', '2027-01-12', '2027-01-20', '2027-01-21', '2027-01-22'])
         ->and($subscriptions['renewals'][2]->relationLoaded('branch'))->toBeTrue();
 
     $this->get(route('dashboard'))->assertOk()
-        ->assertViewHas('totalLicenseCount', 18)->assertViewHas('expiringLicenseCount', 14)->assertViewHas('expiredLicenseCount', 2)
-        ->assertSee('Downtown');
+        ->assertSee('of 18</span>', false)->assertSee('14 expiring')->assertSee('2 expired')
+        ->assertSee('Bright Smile Clinic · Downtown');
 });
 
 test('counts of one read in the singular', function () {
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
-        ->assertSee('(1 contract)')->assertDontSee('1 contracts')
-        ->assertSee('1 open lead<', false)->assertSee('1 follow-up due')->assertSee('1 needs attention')
-        ->assertSee('0 work summaries missing');
+        ->assertSee('1 open contract</span>', false)->assertDontSee('1 open contracts')
+        ->assertSee('1 open lead</span>', false)->assertSee('1 backup tracked · 1 needs attention')
+        ->assertSee('0 sessions live')->assertSee('1 critical</span>', false);
     $this->get(route('reports.show', 'balances'))->assertOk()->assertSee('1 row')->assertDontSee('1 rows');
 });
 
@@ -206,7 +208,7 @@ test('the pipeline value on the dashboard is totalled per lead currency', functi
     (new Lead(['company_name' => 'Euro Dental', 'expected_value' => 500]))->save();
 
     $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('dashboard'))->assertOk()
-        ->assertSee('Expected 500.00 EUR · 2,000.00 USD');
+        ->assertSee('500.00 EUR · 2,000.00 USD')->assertSee('Leads in USD are only in the total.');
     $csv = $this->get(route('reports.show', ['leads', 'format' => 'csv']))->streamedContent();
     expect($csv)->toContain('"Pearl Dental",,New,,2000.00,USD,')->toContain('"Euro Dental",,New,,500.00,EUR,');
 });

@@ -1,0 +1,2 @@
+{{-- Status pill: a dot in the status colour and the word, never the colour alone. $tone is a key of $tones. --}}
+<span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-px pl-[7px] pr-2 text-xs font-medium {{ $tones[$tone]['text'] }} {{ $tones[$tone]['wash'] }}"><span class="h-[7px] w-[7px] shrink-0 rounded-full {{ $tones[$tone]['dot'] }}" aria-hidden="true"></span>{{ $text }}</span>

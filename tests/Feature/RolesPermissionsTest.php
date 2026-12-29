@@ -150,6 +150,8 @@ test('database details are hidden from staff and shown to technical users', func
     $this->get(route('clients.show', $client))->assertOk()->assertDontSee('db-host-marker.internal');
     $this->get(route('clients.index'))->assertOk()->assertDontSee('db-host-marker.internal');
     $this->get(route('dashboard'))->assertOk()->assertDontSee('db-host-marker.internal');
+    // Searching by host would reveal which client sits on it: the global search never matches it.
+    $this->get(route('search', ['q' => 'db-host-marker']))->assertOk()->assertSee('Nothing found')->assertDontSee($client->name);
 
     $this->actingAs(userWithRole('technical'));
     $this->get(route('clients.show', $client))->assertOk()->assertSee('db-host-marker.internal');
