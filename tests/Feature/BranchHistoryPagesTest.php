@@ -125,6 +125,21 @@ test('the DB info tab opens after saving the branch database details', function 
     expect(branchPagesOpenPanels($html))->toBe(['panel-db']);
 });
 
+test('a payment added on the branch page lands on the Payments tab', function () {
+    $w = branchPagesWorld();
+    $page = route('branches.show', [$w['client'], $w['branch']]);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $html = $this->from($page)->followingRedirects()
+        ->post(route('clients.payments.store', $w['client']), ['branch_id' => $w['branch']->id, 'amount' => 25, 'paid_at' => '2027-01-02'])
+        ->assertOk()->assertSee('Branch payment recorded.')->getContent();
+    expect(branchPagesOpenPanels($html))->toBe(['panel-payments']);
+
+    // A payment without a branch still goes to the client page.
+    $this->from($page)->post(route('clients.payments.store', $w['client']), ['amount' => 25, 'paid_at' => '2027-01-02'])
+        ->assertRedirect(route('clients.show', $w['client']));
+});
+
 // The old button printed the values into a quoted JavaScript string, which an apostrophe in a name broke.
 test('the share button passes the contact as JSON', function () {
     $w = branchPagesWorld();

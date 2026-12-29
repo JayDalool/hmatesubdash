@@ -60,7 +60,7 @@ class PaymentController extends Controller
         }
 
         return isset($data['branch_id'])
-            ? redirect()->route('branches.show', [$client, $data['branch_id']])->with('success', 'Branch payment recorded.')
+            ? redirect()->route('branches.show', [$client, $data['branch_id'], 'tab' => 'payments'])->with('success', 'Branch payment recorded.')
             : redirect()->route('clients.show', $client)->with('success', 'Client payment recorded.');
     }
 

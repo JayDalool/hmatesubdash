@@ -29,7 +29,7 @@ test('a branch payment keeps its method and returns to the branch page', functio
             'branch_id' => $branch->id,
         ])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('branches.show', [$client, $branch]));
+        ->assertRedirect(route('branches.show', [$client, $branch, 'tab' => 'payments']));
 
     expect($client->payments()->sole()->only(['method', 'branch_id']))
         ->toBe(['method' => 'bank', 'branch_id' => $branch->id]);
