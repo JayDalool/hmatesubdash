@@ -157,6 +157,7 @@ test('a list in place of one value is refused and the form opens again', functio
     'access revoke: password' => ['access revoke', 'password', 'existing'],
     'password: current password' => ['password', 'current_password', 'existing'],
     'profile: email (lowercase)' => ['profile', 'email', 'existing'],
+    'profile: email (lowercase, not an address)' => ['profile', 'email', 'x'],
     'settings: currency' => ['settings', 'currency', 'existing'],
     'contract: start date (end date compare)' => ['contract', 'start_date', 'existing'],
     'quotation: issue date (valid-until compare)' => ['quotation', 'issue_date', 'existing'],
@@ -232,6 +233,23 @@ test('the start-a-subscription form opens again after a list for its plan', func
     $this->get($page)->assertOk()->assertSee('x-init="start(' . $w['plan']->id . ',', false);
 });
 
+// (int) on a list is 1: the request form preselected user 1 as the technician.
+test('a list for the technician preselects nobody on the access request form', function () {
+    $one = User::factory()->role('technical')->create(['id' => 1, 'name' => 'Una One']);
+    $tech = User::factory()->role('technical')->create(['name' => 'Tariq Tech']);
+    $client = Client::factory()->create();
+    $page = route('access.create');
+    $valid = ['client_id' => $client->id, 'environment' => 'production', 'reason' => 'Check printer', 'scope' => 'Logs', 'requested_minutes' => 60];
+    $this->actingAs($tech);
+
+    $this->from($page)->post(route('access.store'), ['technician_user_id' => ['x']] + $valid)->assertSessionHasErrors('technician_user_id');
+    $this->get($page)->assertOk()->assertDontSee('selected>Una One', false)->assertDontSee('selected>Tariq Tech', false);
+
+    // A technician who was chosen is refilled as before.
+    $this->from($page)->post(route('access.store'), ['technician_user_id' => (string) $one->id, 'reason' => ''] + $valid)->assertSessionHasErrors('reason');
+    $this->get($page)->assertOk()->assertSee('value="1" selected>Una One', false)->assertDontSee('selected>Tariq Tech', false);
+});
+
 test('the sign-in and confirm-password forms refuse a list', function () {
     $user = User::factory()->create(['email' => 'avery@example.com']);
 
@@ -245,6 +263,19 @@ test('the sign-in and confirm-password forms refuse a list', function () {
         ->assertRedirect(route('password.confirm'))->assertSessionHasErrors('password');
     expect(session('auth.password_confirmed_at'))->toBeNull();
 });
+
+// The profile email guard skips lowercase for a list only; a refused string shows every rule it fails.
+test('a refused profile email string shows each message it shows on main', function (string $email, array $messages) {
+    $user = User::factory()->create(['email' => 'avery@example.com']);
+
+    $this->actingAs($user)->from(route('profile.edit'))->patch(route('profile.update'), ['name' => 'Avery', 'email' => $email])
+        ->assertRedirect(route('profile.edit'));
+    expect(session('errors')->get('email'))->toBe($messages);
+    expect($user->fresh()->email)->toBe('avery@example.com');
+})->with([
+    'upper case, not an address' => ['NOT-AN-EMAIL', ['The email field must be lowercase.', 'The email field must be a valid email address.']],
+    'too long, not an address' => [str_repeat('a', 260), ['The email field must be a valid email address.', 'The email field must not be greater than 255 characters.']],
+]);
 
 test('a report with a list for its start date is refused', function () {
     $this->actingAs(User::factory()->role('admin')->create());

@@ -997,6 +997,7 @@ class DemoSeeder extends Seeder
         $this->at($when);
         $access = new AccessRequest($data);
         $access->requested_by_user_id = $user->id;
+        $access->status = 'pending';
         DocumentNumber::save($access, 'A');
         $this->accessLog($access, 'Access requested', $user);
 

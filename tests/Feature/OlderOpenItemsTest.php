@@ -228,6 +228,53 @@ test('the recent activity reads the newest records only, and shows what the full
         ->and($reads->reject(fn ($sql) => str_ends_with($sql, 'limit 6'))->all())->toBe([]);
 });
 
+// The test above compares the limited read with the unlimited one, which changes with it. This pins
+// the order of records with the same time, as the full read gave it before the limit: logs, notes,
+// reminders and live access oldest first, tickets newest first, and each source in its usual place.
+test('records with the same time keep their order in the recent activity and the timeline', function () {
+    $admin = User::factory()->role('admin')->create();
+    $user = User::factory()->create(['name' => 'Avery Ops']);
+    $tech = User::factory()->role('technical')->create();
+    $client = Client::factory()->create();
+    $product = Product::firstOrCreate(['code' => 'HMATE'], ['name' => 'H-Mate', 'is_active' => true]);
+    $license = ClientProductSubscription::factory()->for($client)->create(['product_id' => $product->id, 'subscription_plan_id' => null, 'end_date' => '2027-03-20']);
+
+    // Older: two reminders and two live-access requests at one time.
+    Carbon::setTestNow('2027-03-01 08:00:00');
+    foreach ([1, 2] as $i) {
+        ReminderLog::create(['client_id' => $client->id, 'remindable_type' => $license->getMorphClass(), 'remindable_id' => $license->id, 'kind' => 'ends_in_14', 'end_date' => Carbon::parse('2027-03-20')->addDays($i), 'recipients' => ["billing{$i}@example.com"], 'sent_at' => now()]);
+        $access = new AccessRequest(['client_id' => $client->id, 'environment' => 'production', 'reason' => "Check {$i}", 'scope' => 'Logs', 'requested_minutes' => 60, 'technician_user_id' => $tech->id]);
+        $access->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id, 'status' => 'pending'])->save();
+    }
+    // Newest: two subscription logs, two notes and eight tickets at one time. The recent activity
+    // shows six events, so it cuts inside the tickets.
+    Carbon::setTestNow('2027-03-01 09:00:00');
+    foreach ([1, 2] as $i) {
+        ClientProductSubscriptionLog::create(['client_product_subscription_id' => $license->id, 'client_id' => $client->id, 'product_id' => $product->id, 'changed_by_user_id' => $user->id, 'action' => 'renew', 'note' => "Renewed {$i}"]);
+        $client->notes()->create(['note' => "Note {$i}", 'user_id' => $user->id]);
+    }
+    foreach (range(1, 8) as $i) {
+        $ticket = new Ticket(['client_id' => $client->id, 'source' => 'manual', 'subject' => "Printer {$i}", 'priority' => 'high', 'status' => 'open']);
+        $ticket->forceFill(['number' => Ticket::nextNumber()])->save();
+    }
+    Carbon::setTestNow('2027-03-15 10:00:00');
+
+    $titles = fn (Collection $events) => $events->map(fn ($e) => $e['title'] . ($e['detail'] ? " | {$e['detail']}" : ''))->all();
+    $newest = [
+        'Renew · H-Mate | Renewed 1', 'Renew · H-Mate | Renewed 2', 'Note | Note 1', 'Note | Note 2',
+        'Ticket T-2027-0008 opened · Printer 8 | High', 'Ticket T-2027-0007 opened · Printer 7 | High',
+    ];
+
+    expect($titles(ClientPage::for($client->fresh(), $admin)['activity']))->toBe($newest);
+    expect($titles(ClientTimeline::for($client->fresh(), $admin)))->toBe([
+        ...$newest,
+        'Ticket T-2027-0006 opened · Printer 6 | High', 'Ticket T-2027-0005 opened · Printer 5 | High', 'Ticket T-2027-0004 opened · Printer 4 | High',
+        'Ticket T-2027-0003 opened · Printer 3 | High', 'Ticket T-2027-0002 opened · Printer 2 | High', 'Ticket T-2027-0001 opened · Printer 1 | High',
+        'Reminder sent (14 days before end) | billing1@example.com', 'Reminder sent (14 days before end) | billing2@example.com',
+        'Live access A-2027-0001: Waiting for approval | Check 1', 'Live access A-2027-0002: Waiting for approval | Check 2',
+    ]);
+});
+
 test('the client page runs a bounded number of queries for an admin, however many records', function () {
     $admin = User::factory()->role('admin')->create();
     $this->actingAs($admin);

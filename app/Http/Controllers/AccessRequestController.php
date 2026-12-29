@@ -139,6 +139,8 @@ class AccessRequestController extends Controller
 
         $access = new AccessRequest($data);
         $access->requested_by_user_id = $request->user()->id;
+        // Set here, not left to the column default, so the log entry below records it.
+        $access->status = 'pending';
         DocumentNumber::save($access, 'A');
         $this->log($access, 'Access requested');
 

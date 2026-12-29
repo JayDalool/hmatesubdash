@@ -18,11 +18,10 @@ class ProfileUpdateRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
-                // bail: after string refuses a list (email[]=x), lowercase would fail on it with an error.
-                'bail',
                 'required',
                 'string',
-                'lowercase',
+                // lowercase runs Str::lower even after string refused a list (email[]=x), an error on it.
+                Rule::when(fn ($input) => ! is_array($input->email), 'lowercase'),
                 'email',
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
