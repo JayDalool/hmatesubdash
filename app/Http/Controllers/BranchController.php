@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\SubscriptionPlan;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 
 class BranchController extends Controller
@@ -18,11 +19,50 @@ class BranchController extends Controller
         'db_password' => 'database password',
     ];
 
-    public function index(Client $client)
+    public function index(Request $request, Client $client)
     {
-        $branches = $client->branches()->latest()->get();
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $canDatabase = $request->user()->can('credentials.view');
 
-        return view('branches.index', compact('client', 'branches'));
+        // The licenses the columns need, loaded up front so the number of queries does not grow
+        // with the number of branches.
+        $query = $client->branches()->with(['subscriptions.plan:id,name', 'subscriptions.product:id,name']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search, $canDatabase) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('location', 'like', "%{$search}%");
+
+                // Searching by database would reveal its details to users who cannot see them.
+                if ($canDatabase) {
+                    $q->orWhere('db_host', 'like', "%{$search}%")
+                      ->orWhere('db_name', 'like', "%{$search}%");
+                }
+            });
+        }
+
+        // The license each row shows is the branch's primary one, as on the branch page.
+        $rows = $query->get()->map(fn (Branch $branch) => ['branch' => $branch, 'license' => $branch->primarySubscription()]);
+
+        $columns = ['name' => 'asc', 'ends' => 'asc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'name');
+        $key = match ($sort) {
+            'name' => fn ($row) => mb_strtolower($row['branch']->name),
+            'ends' => fn ($row) => $row['license']?->end_date?->toDateString(),
+        };
+
+        $branches = ListPage::paginate(
+            ListPage::sortRows($rows, $key, $dir, fn ($row) => [mb_strtolower($row['branch']->name), $row['branch']->id]),
+            $request
+        );
+
+        return view('branches.index', [
+            'client' => $client,
+            'branches' => $branches,
+            'search' => $search,
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'canDatabase' => $canDatabase,
+        ]);
     }
 
     public function create(Client $client)

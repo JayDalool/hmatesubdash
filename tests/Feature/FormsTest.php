@@ -213,3 +213,116 @@ test('a refused branch save keeps what was typed and links to the field; a valid
         ->assertRedirect(route('branches.index', $client));
     expect($branch->fresh()->only('name', 'location', 'db_host'))->toBe(['name' => 'North Road', 'location' => null, 'db_host' => 'new-host']);
 });
+
+// Branch names on the branches list, in order.
+function formsBranchNames($response): array
+{
+    return collect($response->viewData('branches')->items())->map(fn ($row) => $row['branch']->name)->all();
+}
+
+test('the branches list is a table; Add branch for clients.edit, Database for credentials.view, no row actions', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $north = Branch::create(['client_id' => $client->id, 'name' => 'North', 'location' => 'Selkirk', 'db_host' => 'branch-host-marker', 'db_name' => 'branch-db-marker']);
+    $south = Branch::create(['client_id' => $client->id, 'name' => 'South']);
+    Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'Not this client']);
+    \App\Models\ClientProductSubscription::factory()->for($client)->create([
+        'branch_id' => $north->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plus->id,
+        'term' => 'annual', 'price' => 5988, 'status' => 'active', 'start_date' => '2026-04-01', 'end_date' => '2027-04-01',
+    ]);
+
+    $expect = [
+        'admin' => ['add' => true, 'database' => true],
+        'staff' => ['add' => true, 'database' => false],
+        'technical' => ['add' => false, 'database' => true],
+        'support' => ['add' => false, 'database' => false],
+        'viewer' => ['add' => false, 'database' => false],
+    ];
+    foreach ($expect as $role => $can) {
+        $this->actingAs(formsUser($role));
+        $page = $this->get(route('branches.index', $client))->assertOk()
+            ->assertSeeText('2 branches of Cedar Pharmacy')
+            ->assertSeeInOrder(['Branch', 'License', 'Ends', 'Price per term', 'Status'])
+            ->assertDontSee('Not this client')
+            ->assertDontSee(route('branches.edit', [$client, $north]))
+            ->assertDontSee('value="DELETE"', false);
+        expect(formsBranchNames($page))->toBe(['North', 'South'])
+            ->and(formsXpath($page, "//a[@href='" . route('branches.create', $client) . "']")->length)->toBe($can['add'] ? 1 : 0)
+            ->and(formsXpath($page, "//th[.='Database']")->length)->toBe($can['database'] ? 1 : 0)
+            ->and(formsXpath($page, "//a[@href='" . route('branches.show', [$client, $north]) . "']")->length)->toBe(1);
+        $can['database'] ? $page->assertSee('branch-db-marker @ branch-host-marker') : $page->assertDontSee('branch-host-marker');
+    }
+
+    $page = $this->get(route('branches.index', $client));
+    $north = collect(formsXpath($page, "//tbody/tr[1]/td"))->map(fn ($td) => preg_replace('/\s+/', ' ', trim($td->textContent)))->all();
+    expect($north)->toBe(['North Selkirk', 'H-Mate · PLUS · annual', '1 Apr 2027 · in 17 days', '5,988.00 USD/yr', 'Expiring']);
+    $south = collect(formsXpath($page, "//tbody/tr[2]/td"))->map(fn ($td) => preg_replace('/\s+/', ' ', trim($td->textContent)))->all();
+    expect($south)->toBe(['South', 'None', '—', '—', 'No license']);
+});
+
+test('the branches list searches, sorts and pages like the other lists', function () {
+    $client = Client::factory()->create();
+    $make = fn (string $name, array $extra = []) => Branch::create(['client_id' => $client->id, 'name' => $name] + $extra);
+    $alpha = $make('Alpha', ['location' => 'Gimli', 'db_host' => 'host-findme.example.com']);
+    $bravo = $make('Bravo');
+    $charlie = $make('Charlie', ['location' => 'Selkirk']);
+    $license = fn (Branch $branch, string $end) => \App\Models\ClientProductSubscription::factory()->for($client)
+        ->create(['branch_id' => $branch->id, 'subscription_plan_id' => null, 'end_date' => $end]);
+    $license($bravo, '2027-05-01');
+    $license($charlie, '2027-04-01');
+
+    $this->actingAs(formsUser('staff'));
+    $index = fn (array $query = []) => $this->get(route('branches.index', [$client] + $query))->assertOk();
+
+    expect(formsBranchNames($index()))->toBe(['Alpha', 'Bravo', 'Charlie'])
+        ->and(formsBranchNames($index(['sort' => 'name', 'dir' => 'desc'])))->toBe(['Charlie', 'Bravo', 'Alpha'])
+        // No end date goes last either way.
+        ->and(formsBranchNames($index(['sort' => 'ends'])))->toBe(['Charlie', 'Bravo', 'Alpha'])
+        ->and(formsBranchNames($index(['sort' => 'ends', 'dir' => 'desc'])))->toBe(['Bravo', 'Charlie', 'Alpha'])
+        ->and(formsBranchNames($index(['sort' => 'db_host', 'dir' => 'sideways'])))->toBe(['Alpha', 'Bravo', 'Charlie'])
+        ->and(formsBranchNames($index(['q' => 'selk'])))->toBe(['Charlie'])
+        ->and(formsBranchNames($index(['q' => 'brav'])))->toBe(['Bravo'])
+        // Staff cannot see database details, so cannot search by them either.
+        ->and(formsBranchNames($index(['q' => 'host-findme'])))->toBe([]);
+    $index(['sort' => 'ends'])->assertSee('aria-sort="ascending"', false)->assertSeeText('Soonest end date first');
+    $index(['q' => 'nothing-like-this'])->assertSeeText('No branches match “nothing-like-this”.')->assertSeeText('Clear filters');
+
+    $this->actingAs(formsUser('technical'));
+    expect(formsBranchNames($index(['q' => 'host-findme'])))->toBe(['Alpha']);
+
+    // 25 a page; the page links keep the search and sort.
+    foreach (range(1, 25) as $i) {
+        $make(sprintf('Zone %02d', $i));
+    }
+    $first = $index(['q' => 'zone', 'sort' => 'name', 'dir' => 'desc'])->assertSeeText('Showing 25 of 25');
+    expect(formsBranchNames($first))->toHaveCount(25);
+    $page = $index(['sort' => 'name'])->assertSeeText('Showing 1–25 of 28');
+    $next = formsXpath($page, "//a[@rel='next']")->item(0)->getAttribute('href');
+    expect($next)->toContain('sort=name')->toContain('page=2');
+    $second = $this->get($next)->assertOk()->assertSeeText('Showing 26–28 of 28');
+    expect(formsBranchNames($second))->toBe(['Zone 23', 'Zone 24', 'Zone 25']);
+});
+
+test('the branches list runs the same number of queries for few and for many branches', function () {
+    $client = Client::factory()->create();
+    $add = function (int $n) use ($client) {
+        foreach (range(1, $n) as $i) {
+            $branch = Branch::create(['client_id' => $client->id, 'name' => "Branch {$i}"]);
+            \App\Models\ClientProductSubscription::factory()->for($client)->create(['branch_id' => $branch->id, 'product_id' => $this->hmate->id, 'subscription_plan_id' => $this->plus->id]);
+        }
+    };
+    $count = function () use ($client) {
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        $this->get(route('branches.index', $client))->assertOk();
+        \Illuminate\Support\Facades\DB::disableQueryLog();
+
+        return count(\Illuminate\Support\Facades\DB::getQueryLog());
+    };
+
+    $this->actingAs(formsUser('admin'));
+    $add(2);
+    $count();
+    $small = $count();
+    $add(10);
+    expect($count())->toBe($small);
+});
