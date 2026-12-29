@@ -127,3 +127,106 @@ test('a refused product save keeps what was typed, marks the field and links to 
     $this->put(route('products.update', $product), ['name' => 'Lab Link', 'code' => 'LABLINK'])->assertRedirect(route('products.index'));
     expect($product->fresh()->is_active)->toBeFalse();
 });
+
+// ---------------------------------------------------------------- Users
+
+test('Add user and Edit user use the form pattern and only users.manage opens them', function () {
+    $admin = ftaUser('admin');
+    $staff = ftaUser('staff', ['credentials.view']);
+    $this->actingAs($admin);
+
+    $page = $this->get(route('users.create'))->assertOk()
+        ->assertSeeInOrder(['Add user', 'Account', 'Name', 'Email', 'Password', 'At least 8 characters.', 'Confirm password', 'Role', 'Cancel', 'Create user']);
+    foreach (['password', 'password_confirmation'] as $id) {
+        expect(ftaXpath($page, "//input[@id='{$id}'][@name='{$id}'][@type='password'][@required][@autocomplete='new-password']")->length)->toBe(1)
+            ->and(ftaAttr($page, "//input[@id='{$id}']", 'value'))->toBeNull();
+    }
+    expect(ftaSelected($page, 'role'))->toBe('viewer')
+        ->and(collect(ftaXpath($page, "//select[@id='role']/option"))->map->getAttribute('value')->all())->toBe(array_keys(config('permissions.roles')));
+
+    $page = $this->get(route('users.edit', $staff))->assertOk()
+        ->assertSeeInOrder(['Edit ' . $staff->name, 'Account', 'Password', 'optional', 'New password', 'Confirm new password', 'Role',
+            "Changing the role resets this user's individual permissions", 'Individual permissions', 'Save changes'])
+        ->assertDontSee('This is your own account');
+    $boxes = ftaXpath($page, "//input[@type='checkbox'][@name='permissions[]']");
+    expect($boxes->length)->toBe(count(config('permissions.permissions')))
+        ->and($boxes->item(0)->getAttribute('id'))->toBe('permissions')
+        ->and(collect($boxes)->filter->hasAttribute('checked')->map->getAttribute('value')->values()->all())->toBe($staff->effectivePermissions())
+        ->and(collect($boxes)->filter->hasAttribute('disabled')->count())->toBe(0)
+        ->and(ftaSelected($page, 'role'))->toBe('staff')
+        ->and(ftaXpath($page, "//select[@id='role'][@disabled]")->length)->toBe(0)
+        ->and(ftaXpath($page, "//input[@id='password'][@required]")->length)->toBe(0);
+
+    // Your own role and permissions are read-only.
+    $page = $this->get(route('users.edit', $admin))->assertOk()->assertSee('This is your own account. Another admin has to change your role or permissions.');
+    expect(ftaXpath($page, "//select[@id='role'][@disabled]")->length)->toBe(1)
+        ->and(ftaXpath($page, "//input[@name='permissions[]'][not(@disabled)]")->length)->toBe(0);
+
+    foreach (['staff', 'technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(ftaUser($role));
+        $this->get(route('users.create'))->assertForbidden();
+        $this->get(route('users.edit', $staff))->assertForbidden();
+    }
+});
+
+test('a refused user save keeps what was typed but never the password, and the access rules stay', function () {
+    $admin = ftaUser('admin');
+    $staff = ftaUser('staff');
+    $this->actingAs($admin);
+
+    $this->from(route('users.create'))->post(route('users.store'), [
+        'name' => 'New Tech', 'email' => 'not-an-email', 'role' => 'technical',
+        'password' => 'a-long-password-123', 'password_confirmation' => 'something-else-456',
+    ])->assertRedirect(route('users.create'))->assertSessionHasErrors(['email', 'password' => 'The password field confirmation does not match.']);
+    $page = $this->get(route('users.create'))->assertOk()->assertSeeText('The user was not saved.')
+        ->assertDontSee('a-long-password-123')->assertDontSee('something-else-456');
+    expect(ftaSummaryTargets($page))->toBe(['email', 'password'])
+        ->and(ftaAttr($page, "//input[@id='name']", 'value'))->toBe('New Tech')
+        ->and(ftaAttr($page, "//input[@id='email']", 'value'))->toBe('not-an-email')
+        ->and(ftaSelected($page, 'role'))->toBe('technical')
+        ->and(ftaAttr($page, "//input[@id='password']", 'value'))->toBeNull();
+    ftaExpectInvalid($page, 'email');
+    ftaExpectInvalid($page, 'password');
+
+    // The boxes come back as they were sent, also with none ticked.
+    $this->from(route('users.edit', $staff))->put(route('users.update', $staff), [
+        'name' => $staff->name, 'email' => 'bad', 'role' => 'staff', 'permissions' => ['clients.view', 'backups.view'],
+    ])->assertSessionHasErrors('email');
+    $page = $this->get(route('users.edit', $staff))->assertOk();
+    expect(collect(ftaXpath($page, "//input[@name='permissions[]'][@checked]"))->map->getAttribute('value')->all())->toBe(['clients.view', 'backups.view']);
+    ftaExpectInvalid($page, 'email');
+
+    $this->from(route('users.edit', $staff))->put(route('users.update', $staff), ['name' => '', 'email' => $staff->email, 'role' => 'staff'])
+        ->assertSessionHasErrors('name');
+    $page = $this->get(route('users.edit', $staff))->assertOk();
+    expect(ftaXpath($page, "//input[@name='permissions[]'][@checked]")->length)->toBe(0)
+        ->and(ftaSummaryTargets($page))->toBe(['name']);
+
+    // Your own boxes are not sent, so they keep showing what you can do.
+    $this->from(route('users.edit', $admin))->put(route('users.update', $admin), ['name' => $admin->name, 'email' => 'bad'])->assertSessionHasErrors('email');
+    $page = $this->get(route('users.edit', $admin))->assertOk();
+    expect(ftaXpath($page, "//input[@name='permissions[]'][@checked]")->length)->toBe(count(config('permissions.permissions')))
+        ->and(ftaSelected($page, 'role'))->toBe('admin');
+
+    // A permission that does not exist reads as one, in the summary and at the boxes.
+    $this->from(route('users.edit', $staff))->put(route('users.update', $staff), [
+        'name' => $staff->name, 'email' => $staff->email, 'role' => 'staff', 'permissions' => ['clients.view', 'no.such'],
+    ])->assertSessionHasErrors(['permissions.1' => 'The selected permission is invalid.']);
+    $page = $this->get(route('users.edit', $staff))->assertOk()->assertSeeText('The user was not saved.');
+    expect(trim(ftaXpath($page, "//p[@id='permissions-error']")->item(0)->textContent))->toBe('The selected permission is invalid.')
+        ->and(ftaAttr($page, '//fieldset', 'aria-describedby'))->toBe('permissions-error');
+
+    // Valid saves still go to the list and are logged without the password.
+    $logged = Activity::where('log_name', 'users')->count();
+    $this->post(route('users.store'), [
+        'name' => 'New Tech', 'email' => 'new.tech@example.com', 'role' => 'technical',
+        'password' => 'a-long-password-123', 'password_confirmation' => 'a-long-password-123',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+    $this->put(route('users.update', $staff), [
+        'name' => $staff->name, 'email' => $staff->email, 'role' => 'support',
+        'password' => 'another-password-789', 'password_confirmation' => 'another-password-789',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+    expect($staff->fresh()->role)->toBe('support')
+        ->and(Activity::where('log_name', 'users')->count())->toBe($logged + 3)
+        ->and(json_encode(Activity::where('log_name', 'users')->get()->pluck('properties')))->not->toContain('password-');
+});
