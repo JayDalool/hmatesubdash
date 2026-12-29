@@ -20,9 +20,10 @@ class SubscriptionPlan extends Model
         return $this->belongsTo(Product::class);
     }
 
+    // Not $plan->features: that is the JSON column. Read the linked features with features()->get().
     public function features()
     {
-        return $this->belongsToMany(Feature::class);
+        return $this->belongsToMany(Feature::class, 'feature_subscription_plan')->withTimestamps();
     }
 
 
