@@ -96,7 +96,7 @@ function tamperedForms(array $w): array
         'license change' => ['post', route('licenses.lifecycle', $license), route('licenses.edit', $license), [
             'action' => 'change_plan', 'effective_date' => today()->toDateString(), 'new_plan_id' => $plan2->id, 'new_price' => 799, 'reason' => 'Upgrade',
         ]],
-        'subscription' => ['put', route('subscriptions.update', ['branch', $branch->id]), route('subscriptions.show', ['branch', $branch->id]), [
+        'subscription' => ['put', route('branches.subscription.update', $branch), route('branches.show', [$client, $branch, 'tab' => 'subscription']), [
             'subscription_plan_id' => $plan->id, 'subscription_start_date' => '2027-01-01', 'term' => 'monthly', 'is_suspended' => 0,
         ]],
         'client database' => ['post', route('clients.db.store', $client), $tab('support'), [
@@ -220,15 +220,14 @@ test('a quotation line with a list for its product and no plan is refused, not s
     expect(Quotation::count())->toBe(0);
 });
 
-// The form starts subscriptions only for a client or branch with none; it then looked the list up
-// as a plan.
+// The form starts subscriptions only for a branch with none; it then looked the list up as a plan.
 test('the start-a-subscription form opens again after a list for its plan', function () {
     $w = tamperedWorld();
-    $fresh = Client::factory()->create(['name' => 'Birch Clinic']);
-    $page = route('subscriptions.show', ['client', $fresh->id]);
+    $fresh = Branch::create(['client_id' => $w['client']->id, 'name' => 'Birch']);
+    $page = route('branches.show', [$w['client'], $fresh, 'tab' => 'subscription']);
     $this->actingAs($w['admin']);
 
-    $this->from($page)->put(route('subscriptions.update', ['client', $fresh->id]), ['subscription_plan_id' => ['x']])
+    $this->from($page)->put(route('branches.subscription.update', $fresh), ['subscription_plan_id' => ['x']])
         ->assertRedirect($page)->assertSessionHasErrors('subscription_plan_id');
     $this->get($page)->assertOk()->assertSee('x-init="start(' . $w['plan']->id . ',', false);
 });

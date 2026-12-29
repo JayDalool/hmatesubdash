@@ -2,6 +2,7 @@
 
 use App\Models\AccessRequest;
 use App\Models\BackupTarget;
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientProductSubscription;
 use App\Models\ClientProductSubscriptionLog;
@@ -93,14 +94,14 @@ test('a subscription started with a time on its start date stores the status its
     $this->actingAs(User::factory()->create());
     $product = Product::create(['code' => 'HMATE', 'name' => 'H-Mate', 'is_active' => true]);
     $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => 'PLUS', 'price' => 100, 'duration_days' => 30]);
-    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => Client::factory()->create()->id, 'name' => 'North']);
 
     // Ends 9 January at 15:00: seven days from today, the last day of the monthly window.
-    $this->put(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]), [
+    $this->put(route('branches.subscription.update', $branch), [
         'subscription_plan_id' => $plan->id, 'subscription_start_date' => '2026-12-09 15:00', 'term' => 'monthly', 'is_suspended' => 0,
     ])->assertSessionHasNoErrors();
 
-    $license = $client->clientSubscriptions()->sole();
+    $license = $branch->subscriptions()->sole();
     expect($license->end_date->toDateString())->toBe('2027-01-09')
         ->and($license->status)->toBe('expiring')
         ->and($license->calculated_status)->toBe('expiring')
