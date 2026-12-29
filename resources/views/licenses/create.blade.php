@@ -50,6 +50,8 @@
                                 @error('license_key') <p class="mt-2 text-sm text-rose-600">{{ $message }}</p> @enderror
                             </div>
 
+                            @include('licenses.partials.term')
+
                             <div class="xl:col-span-3">
                                 <label class="form-label">Start Date</label>
                                 <input type="date" name="start_date" value="{{ old('start_date') }}" class="input">
@@ -63,7 +65,7 @@
                             </div>
 
                             <div class="xl:col-span-3">
-                                <label class="form-label">Price</label>
+                                <label class="form-label">Price per term</label>
                                 <input type="number" step="0.01" name="price" value="{{ old('price') }}" class="input" placeholder="0.00">
                                 @error('price') <p class="mt-2 text-sm text-rose-600">{{ $message }}</p> @enderror
                             </div>
