@@ -9,6 +9,15 @@ use Illuminate\Http\Request;
 
 class BranchController extends Controller
 {
+    // "The database host field …" rather than "The db host field …" in the form's messages.
+    private const ATTRIBUTES = [
+        'db_host' => 'database host',
+        'db_port' => 'database port',
+        'db_name' => 'database name',
+        'db_username' => 'database username',
+        'db_password' => 'database password',
+    ];
+
     public function index(Client $client)
     {
         $branches = $client->branches()->latest()->get();
@@ -30,7 +39,7 @@ class BranchController extends Controller
             'location' => 'nullable|string',
             'db_name' => 'nullable|string',
             'db_host' => 'nullable|string',
-        ]);
+        ], [], self::ATTRIBUTES);
 
         // The branch's subscription is set afterwards on its Subscription tab.
         $client->branches()->create($this->withoutCredentialsUnlessAllowed([
@@ -73,7 +82,7 @@ class BranchController extends Controller
             'db_name' => 'nullable|string',
             'db_username' => 'nullable|string',
             'db_password' => 'nullable|string',
-        ]);
+        ], [], self::ATTRIBUTES);
 
         $branch->update($this->withoutCredentialsUnlessAllowed($data));
 

@@ -138,3 +138,78 @@ test('a refused client save keeps what was typed, marks the field and links to i
     $this->put(route('clients.update', $client), ['name' => 'Cedar Pharmacy West', 'location' => 'Selkirk'])->assertRedirect(route('clients.index'));
     expect($client->fresh()->only('name', 'location'))->toBe(['name' => 'Cedar Pharmacy West', 'location' => 'Selkirk']);
 });
+
+test('the branch forms use the form pattern; database fields only for credentials.edit', function () {
+    $client = Client::factory()->create(['name' => 'Cedar Pharmacy']);
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North', 'location' => 'Selkirk', 'db_host' => 'branch-host-marker', 'db_name' => 'branch-db-marker', 'db_password' => 'branch-secret-marker']);
+
+    // Admin: clients.edit and credentials.edit.
+    $this->actingAs(formsUser('admin'));
+    $page = $this->get(route('branches.create', $client))->assertOk()
+        ->assertSeeInOrder(['Add branch', 'Subscription tab', 'Branch details', 'Name', 'Location', 'optional', 'Database', 'Database name', 'Database host', 'Save branch']);
+    expect(formsXpath($page, "//input[@id='db_name'][@name='db_name'][@required]")->length)->toBe(1)
+        ->and(formsXpath($page, "//input[@id='db_host'][@name='db_host'][@required]")->length)->toBe(1)
+        ->and(formsXpath($page, "//input[@id='name'][@required]")->length)->toBe(1)
+        ->and(formsXpath($page, "//input[@id='location'][@required]")->length)->toBe(0);
+    $page = $this->get(route('branches.edit', [$client, $branch]))->assertOk()
+        ->assertSeeInOrder(['Edit branch', 'Branch details', 'Database', 'Database host', 'Save changes'])
+        ->assertDontSee('branch-secret-marker')->assertDontSee('branch-db-marker');
+    expect(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('value'))->toBe('North')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Selkirk')
+        ->and(formsXpath($page, "//input[@id='db_host']")->item(0)->getAttribute('value'))->toBe('branch-host-marker')
+        ->and(formsXpath($page, "//input[@name='db_password' or @name='db_username' or @name='db_port' or @name='db_name']")->length)->toBe(0);
+
+    // Staff edit branches but not database details.
+    $this->actingAs(formsUser('staff'));
+    foreach ([route('branches.create', $client), route('branches.edit', [$client, $branch])] as $url) {
+        $page = $this->get($url)->assertOk()->assertSee('Branch details')->assertDontSee('Database host')->assertDontSee('branch-host-marker');
+        expect(formsXpath($page, "//input[starts-with(@name, 'db_')]")->length)->toBe(0);
+    }
+
+    // Technical may change database details but not branches; support and viewers neither.
+    foreach (['technical', 'support', 'viewer'] as $role) {
+        $this->actingAs(formsUser($role));
+        $this->get(route('branches.create', $client))->assertForbidden();
+        $this->get(route('branches.edit', [$client, $branch]))->assertForbidden();
+    }
+});
+
+test('a refused branch save keeps what was typed and links to the field; a valid one saves as before', function () {
+    $client = Client::factory()->create();
+    $branch = Branch::create(['client_id' => $client->id, 'name' => 'North', 'location' => 'Selkirk', 'db_host' => 'old-host']);
+    $this->actingAs(formsUser('admin'));
+
+    $create = route('branches.create', $client);
+    $this->from($create)->post(route('branches.store', $client), ['name' => '', 'location' => 'Gimli', 'db_name' => 'gimli_db', 'db_host' => 'db.example.com'])
+        ->assertRedirect($create)->assertSessionHasErrors(['name' => 'The name field is required.']);
+    $page = $this->get($create)->assertOk()->assertSeeText('The branch was not saved.');
+    expect(formsSummaryTargets($page))->toBe(['name'])
+        ->and(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Gimli')
+        ->and(formsXpath($page, "//input[@id='db_name']")->item(0)->getAttribute('value'))->toBe('gimli_db')
+        ->and(formsXpath($page, "//input[@id='db_host']")->item(0)->getAttribute('value'))->toBe('db.example.com');
+
+    $edit = route('branches.edit', [$client, $branch]);
+    $this->from($edit)->put(route('branches.update', [$client, $branch]), ['name' => '', 'location' => 'Teulon', 'db_host' => 'typed-host'])
+        ->assertRedirect($edit)->assertSessionHasErrors('name');
+    $page = $this->get($edit)->assertOk()->assertSeeText('The branch was not saved.');
+    expect(formsSummaryTargets($page))->toBe(['name'])
+        ->and(formsXpath($page, "//input[@id='name']")->item(0)->getAttribute('aria-invalid'))->toBe('true')
+        ->and(formsXpath($page, "//input[@id='location']")->item(0)->getAttribute('value'))->toBe('Teulon')
+        ->and(formsXpath($page, "//input[@id='db_host']")->item(0)->getAttribute('value'))->toBe('typed-host');
+    expect($branch->fresh()->db_host)->toBe('old-host');
+
+    // Database fields read as words in messages.
+    $this->put(route('branches.update', [$client, $branch]), ['name' => 'North', 'db_port' => ['x']])
+        ->assertSessionHasErrors(['db_port' => 'The database port field must be a string.']);
+    $this->post(route('branches.store', $client), ['name' => 'East', 'db_host' => ['x']])
+        ->assertSessionHasErrors(['db_host' => 'The database host field must be a string.']);
+
+    $this->post(route('branches.store', $client), ['name' => 'Gimli', 'location' => 'Gimli', 'db_name' => 'gimli_db', 'db_host' => 'db.example.com'])
+        ->assertRedirect(route('clients.show', [$client, 'tab' => 'branches']));
+    expect($client->branches()->where('name', 'Gimli')->sole()->only('location', 'db_name', 'db_host'))
+        ->toBe(['location' => 'Gimli', 'db_name' => 'gimli_db', 'db_host' => 'db.example.com']);
+    $this->put(route('branches.update', [$client, $branch]), ['name' => 'North Road', 'location' => '', 'db_host' => 'new-host'])
+        ->assertRedirect(route('branches.index', $client));
+    expect($branch->fresh()->only('name', 'location', 'db_host'))->toBe(['name' => 'North Road', 'location' => null, 'db_host' => 'new-host']);
+});
