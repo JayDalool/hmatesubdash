@@ -91,7 +91,7 @@ class ClientPage
     {
         foreach ($requested as $name) {
             $name = is_string($name) ? (self::OLD_TABS[$name] ?? $name) : null;
-            if ($name !== null && isset($tabs[$name])) {
+            if ($name !== null && array_key_exists($name, $tabs)) {
                 return $name;
             }
         }
