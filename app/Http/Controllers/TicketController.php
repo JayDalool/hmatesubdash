@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WebhookDelivery;
 use App\Services\TicketDesk;
 use App\Services\TicketWebhooks;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -19,40 +20,81 @@ class TicketController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->only(['q', 'status', 'priority', 'assigned', 'client_id', 'department', 'view']);
-        $view = $filters['view'] ?? 'open';
+        $user = $request->user();
+        $staff = $this->staff();
+        $query = fn (string $name) => is_string($request->query($name)) ? trim($request->query($name)) : '';
+        $search = $query('q');
+        $status = array_key_exists($query('status'), config('tickets.statuses')) ? $query('status') : null;
+        $priority = array_key_exists($query('priority'), config('tickets.priorities')) ? $query('priority') : null;
+        // 'none' (unassigned) or a user's id.
+        $assigned = $query('assigned') === 'none' || ctype_digit($query('assigned')) ? $query('assigned') : null;
+        // Clients that have tickets, and the one asked for (the client and installation pages link
+        // here with ?client_id=), so the filter shows which client the list is for.
+        $clients = Client::whereIn('id', Ticket::select('client_id'))
+            ->when(ctype_digit($query('client_id')), fn ($q) => $q->orWhere('id', (int) $query('client_id')))
+            ->orderBy('name')->pluck('name', 'id');
+        $client = $clients->has($query('client_id')) ? (int) $query('client_id') : null;
+        // No menu sets it, but a link may.
+        $department = in_array($query('department'), config('tickets.departments'), true) ? $query('department') : null;
 
-        $query = Ticket::with(['client', 'branch', 'assignee'])
-            ->when($view === 'open', fn ($q) => $q->whereIn('status', Ticket::OPEN_STATUSES))
-            ->when($view === 'mine', fn ($q) => $q->where('assigned_user_id', $request->user()->id)->whereIn('status', Ticket::OPEN_STATUSES))
-            ->when($view === 'escalated', fn ($q) => $q->whereNotNull('escalated_at')->whereIn('status', Ticket::OPEN_STATUSES))
-            ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
-            ->when($filters['priority'] ?? null, fn ($q, $v) => $q->where('priority', $v))
-            ->when($filters['department'] ?? null, fn ($q, $v) => $q->where('department', $v))
-            ->when($filters['client_id'] ?? null, fn ($q, $v) => $q->where('client_id', $v))
-            ->when(($filters['assigned'] ?? null) === 'none', fn ($q) => $q->whereNull('assigned_user_id'))
-            ->when(is_numeric($filters['assigned'] ?? null), fn ($q) => $q->where('assigned_user_id', $filters['assigned']))
-            ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q
-                ->where('number', 'like', "%{$s}%")
-                ->orWhere('subject', 'like', "%{$s}%")
-                ->orWhere('external_id', 'like', "%{$s}%")
-                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$s}%"))));
+        $filtered = fn () => Ticket::query()
+            ->when($status, fn ($q, $v) => $q->where('status', $v))
+            ->when($priority, fn ($q, $v) => $q->where('priority', $v))
+            ->when($department, fn ($q, $v) => $q->where('department', $v))
+            ->when($client, fn ($q, $v) => $q->where('client_id', $v))
+            ->when($assigned === 'none', fn ($q) => $q->whereNull('assigned_user_id'))
+            ->when($assigned && $assigned !== 'none', fn ($q) => $q->where('assigned_user_id', (int) $assigned))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('number', 'like', "%{$search}%")
+                ->orWhere('subject', 'like', "%{$search}%")
+                ->orWhere('external_id', 'like', "%{$search}%")
+                ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$search}%"))));
 
-        // Critical first, then the longest waiting.
-        $tickets = $query
-            ->orderByRaw("case priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end")
-            ->orderBy('created_at')
-            ->paginate(30)->withQueryString();
+        // The open tickets for the current search and filters: the counts of the views and the
+        // count line. Past target is worked out from the priority's targets (Ticket::isOverdue).
+        $open = $filtered()->whereIn('status', Ticket::OPEN_STATUSES)
+            ->get(['id', 'status', 'priority', 'created_at', 'first_response_at', 'assigned_user_id', 'escalated_at']);
+        $views = [
+            'open' => ['All open', $open->count(), null],
+            'mine' => ['Mine', $open->where('assigned_user_id', $user->id)->count(), null],
+            'escalated' => ['Escalated', $open->whereNotNull('escalated_at')->count(), 'critical'],
+            // Every closed ticket too, so no count.
+            'all' => ['All', null, null],
+        ];
+        $view = ListPage::view($request, $views);
 
-        $counts = Ticket::whereIn('status', Ticket::OPEN_STATUSES)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
+        $columns = ['priority' => 'desc', 'received' => 'asc', 'activity' => 'desc'];
+        [$sort, $dir] = ListPage::sort($request, $columns, 'priority');
+
+        $tickets = $filtered()->with(['client:id,name', 'branch:id,name', 'assignee:id,name'])
+            ->when($view !== 'all', fn ($q) => $q->whereIn('status', Ticket::OPEN_STATUSES))
+            ->when($view === 'mine', fn ($q) => $q->where('assigned_user_id', $user->id))
+            ->when($view === 'escalated', fn ($q) => $q->whereNotNull('escalated_at'))
+            // $dir is asc or desc (ListPage::sort), never the request's own text.
+            ->when($sort === 'priority', fn ($q) => $q
+                // Most urgent first (desc), then the longest waiting: the inbox's order.
+                ->orderByRaw("case priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end " . ($dir === 'desc' ? 'asc' : 'desc'))
+                ->orderBy('created_at')->orderBy('id'))
+            ->when($sort === 'received', fn ($q) => $q->orderBy('created_at', $dir)->orderBy('id', $dir))
+            ->when($sort === 'activity', fn ($q) => $q->orderByRaw('last_activity_at is null')->orderBy('last_activity_at', $dir)->orderBy('id', $dir))
+            ->paginate(ListPage::PER_PAGE)->withQueryString();
+
+        // Open tickets by status for the status filter, as the old status line showed them.
+        $byStatus = Ticket::whereIn('status', Ticket::OPEN_STATUSES)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
 
         return view('tickets.index', [
             'tickets' => $tickets,
-            'filters' => $filters,
+            'search' => $search,
+            'views' => $views,
             'view' => $view,
-            'counts' => $counts,
-            'staff' => $this->staff(),
-            'clients' => Client::orderBy('name')->get(['id', 'name']),
+            'sorting' => ['column' => $sort, 'dir' => $dir, 'columns' => $columns],
+            'open' => $open->count(),
+            'pastTarget' => $open->filter->isOverdue()->count(),
+            'unassigned' => $open->whereNull('assigned_user_id')->count(),
+            'filters' => ['status' => $status, 'priority' => $priority, 'assigned' => $assigned, 'client_id' => $client, 'department' => $department],
+            'byStatus' => $byStatus,
+            'staff' => $staff,
+            'clients' => $clients,
         ]);
     }
 

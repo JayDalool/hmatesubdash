@@ -1,81 +1,122 @@
-<x-page eyebrow="Support" title="Tickets" subtitle="Tickets from each customer's H-Mate arrive here automatically. Replies are sent back to their H-Mate.">
-    @can('tickets.edit')
-        <x-slot name="actions">
-            <a href="{{ route('tickets.create') }}" class="btn-primary">+ Log a ticket</a>
-        </x-slot>
-    @endcan
+{{-- The ticket inbox. Rows from TicketController::index; the views keep their old ?view= values. --}}
+@use('App\Support\ListPage')
+<x-app-layout>
+    @php
+        $sub = 'mt-px block text-xs font-normal text-gray-600';
+        $statusTone = ['new' => 'info', 'open' => 'suspended', 'in_progress' => 'violet', 'pending_customer' => 'off', 'resolved' => 'good', 'closed' => 'off'];
+        $priorityDot = ['critical' => 'bg-[#dc3c3d]', 'high' => 'bg-[#f18a59]', 'medium' => 'bg-[#fbb315]', 'low' => 'bg-[#a3a3a3]'];
+        $notes = [
+            'priority' => ['desc' => 'Most urgent first, then longest waiting', 'asc' => 'Least urgent first'],
+            'received' => ['asc' => 'Oldest first', 'desc' => 'Newest first'],
+            'activity' => ['desc' => 'Latest activity first', 'asc' => 'Oldest activity first'],
+        ];
+        // Open statuses carry their count of open tickets, as the old status line did.
+        $statuses = collect(config('tickets.statuses'))->map(fn ($label, $key) => isset($byStatus[$key]) ? "{$label} ({$byStatus[$key]})" : $label);
+        $priorities = collect(config('tickets.priorities'))->map(fn ($p) => $p['label'])->reverse();
+        $people = ['none' => 'Unassigned'] + $staff->pluck('name', 'id')->all();
+        $noFilters = ['q' => null, 'status' => null, 'priority' => null, 'assigned' => null, 'client_id' => null, 'department' => null];
+        $hasFilters = $search !== '' || array_filter($filters);
+        $received = fn ($date) => $date->format($date->year === now()->year ? 'j M H:i' : 'j M Y H:i');
+        $empty = ['open' => 'No open tickets.', 'mine' => 'No open tickets are assigned to you.', 'escalated' => 'No escalated tickets are open.', 'all' => 'No tickets yet.'];
+    @endphp
 
-    <section class="flex flex-wrap gap-2 text-sm">
-        @foreach(['open' => 'All open', 'mine' => 'Mine', 'escalated' => 'Escalated', 'all' => 'All'] as $key => $label)
-            <a href="{{ route('tickets.index', ['view' => $key]) }}"
-               class="px-4 py-2 rounded-xl border {{ $view === $key ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}">{{ $label }}</a>
-        @endforeach
-        <span class="px-2 py-2 text-slate-500">
-            @foreach(\App\Models\Ticket::OPEN_STATUSES as $s)
-                {{ config("tickets.statuses.$s") }}: {{ $counts[$s] ?? 0 }}@if(! $loop->last) · @endif
-            @endforeach
-        </span>
-    </section>
+    <div class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        <x-flash />
 
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-        <form method="GET" action="{{ route('tickets.index') }}" class="grid grid-cols-1 md:grid-cols-6 gap-2">
-            <input type="hidden" name="view" value="{{ $view }}">
-            <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Number, subject, client…" class="input md:col-span-2">
-            <select name="status" class="input" aria-label="Status">
-                <option value="">Any status</option>
-                @foreach(config('tickets.statuses') as $value => $label)
-                    <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
-                @endforeach
-            </select>
-            <select name="priority" class="input" aria-label="Priority">
-                <option value="">Any priority</option>
-                @foreach(config('tickets.priorities') as $value => $p)
-                    <option value="{{ $value }}" @selected(($filters['priority'] ?? '') === $value)>{{ $p['label'] }}</option>
-                @endforeach
-            </select>
-            <select name="assigned" class="input" aria-label="Assigned to">
-                <option value="">Anyone</option>
-                <option value="none" @selected(($filters['assigned'] ?? '') === 'none')>Unassigned</option>
-                @foreach($staff as $user)
-                    <option value="{{ $user->id }}" @selected(($filters['assigned'] ?? '') == $user->id)>{{ $user->name }}</option>
-                @endforeach
-            </select>
-            <button class="btn-primary">Filter</button>
-        </form>
-    </section>
+        <x-list.header title="Tickets" :count="$open . ' open · ' . $pastTarget . ' past target · ' . $unassigned . ' unassigned'">
+            @can('tickets.edit')
+                <x-slot:actions>
+                    <a href="{{ route('tickets.create') }}" class="btn-primary">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Log a ticket</a>
+                </x-slot:actions>
+            @endcan
+        </x-list.header>
 
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-slate-50 text-slate-600">
+        <div class="space-y-3">
+            <x-list.views :views="$views" :current="$view" label="Ticket views" />
+
+            <x-list.filters :search="$search" placeholder="Number, subject, client…" label="Search tickets"
+                            :clear="$hasFilters ? ListPage::url($noFilters) : null" :note="$notes[$sorting['column']][$sorting['dir']]">
+                <x-list.select name="status" label="Status" any="Any status" :options="$statuses" :value="$filters['status']" />
+                <x-list.select name="priority" label="Priority" any="Any priority" :options="$priorities" :value="$filters['priority']" />
+                <x-list.select name="assigned" label="Assigned to" any="Anyone" :options="$people" :value="$filters['assigned']" />
+                <x-list.select name="client_id" label="Client" any="Any client" :options="$clients" :value="$filters['client_id']" />
+                @if($filters['department'])
+                    <input type="hidden" name="department" value="{{ $filters['department'] }}">
+                @endif
+            </x-list.filters>
+
+            <x-list.table :rows="$tickets" caption="Tickets">
+                <x-slot:head>
+                    <th scope="col">Ticket</th>
+                    <th scope="col">Client</th>
+                    <x-list.sort column="priority" label="Priority" :sorting="$sorting" />
+                    <th scope="col">Status</th>
+                    <th scope="col">Assigned</th>
+                    <x-list.sort column="received" label="Received" :sorting="$sorting" />
+                    <x-list.sort column="activity" label="Last activity" :sorting="$sorting" />
+                </x-slot:head>
+
+                @forelse($tickets as $ticket)
+                    @php
+                        $late = $ticket->isOverdue();
+                        $flags = array_filter([$ticket->escalated_at ? 'Escalated' : null, $late ? 'past target' : null]);
+                    @endphp
                     <tr>
-                        <th class="px-5 py-3 text-left font-semibold">Ticket</th>
-                        <th class="px-5 py-3 text-left font-semibold">Client</th>
-                        <th class="px-5 py-3 text-left font-semibold">State</th>
-                        <th class="px-5 py-3 text-left font-semibold">Assigned</th>
-                        <th class="px-5 py-3 text-left font-semibold">Received</th>
-                        <th class="px-5 py-3 text-left font-semibold">Last activity</th>
+                        <td data-cell="main">
+                            <a href="{{ route('tickets.show', $ticket) }}" class="rounded-sm font-medium text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">{{ $ticket->subject }}</a>
+                            <span class="{{ $sub }}">{{ $ticket->number }}</span>
+                        </td>
+                        <td>
+                            {{ $ticket->client?->name }}
+                            @if($ticket->branch)
+                                <span class="{{ $sub }} max-sm:inline"><span class="sm:hidden" aria-hidden="true">· </span>{{ $ticket->branch->name }}</span>
+                            @endif
+                        </td>
+                        <td>
+                            <span @class(['inline-flex items-center gap-1.5', 'font-medium text-[#a32222]' => $ticket->priority === 'critical'])>
+                                <span class="h-2 w-2 shrink-0 rounded-[2px] {{ $priorityDot[$ticket->priority] ?? 'bg-[#a3a3a3]' }}" aria-hidden="true"></span>{{ $ticket->priorityLabel() }}
+                            </span>
+                        </td>
+                        <td data-cell="status">
+                            <x-list.badge :tone="$statusTone[$ticket->status] ?? 'off'" :text="$ticket->statusLabel()" :dot="false" />
+                            @if($flags)
+                                <span class="mt-0.5 flex items-center gap-1 text-xs text-[#9a4416] max-sm:justify-end">
+                                    @include('dashboard.icon', ['name' => $late ? 'clock' : 'alert', 'class' => 'h-3 w-3'])
+                                    {{ ucfirst(implode(' · ', $flags)) }}
+                                </span>
+                            @endif
+                        </td>
+                        <td>
+                            @if($ticket->assignee)
+                                {{ $ticket->assignee->name }}
+                            @else
+                                <span @class(['font-medium text-[#7a5200]' => $ticket->isOpen(), 'text-gray-500' => ! $ticket->isOpen()])>Unassigned</span>
+                            @endif
+                            @if($ticket->department)
+                                <span class="{{ $sub }} max-sm:inline"><span class="sm:hidden" aria-hidden="true">· </span>{{ $ticket->department }}</span>
+                            @endif
+                        </td>
+                        <td class="max-sm:!hidden">{{ $received($ticket->created_at) }}</td>
+                        <td @class(['max-sm:!hidden' => ! $ticket->last_activity_at])>
+                            @if($ticket->last_activity_at)
+                                <span title="{{ $ticket->last_activity_at->format('j M Y H:i') }}">{{ $ticket->last_activity_at->diffForHumans() }}</span>
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    @forelse($tickets as $ticket)
-                        <tr class="border-t border-slate-100 hover:bg-slate-50 align-top">
-                            <td class="px-5 py-3">
-                                <a href="{{ route('tickets.show', $ticket) }}" class="font-medium text-blue-700 hover:underline">{{ $ticket->number }}</a>
-                                <div class="text-slate-900">{{ $ticket->subject }}</div>
-                            </td>
-                            <td class="px-5 py-3 text-slate-700">{{ $ticket->client?->name }}{{ $ticket->branch ? ' · ' . $ticket->branch->name : '' }}</td>
-                            <td class="px-5 py-3"><div class="flex flex-wrap gap-1">@include('tickets.partials.badges', ['ticket' => $ticket])</div></td>
-                            <td class="px-5 py-3 text-slate-600">{{ $ticket->assignee?->name ?? '—' }}{{ $ticket->department ? ' · ' . $ticket->department : '' }}</td>
-                            <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $ticket->created_at->format('Y-m-d H:i') }}</td>
-                            <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ $ticket->last_activity_at?->diffForHumans() ?? '—' }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">No tickets here.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+                @empty
+                    <x-list.empty colspan="7" :clear="$hasFilters ? ListPage::url($noFilters) : null">
+                        @if(! $hasFilters)
+                            {{ $empty[$view] }}
+                        @elseif($search !== '')
+                            No tickets match “{{ $search }}”{{ array_filter($filters) ? ' with these filters' : '' }} in this view.
+                        @else
+                            No tickets match these filters in this view.
+                        @endif
+                    </x-list.empty>
+                @endforelse
+            </x-list.table>
         </div>
-        <div class="px-5 py-3">{{ $tickets->links() }}</div>
-    </section>
-</x-page>
+    </div>
+</x-app-layout>
