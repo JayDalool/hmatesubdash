@@ -71,7 +71,7 @@
                     <x-form.field name="technician_user_id" label="Technician" help="Who will do the work.">
                         <x-form.select>
                             @foreach($technicians as $user)
-                                <option value="{{ $user->id }}" @selected((int) old('technician_user_id', $access->technician_user_id) === $user->id)>{{ $user->name }}</option>
+                                <option value="{{ $user->id }}" @selected($oldStr('technician_user_id', $access->technician_user_id) === (string) $user->id)>{{ $user->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>
