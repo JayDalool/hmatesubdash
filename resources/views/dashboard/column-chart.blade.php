@@ -1,6 +1,7 @@
 {{--
     One-series column chart, drawn on the server. The card around it holds x-data="{ table: false }"
-    and the Table button; the table shows the same numbers for anyone who does not hover.
+    and the Table button; the table shows the same numbers for anyone who does not hover. The
+    columns are not in the Tab order (12 stops per chart); screen readers read each as an image.
     $rows: [['label' => 'Jan', 'long' => 'Jan 2026', 'value' => 1.0, 'note' => ?string, 'labelled' => bool, 'count' => ?int]]
     $currency, $caption, $height (px), $countLabel (column title when rows have a count)
 --}}
@@ -29,13 +30,13 @@
                         $pct = Chart::percent($row['value'], $top);
                         $amount = number_format($row['value'], 2) . ' ' . $currency;
                     @endphp
-                    <div tabindex="0" aria-label="{{ $row['long'] }}{{ $row['note'] ? ' (' . $row['note'] . ')' : '' }}: {{ $amount }}"
-                         class="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+                    <div role="img" aria-label="{{ $row['long'] }}{{ $row['note'] ? ' (' . $row['note'] . ')' : '' }}: {{ $amount }}"
+                         class="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
                         @if($row['labelled'] && $row['value'] > 0)
                             <span class="mb-1 text-xs font-semibold tabular-nums text-gray-900" aria-hidden="true">{{ Chart::compact($row['value']) }}</span>
                         @endif
-                        <div class="w-[56%] max-w-[24px] rounded-t-[4px] bg-[#257de0] group-hover:bg-[#519ced] group-focus:bg-[#519ced] {{ $row['value'] > 0 ? 'min-h-[2px]' : '' }}" style="height: {{ $pct }}%"></div>
-                        <div class="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg border border-black/[.14] bg-white px-2.5 py-1.5 text-xs shadow-lg group-hover:block group-focus:block {{ $i < count($rows) / 2 ? 'left-0' : 'right-0' }}"
+                        <div class="w-[56%] max-w-[24px] rounded-t-[4px] bg-[#257de0] group-hover:bg-[#519ced] {{ $row['value'] > 0 ? 'min-h-[2px]' : '' }}" style="height: {{ $pct }}%"></div>
+                        <div class="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg border border-black/[.14] bg-white px-2.5 py-1.5 text-xs shadow-lg group-hover:block {{ $i < count($rows) / 2 ? 'left-0' : 'right-0' }}"
                              style="bottom: calc({{ $pct }}% + 8px)" aria-hidden="true">
                             <span class="block text-sm font-semibold tabular-nums text-gray-900">{{ $amount }}</span>
                             <span class="text-gray-600">{{ $row['long'] }}{{ $row['note'] ? ' · ' . $row['note'] : '' }}</span>

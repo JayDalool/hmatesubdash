@@ -37,6 +37,7 @@ class Overview
         'subscription_expired' => ['critical', 'Expired'],
         'backup_failed' => ['serious', 'Backup failed'],
         'access_waiting' => ['warning', 'Approval'],
+        'access_summary' => ['warning', 'Summary owed'],
         'backup_outdated' => ['warning', 'Out of date'],
         'backup_not_configured' => ['warning', 'Not configured'],
         'ticket_past_target' => ['warning', 'Past target'],
@@ -76,7 +77,6 @@ class Overview
             $late = $overdue->filter(fn ($o) => $o['amount'] > 0);
             $blocks['commercial'] = [
                 'open_contracts' => $open->count(),
-                'value' => Money::byCurrency($open, fn ($c) => $c->value, fn ($c) => $c->currency),
                 'balance' => Money::byCurrency($open, fn ($c) => $c->balance(), fn ($c) => $c->currency),
                 'overdue' => Money::byCurrency($overdue, fn ($o) => $o['amount'], fn ($o) => $o['currency']),
                 'overdue_contracts' => $late->count(),
@@ -94,8 +94,6 @@ class Overview
             $urgent = $open->filter(fn (Ticket $t) => $t->priority === 'critical' || $t->isOverdue());
             $blocks['tickets'] = [
                 'open' => $open->count(),
-                'unassigned' => $open->whereNull('assigned_user_id')->count(),
-                'mine' => $open->where('assigned_user_id', $user->id)->count(),
                 'overdue' => $open->filter->isOverdue()->count(),
                 'critical' => $open->where('priority', 'critical')->count(),
                 'by_status' => collect(Ticket::OPEN_STATUSES)->mapWithKeys(fn ($s) => [$s => $open->where('status', $s)->count()])->all(),
@@ -154,15 +152,20 @@ class Overview
         }
 
         if ($user->can('access.view')) {
+            // The same rule as AccessRequest::needsSummary().
+            $owed = fn () => AccessRequest::whereNotNull('started_at')->whereNull('work_performed')->whereIn('status', AccessRequest::ENDED_UNCLOSED);
             $blocks['access'] = [
                 'pending' => AccessRequest::where('status', 'pending')->count(),
                 'live' => AccessRequest::whereIn('status', AccessRequest::LIVE)->where('expires_at', '>', now())->count(),
-                'summaries_owed' => AccessRequest::whereNotNull('started_at')->whereNull('work_performed')->count(),
+                'summaries_owed' => $owed()->count(),
             ];
             $waiting = AccessRequest::with(['client:id,name', 'requester:id,name'])->where('status', 'pending')
                 ->orderBy('created_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
             array_push($attention, ...$waiting->map(fn (AccessRequest $a) => self::accessItem($user, $a)));
             $attentionTotal += $blocks['access']['pending'];
+            $unwritten = $owed()->with(['client:id,name', 'technician:id,name'])->orderBy('ended_at')->orderBy('id')->limit(self::ATTENTION_LIMIT)->get();
+            array_push($attention, ...$unwritten->map(fn (AccessRequest $a) => self::summaryItem($user, $a)));
+            $attentionTotal += $blocks['access']['summaries_owed'];
         }
 
         $blocks['attention'] = ['items' => self::mostUrgent($attention), 'total' => $attentionTotal];
@@ -368,6 +371,18 @@ class Overview
             route('access.show', $access),
             $user->can('access.approve') ? 'Review' : 'Open',
             $access->created_at?->getTimestamp() ?? 0,
+        );
+    }
+
+    // Oldest first; the technician who ran the session is the one who writes the summary.
+    private static function summaryItem(User $user, AccessRequest $access): array
+    {
+        return self::item('access_summary',
+            "Live access to {$access->client?->name} ended without a work summary",
+            ["Request {$access->number}", $access->technician ? "technician {$access->technician->name}" : null, trim($access->statusLabel() . ' ' . $access->ended_at?->diffForHumans())],
+            route('access.show', $access),
+            $access->technician_user_id === $user->id ? 'Write summary' : 'Open',
+            $access->ended_at?->getTimestamp() ?? 0,
         );
     }
 
