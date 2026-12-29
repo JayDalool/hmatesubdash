@@ -2,6 +2,8 @@
      shows every line as it was sent, with each line's errors beside its fields. Alpine adds and
      removes lines, fills a line's price from its plan and keeps the totals. --}}
 @php
+    // A tampered array value must not break the form; treat it as empty.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
     $editing = $quotation->exists;
     $currency = $quotation->currency;
     $blank = ['product_id' => '', 'subscription_plan_id' => '', 'branch_id' => '', 'description' => '', 'term' => 'annual', 'periods' => 1, 'quantity' => 1, 'unit_price' => '', 'discount_percent' => 0];
@@ -31,6 +33,7 @@
     }
 
     $taxPercent = old('tax_percent', $quotation->tax_percent ?? 0);
+    $taxPercent = is_scalar($taxPercent) ? $taxPercent : ($quotation->tax_percent ?? 0);
     $num = fn ($v) => is_numeric($v) ? (float) $v : 0.0;
     $subtotal = collect($lines)->sum(fn ($l) => round(round($num($l['unit_price']) * $num($l['quantity']) * (1 - $num($l['discount_percent']) / 100), 2) * $num($l['periods']), 2));
 
@@ -77,7 +80,7 @@
             <form method="POST" action="{{ $editing ? route('quotations.update', $quotation) : route('quotations.store') }}"
                   class="rounded-[10px] border border-black/[.08] bg-white" x-on:submit="renumber()"
                   x-data="quotationForm(@js([
-                      'plans' => $plans, 'branches' => $branches, 'clientId' => (string) old('client_id', $quotation->client_id),
+                      'plans' => $plans, 'branches' => $branches, 'clientId' => $oldStr('client_id', $quotation->client_id),
                       'tax' => (float) $taxPercent, 'next' => max(array_map('intval', array_keys($lines))) + 1,
                   ]))">
                 @csrf
@@ -90,7 +93,7 @@
                         <x-form.select x-model="clientId" required>
                             <option value="">Choose…</option>
                             @foreach($clients as $client)
-                                <option value="{{ $client->id }}" @selected((string) old('client_id', $quotation->client_id) === (string) $client->id)>{{ $client->name }}</option>
+                                <option value="{{ $client->id }}" @selected($oldStr('client_id', $quotation->client_id) === (string) $client->id)>{{ $client->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>

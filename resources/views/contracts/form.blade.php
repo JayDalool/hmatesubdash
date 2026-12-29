@@ -1,6 +1,8 @@
 {{-- New contract and Edit contract. A new contract starts with one instalment for the full value
      (ContractController::store); the schedule is split and changed on the contract page. --}}
 @php
+    // A tampered array value must not break the form; treat it as empty.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
     $editing = $contract->exists;
     // ContractController::validated keeps the client of a contract with a quotation, payments or
     // subscriptions; say so before a change is refused.
@@ -53,7 +55,7 @@
                         <x-form.select required>
                             <option value="">Choose…</option>
                             @foreach($clients as $client)
-                                <option value="{{ $client->id }}" @selected((string) old('client_id', $contract->client_id) === (string) $client->id)>{{ $client->name }}</option>
+                                <option value="{{ $client->id }}" @selected($oldStr('client_id', $contract->client_id) === (string) $client->id)>{{ $client->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>

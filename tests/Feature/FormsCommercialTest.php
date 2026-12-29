@@ -483,3 +483,21 @@ test('a valid lead save still adds the lead at stage New, and an edit saves', fu
         ->assertSessionHasNoErrors()->assertRedirect(route('leads.show', $lead));
     expect($lead->fresh())->company_name->toBe('Pearl Dental Group')->stage->toBe('new');
 });
+
+test('an array posted to a single field is refused and the form shows again instead of failing', function () {
+    $this->actingAs(fcUser('staff'));
+
+    // Each post fails validation on purpose (a list where one value belongs), then the form is shown again.
+    $cases = [
+        [route('contracts.create'), route('contracts.store'), ['client_id' => [$this->client->id]]],
+        [route('quotations.create'), route('quotations.store'), ['client_id' => [$this->client->id], 'items' => [fcLine()]]],
+        [route('quotations.create'), route('quotations.store'), ['client_id' => $this->client->id, 'tax_percent' => ['5'], 'items' => [fcLine()]]],
+        [route('leads.create'), route('leads.store'), ['company_name' => 'Pearl Dental', 'source' => ['referral']]],
+        [route('leads.create'), route('leads.store'), ['company_name' => 'Pearl Dental', 'owner_user_id' => ['1']]],
+    ];
+
+    foreach ($cases as [$form, $action, $data]) {
+        $this->from($form)->post($action, $data)->assertRedirect($form)->assertSessionHasErrors();
+        $this->get($form)->assertOk();
+    }
+});

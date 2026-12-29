@@ -1,10 +1,12 @@
 {{-- Add lead and Edit lead. The stage, follow-ups and converting to a client are on the lead page. --}}
 @php
+    // A tampered array value must not break the form; treat it as empty.
+    $oldStr = fn (string $key, $default = null) => is_scalar($v = old($key, $default)) ? (string) $v : '';
     $editing = $lead->exists;
     // The expected value is in the currency of the day the lead was added (Lead::booted).
     $currency = $lead->currency ?? \App\Support\Settings::currency();
     $valueInvalid = $errors->has('expected_value');
-    $source = (string) old('source', $lead->source);
+    $source = $oldStr('source', $lead->source);
     // config('leads.sources') is what the form offers; an older lead's own source stays selectable so a save keeps it.
     $sources = collect(config('leads.sources'))->when($source !== '' && ! in_array($source, config('leads.sources'), true), fn ($s) => $s->push($source));
     $fields = [
@@ -38,7 +40,7 @@
 
             <form method="POST" action="{{ $editing ? route('leads.update', $lead) : route('leads.store') }}"
                   class="rounded-[10px] border border-black/[.08] bg-white"
-                  x-data="{ productId: @js((string) old('product_id', $lead->product_id)), plans: @js($plans) }">
+                  x-data="{ productId: @js($oldStr('product_id', $lead->product_id)), plans: @js($plans) }">
                 @csrf
                 @if($editing)
                     @method('PUT')
@@ -71,7 +73,7 @@
                         <x-form.select x-model="productId">
                             <option value="">Not chosen</option>
                             @foreach($products as $product)
-                                <option value="{{ $product->id }}" @selected((string) old('product_id', $lead->product_id) === (string) $product->id)>{{ $product->name }}</option>
+                                <option value="{{ $product->id }}" @selected($oldStr('product_id', $lead->product_id) === (string) $product->id)>{{ $product->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>
@@ -80,7 +82,7 @@
                         <x-form.select>
                             <option value="">No plan</option>
                             <template x-for="p in plans.filter(p => String(p.product_id) === productId)" :key="p.id">
-                                <option :value="p.id" x-text="p.name" :selected="String(p.id) === @js((string) old('subscription_plan_id', $lead->subscription_plan_id))"></option>
+                                <option :value="p.id" x-text="p.name" :selected="String(p.id) === @js($oldStr('subscription_plan_id', $lead->subscription_plan_id))"></option>
                             </template>
                         </x-form.select>
                     </x-form.field>
@@ -108,7 +110,7 @@
                         <x-form.select>
                             <option value="">No owner</option>
                             @foreach($staff as $user)
-                                <option value="{{ $user->id }}" @selected((string) old('owner_user_id', $lead->owner_user_id) === (string) $user->id)>{{ $user->name }}</option>
+                                <option value="{{ $user->id }}" @selected($oldStr('owner_user_id', $lead->owner_user_id) === (string) $user->id)>{{ $user->name }}</option>
                             @endforeach
                         </x-form.select>
                     </x-form.field>
