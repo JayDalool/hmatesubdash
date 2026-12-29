@@ -272,8 +272,9 @@ test('an existing subscription is shown with a link to its license page, not a f
     // The form's plan list is JSON in the page: which plans it offers.
     $offers = fn ($plan) => '"id":' . $plan->id . ',';
 
-    // Nothing yet: the form starts one, with every plan.
-    $this->get(route('clients.show', $client))->assertOk()->assertSee($updateUrl)->assertSee('Start subscription');
+    // Nothing yet: the form starts one, with every plan. The client page starts one through Add license.
+    $this->get(route('clients.show', $client))->assertOk()->assertSee(route('clients.licenses.create', $client))->assertDontSee($updateUrl);
+    $this->get($page)->assertOk()->assertSee($updateUrl)->assertSee('Start subscription');
     $this->get($page)->assertSee($offers($plus), false)->assertSee($offers($hrBasic), false);
 
     // A 12-month subscription from a contract, terminated early with an agreed price.
@@ -324,7 +325,9 @@ test('viewers see subscriptions without the controls they are not allowed to use
     $this->get(route('clients.show', $client))->assertOk()
         ->assertDontSee(route('licenses.destroy', $license))
         ->assertDontSee(route('subscriptions.update', ['type' => 'client', 'id' => $client->id]))
-        ->assertSee('can view this subscription but not change it');
+        ->assertDontSee(route('clients.licenses.create', $client))
+        ->assertDontSee(route('licenses.edit', $license))
+        ->assertSee('can view these licenses but not change them');
     $this->get(route('licenses.index'))->assertOk()->assertDontSee(route('licenses.destroy', $license));
     $this->get(route('subscription-history.index', $client))->assertOk()->assertDontSee('Add New Price Change');
 

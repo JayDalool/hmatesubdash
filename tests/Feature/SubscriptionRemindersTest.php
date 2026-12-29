@@ -251,7 +251,7 @@ test('sent reminders are listed on the client history tab', function () {
     $this->artisan('reminders:send');
 
     $this->get(route('clients.show', $client))->assertOk()
-        ->assertSee('Reminders Sent')
+        ->assertSee('Reminders sent')
         ->assertSee('Ends in 14 days')
         ->assertSee('billing@clinic.test');
 });

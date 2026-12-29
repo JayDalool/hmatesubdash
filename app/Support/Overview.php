@@ -226,7 +226,11 @@ class Overview
             $total += $pending()->count() + $owed()->count();
         }
 
-        return ['items' => self::mostUrgent($attention), 'total' => $total];
+        // The page is about this client, so its name is left out of each item's details.
+        $items = array_map(fn (array $item) => ['meta' => implode(' · ', array_filter(explode(' · ', $item['meta']), fn ($part) => $part !== $client->name))] + $item,
+            self::mostUrgent($attention));
+
+        return ['items' => $items, 'total' => $total];
     }
 
     // Counts per calculated status. The status depends only on the stored status and the end
@@ -342,8 +346,9 @@ class Overview
         return $ticket->priority === 'critical' || $ticket->isOverdue();
     }
 
-    // The same rule as AccessRequest::needsSummary().
-    private static function summariesOwed(): Builder
+    // Live-access requests whose work summary is still owed: the same rule as
+    // AccessRequest::needsSummary(), as a query.
+    public static function summariesOwed(): Builder
     {
         return AccessRequest::whereNotNull('started_at')->whereNull('work_performed')->whereIn('status', AccessRequest::ENDED_UNCLOSED);
     }

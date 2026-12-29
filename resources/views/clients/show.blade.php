@@ -1,665 +1,175 @@
+{{-- One client. Data from App\Support\ClientPage: each block exists only when the user may see that area. --}}
+@use('App\Support\Money')
+@use('App\Support\ClientPage')
 <x-app-layout>
     @php
-        $subscription = $client->primarySubscription();
-        $statusKey = $client->subscriptionStatus();
-        $status = \App\Models\ClientProductSubscription::statusLabel($statusKey);
-        $badge = \App\Models\ClientProductSubscription::statusBadge($statusKey);
+        $user = auth()->user();
+        $tabs = $page['tabs'];
+        $licenses = $page['licenses'];
+
+        // The dashboard's status colours: the dot, the text on a wash, the wash.
+        $tones = [
+            'good' => ['dot' => 'bg-[#0aac23]', 'text' => 'text-[#006c10]', 'wash' => 'bg-[#e7f6ea]'],
+            'warning' => ['dot' => 'bg-[#fbb315]', 'text' => 'text-[#7a5200]', 'wash' => 'bg-[#fff5dc]'],
+            'serious' => ['dot' => 'bg-[#f18a59]', 'text' => 'text-[#9a4416]', 'wash' => 'bg-[#fdeee6]'],
+            'critical' => ['dot' => 'bg-[#dc3c3d]', 'text' => 'text-[#a32222]', 'wash' => 'bg-[#fdecec]'],
+            'suspended' => ['dot' => 'bg-[#6b7a90]', 'text' => 'text-[#3d4b5e]', 'wash' => 'bg-[#eef1f5]'],
+            'off' => ['dot' => 'bg-[#a3a3a3]', 'text' => 'text-[#555]', 'wash' => 'bg-[#f1f1f1]'],
+            'info' => ['dot' => 'bg-blue-600', 'text' => 'text-blue-700', 'wash' => 'bg-blue-50'],
+        ];
+        $statuses = [
+            'active' => ['Active', 'good'], 'expiring' => ['Expiring', 'warning'], 'expired' => ['Expired', 'critical'],
+            'suspended' => ['Suspended', 'suspended'], 'cancelled' => ['Cancelled', 'off'], 'terminated' => ['Terminated', 'off'],
+            'none' => ['No subscription', 'off'],
+        ];
+        $healthTone = ['ok' => 'good', 'failed' => 'serious', 'outdated' => 'warning', 'not_configured' => 'off', 'unknown' => 'suspended'];
+        $healthIcon = ['ok' => 'check', 'failed' => 'alert', 'outdated' => 'clock', 'not_configured' => 'stop', 'unknown' => 'clock'];
+        $terms = ['monthly' => 'Monthly', 'annual' => 'Annual'];
+        $perTerm = ['monthly' => ' / mo', 'annual' => ' / yr'];
+
+        $card = 'min-w-0 rounded-[10px] border border-black/[.08] bg-white px-4 py-4 sm:px-[18px]';
+        $link = 'rounded-sm text-[13px] text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+        $flag = fn (string $tone) => 'inline-flex items-center gap-1 font-medium ' . $tones[$tone]['text'];
+        $tile = 'block min-w-0 rounded-[10px] border border-black/[.08] bg-white px-3 py-2.5 text-left sm:px-3.5 sm:py-3 hover:border-black/[.14] hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+        $table = 'w-full border-collapse text-[13px] [&_td]:border-b [&_td]:border-black/[.08] [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_th]:border-b [&_th]:border-black/[.08] [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:text-gray-600 [&_tbody:last-child>tr:last-child>td]:border-b-0 max-sm:[&_td]:whitespace-nowrap max-sm:[&_th]:whitespace-nowrap';
+        // Tables scroll inside their card rather than squeezing on a narrow screen.
+        $tableWrap = 'relative -mx-4 overflow-x-auto px-4 sm:-mx-[18px] sm:px-[18px]';
+        $input = 'block w-full rounded-lg border-black/[.14] text-sm text-gray-900 focus:border-blue-600 focus:ring-blue-600';
+        $label = 'mb-1 block text-[13px] text-gray-600';
+        $day = fn ($date) => $date ? $date->format($date->year === today()->year ? 'j M' : 'j M Y') : '—';
+        $date = fn ($date) => $date ? $date->format('j M Y') : '—';
+        // Links between sections: without JavaScript they open the page on that tab.
+        $tabUrl = fn (string $tab) => route('clients.show', [$client, 'tab' => $tab]);
+
+        $status = $statuses[$client->subscriptionStatus()] ?? $statuses['none'];
+        $website = $client->link && in_array(strtolower((string) parse_url($client->link, PHP_URL_SCHEME)), ['http', 'https'], true) ? $client->link : null;
+        // The record-payment form opens for a refused payment, or from the header button without JavaScript.
+        $paying = $user->can('payments.edit') && isset($page['payments']) && (old('_form') === 'payment' || request('record') === 'payment');
     @endphp
 
-    <div class="flex min-h-screen bg-slate-50">
+    <div x-data="clientPage(@js(array_keys($tabs)), @js($tab), @js($paying))"
+         class="max-w-[1360px] space-y-4 p-4 text-sm text-gray-900 sm:p-6 lg:p-8">
+        {{-- Shown above the tabs, so the result of a form in any tab (or a refused delete) is seen. --}}
+        <x-flash />
 
-        <div class="flex-1 min-w-0 p-6 lg:p-8 space-y-6">
-            {{-- Shown above the tabs, so a result from any tab (or a refused delete) is seen. --}}
-            <x-flash />
-            <section>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Client Overview</p>
-                        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">{{ $client->name }}</h1>
-                        <p class="mt-1 text-sm text-slate-500 max-w-2xl">
-                            {{ $client->location ?? 'No location set' }}
-                        </p>
+        <div>
+            <nav aria-label="Breadcrumb" class="mb-1.5 text-[13px] text-gray-600">
+                <a href="{{ route('clients.index') }}" class="hover:underline">Clients</a> / <span aria-current="page">{{ $client->name }}</span>
+            </nav>
+            <div class="flex flex-wrap items-end gap-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <h1 class="text-[22px] font-semibold tracking-tight">{{ $client->name }}</h1>
+                        @include('dashboard.badge', ['tone' => $status[1], 'text' => $status[0]])
                     </div>
-
-                    <div class="flex flex-wrap items-center gap-3">
-                        <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold {{ $badge }}">
-                            {{ $status }}
-                        </span>
-                        <a href="{{ route('clients.timeline', $client) }}" class="btn-secondary">
-                            Timeline
-                        </a>
-                        @can('clients.edit')
-                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary">
-                            Edit Client
-                        </a>
-                        @endcan
-                    </div>
-                </div>
-            </section>
-
-            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                    <p class="text-sm text-slate-500">Subscription Plan</p>
-                    <h3 class="mt-2 text-lg font-bold text-slate-900">
-                        {{ $subscription?->plan?->name ?? 'N/A' }}
-                    </h3>
-                    <p class="mt-2 text-xs text-slate-400">Current assigned plan</p>
-                </div>
-
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                    <p class="text-sm text-slate-500">Branches</p>
-                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ $client->branches->count() }}</h3>
-                    <p class="mt-2 text-xs text-slate-400">Connected branch records</p>
-                </div>
-
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                    <p class="text-sm text-slate-500">Contacts</p>
-                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ $client->contacts->count() }}</h3>
-                    <p class="mt-2 text-xs text-slate-400">Saved contact entries</p>
-                </div>
-
-                @can('payments.view')
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                    <p class="text-sm text-slate-500">Payments Total</p>
-                    <h3 class="mt-2 text-3xl font-bold text-slate-900">{{ \App\Support\Money::paymentTotals($client->payments) }}</h3>
-                    <p class="mt-2 text-xs text-slate-400">All recorded payments</p>
-                </div>
-                @endcan
-            </section>
-
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden lg:flex">
-                <nav class="w-full lg:w-64 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 space-y-2">
-                    @php
-                        $tabs = [
-                            'info' => 'Overview',
-                            'product-licenses' => 'Product Licenses',
-                            'branches' => 'Branches',
-                            'contacts' => 'Contacts',
-                            'payments' => 'Payments',
-                            'commercial' => 'Contracts',
-                            'comments' => 'Comments',
-                            'subscription' => 'Subscription',
-                            'subscription-history' => 'Sub History',
-                            'db' => 'DB Info'
-                        ];
-
-                        if (! auth()->user()->can('payments.view')) {
-                            unset($tabs['payments']);
-                        }
-                        if (! auth()->user()->can('credentials.view')) {
-                            unset($tabs['db']);
-                        }
-                        if (! auth()->user()->can('commercial.view')) {
-                            unset($tabs['commercial']);
-                        }
-                    @endphp
-
-                    @foreach($tabs as $key => $label)
-                        <button
-                            data-tab="{{ $key }}"
-                            class="tab-btn w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition"
-                        >
-                            {{ $label }}
-                        </button>
-                    @endforeach
-                </nav>
-
-                <div class="flex-1 p-6 space-y-8 min-h-[500px]">
-                    <div class="relative h-[500px] overflow-y-auto">
-                        <div class="absolute inset-0 overflow-y-auto px-1">
-
-                            <div id="info" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <h4 class="text-xl font-semibold text-slate-900">Client Information Summary</h4>
-
-                                <x-db-summary :entity="$client" type="client" />
-
-                                <div class="bg-slate-50 border border-slate-200 p-5 rounded-2xl text-sm text-slate-700">
-                                    <h5 class="text-base font-semibold mb-3 text-slate-900">Subscription Overview</h5>
-                                    <ul class="list-disc pl-5 space-y-1">
-                                        <li><strong>Plan:</strong> {{ $subscription?->plan?->name ?? 'N/A' }}</li>
-                                        <li><strong>Price:</strong> {{ \App\Support\Money::price($subscription?->price) }}{{ $subscription?->term === 'annual' ? '/yr' : '/mo' }}</li>
-                                        <li><strong>Discount:</strong> {{ $subscription?->discount_percent ?? 0 }}%</li>
-                                        @can('payments.view')
-                                        <li><strong>Amount Paid:</strong> {{ \App\Support\Money::paymentTotals($client->payments) }}</li>
-                                        @endcan
-                                        <li><strong>Status:</strong> {{ $status }}</li>
-                                    </ul>
-                                </div>
-                            </div>
-
-                            @can('commercial.view')
-                            <div id="commercial" class="tab-content hidden space-y-6 min-h-[300px]">
-                                @include('clients.partials.commercial', ['client' => $client])
-                            </div>
-                            @endcan
-
-                            <div id="product-licenses" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                    <div>
-                                        <h4 class="text-xl font-semibold text-slate-900">Product Licenses</h4>
-                                        <p class="text-sm text-slate-500">Products currently assigned to this client.</p>
-                                    </div>
-
-                                    @can('subscriptions.edit')
-                                    <a href="{{ route('clients.licenses.create', $client) }}" class="btn-primary">
-                                        + Add License
-                                    </a>
-                                    @endcan
-                                </div>
-
-                                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                                    @forelse($client->productSubscriptions as $license)
-                                        @php
-                                            $licenseBadge = match($license->calculated_status) {
-                                                'active' => 'bg-emerald-100 text-emerald-700',
-                                                'expiring' => 'bg-amber-100 text-amber-700',
-                                                'expired' => 'bg-rose-100 text-rose-700',
-                                                'suspended' => 'bg-blue-100 text-blue-700',
-                                                default => 'bg-slate-100 text-slate-700',
-                                            };
-
-                                            $statusLabel = ucfirst($license->calculated_status);
-                                        @endphp
-
-                                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-                                            <div class="flex items-start justify-between gap-3">
-                                                <div>
-                                                    <h5 class="text-lg font-semibold text-slate-900">{{ $license->product->name }}{{ $license->plan ? ' · ' . $license->plan->name : '' }}</h5>
-                                                    <p class="text-xs text-slate-500">{{ $license->branch ? 'Branch: ' . $license->branch->name : 'Whole client' }} · {{ $license->license_key ?: 'No license key' }}</p>
-                                                </div>
-
-                                                <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $licenseBadge }}">
-                                                    {{ $statusLabel }}
-                                                </span>
-                                            </div>
-
-                                            <div class="grid grid-cols-2 gap-4 text-sm">
-                                                <div>
-                                                    <p class="text-slate-500">Start Date</p>
-                                                    <p class="font-medium text-slate-900">{{ $license->start_date?->format('Y-m-d') ?? 'N/A' }}</p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-slate-500">End Date</p>
-                                                    <p class="font-medium text-slate-900">{{ $license->end_date?->format('Y-m-d') ?? 'N/A' }}</p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-slate-500">Price</p>
-                                                    <p class="font-medium text-slate-900">{{ \App\Support\Money::price($license->price) }}</p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-slate-500">Status</p>
-                                                    <p class="font-medium text-slate-900">{{ $statusLabel }}</p>
-                                                </div>
-                                            </div>
-
-                                            @if($license->notes)
-                                                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                                                    <p class="text-xs font-medium text-slate-500 mb-1">Notes</p>
-                                                    <p class="text-sm text-slate-700">{{ $license->notes }}</p>
-                                                </div>
-                                            @endif
-
-                                            @if($license->logs->count())
-                                                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-                                                    <p class="text-xs font-medium text-slate-500">Activity Log</p>
-
-                                                    <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
-                                                        @foreach($license->logs->take(10) as $log)
-
-                                                            @php
-                                                                $badge = match($log->action) {
-                                                                    'created' => 'bg-emerald-100 text-emerald-700',
-                                                                    'edited' => 'bg-amber-100 text-amber-700',
-                                                                    'deleted' => 'bg-rose-100 text-rose-700',
-                                                                    'renewed', 'renew' => 'bg-violet-100 text-violet-700',
-                                                                    'suspended' => 'bg-blue-100 text-blue-700',
-                                                                    default => 'bg-slate-100 text-slate-700',
-                                                                };
-
-                                                                $lines = array_filter(
-                                                                    array_map('trim', preg_split('/\.\s+/', (string) $log->note))
-                                                                );
-                                                            @endphp
-
-                                                            <div class="rounded-lg bg-white border border-slate-200 px-3 py-3 space-y-2">
-
-                                                                <div class="flex items-center justify-between gap-3">
-
-                                                                    <div class="flex items-center gap-2 flex-wrap">
-
-                                                                        <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $badge }}">
-                                                                            {{ ucfirst($log->action) }}
-                                                                        </span>
-
-                                                                        @if($log->user)
-                                                                            <span class="text-xs text-slate-500">
-                                                                                by {{ $log->user->name }}
-                                                                            </span>
-                                                                        @endif
-
-                                                                    </div>
-
-                                                                    <p class="text-[11px] text-slate-400 whitespace-nowrap">
-                                                                        {{ $log->created_at?->format('Y-m-d h:i A') }}
-                                                                    </p>
-
-                                                                </div>
-
-                                                                @if(count($lines))
-
-                                                                    <div class="text-sm text-slate-700 space-y-1">
-
-                                                                        @foreach($lines as $line)
-                                                                            <p>• {{ rtrim($line, '.') }}</p>
-                                                                        @endforeach
-
-                                                                    </div>
-
-                                                                @else
-
-                                                                    <p class="text-sm text-slate-500">
-                                                                        No change details recorded.
-                                                                    </p>
-
-                                                                @endif
-
-                                                            </div>
-
-                                                        @endforeach
-                                                    </div>
-                                                </div>
-                                            @endif
-
-                                            <div class="flex justify-end gap-2 pt-2">
-                                                @can('subscriptions.edit')
-                                                <a href="{{ route('licenses.edit', $license) }}" class="btn-primary btn-sm">
-                                                    Edit
-                                                </a>
-                                                @endcan
-
-                                                @can('subscriptions.edit')
-                                                <form method="POST" action="{{ route('licenses.destroy', $license) }}" onsubmit="return confirm('Delete this license?')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn-danger btn-sm">
-                                                        Delete
-                                                    </button>
-                                                </form>
-                                                @endcan
-                                            </div>
-                                        </div>
-                                    @empty
-                                        <div class="xl:col-span-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-slate-500">
-                                            No product licenses assigned to this client yet.
-                                        </div>
-                                    @endforelse
-                                </div>
-                            </div>
-
-                            <div id="branches" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <div class="flex justify-between items-center">
-                                    <h4 class="text-xl font-semibold text-slate-900">Branches</h4>
-                                    @can('clients.edit')
-                                    <button onclick="toggle('branch-form')" class="btn-primary">
-                                        + Add Branch
-                                    </button>
-                                    @endcan
-                                </div>
-
-                                @can('clients.edit')
-
-                                <form id="branch-form" method="POST" action="{{ route('branches.store', $client) }}" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-                                    @csrf
-                                    <input name="name" type="text" placeholder="Branch Name" class="input" required>
-                                    <input name="location" type="text" placeholder="Location" class="input" required>
-                                    <div class="md:col-span-2 flex justify-end gap-3 mt-2">
-                                        <button type="submit" class="btn-primary">Save Branch</button>
-                                    </div>
-                                </form>
-                                @endcan
-
-                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    @forelse($client->branches as $branch)
-                                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition">
-                                            <a href="{{ route('branches.show', [$client, $branch]) }}" class="block p-5 space-y-3">
-                                                <div class="flex items-center space-x-3">
-                                                    <div class="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center text-sm font-bold text-blue-700">
-                                                        {{ strtoupper(substr($branch->name, 0, 1)) }}
-                                                    </div>
-                                                    <div>
-                                                        <h3 class="text-md font-semibold text-slate-900">{{ $branch->name }}</h3>
-                                                        <p class="text-xs text-slate-500">{{ $branch->location ?? 'No location' }}</p>
-                                                    </div>
-                                                </div>
-
-                                                <div class="text-xs text-slate-600 space-y-1">
-                                                    @php $branchSubscription = $branch->primarySubscription(); @endphp
-                                                    <p><strong>Start:</strong> {{ $branchSubscription?->start_date?->toDateString() ?? 'N/A' }}</p>
-                                                    <p><strong>End:</strong> {{ $branchSubscription?->end_date?->toDateString() ?? 'N/A' }}</p>
-                                                    <p><strong>Price:</strong> {{ \App\Support\Money::price($branchSubscription?->price) }}{{ $branchSubscription?->term === 'annual' ? '/yr' : '/mo' }}</p>
-                                                </div>
-
-                                                @php
-                                                    $branchStatusKey = $branch->subscriptionStatus();
-                                                    $branchStatus = [\App\Models\ClientProductSubscription::statusLabel($branchStatusKey), \App\Models\ClientProductSubscription::statusBadge($branchStatusKey)];
-                                                @endphp
-
-                                                <span class="inline-block px-2.5 py-1 text-[11px] font-semibold rounded-full {{ $branchStatus[1] }}">
-                                                    {{ $branchStatus[0] }}
-                                                </span>
-                                            </a>
-
-                                            <div class="flex justify-end gap-2 p-4 bg-slate-50 rounded-b-2xl border-t border-slate-100">
-                                                @can('clients.edit')
-                                                <a href="{{ route('branches.edit', [$client, $branch]) }}" class="btn-primary btn-sm">
-                                                    Edit
-                                                </a>
-                                                @endcan
-                                                @can('clients.delete')
-                                                <form action="{{ route('branches.destroy', [$client, $branch]) }}" method="POST" onsubmit="return confirm('Are you sure?')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn-danger btn-sm">
-                                                        Delete
-                                                    </button>
-                                                </form>
-                                                @endcan
-                                            </div>
-                                        </div>
-                                    @empty
-                                        <p class="text-slate-500 italic">No branches found.</p>
-                                    @endforelse
-                                </div>
-                            </div>
-
-                            @can('payments.view')
-                            <div id="payments" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <div class="flex justify-between items-center">
-                                    <h4 class="text-xl font-semibold text-slate-900">Client Payments</h4>
-                                    @can('payments.edit')
-                                    <button onclick="toggle('payment-form')" class="btn-success">+ Add Payment</button>
-                                    @endcan
-                                </div>
-
-                                @can('payments.edit')
-                                <form id="payment-form" method="POST" action="{{ route('clients.payments.store', $client) }}" enctype="multipart/form-data" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-                                    @csrf
-                                    <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" class="input" required>
-                                    <input name="paid_at" type="date" value="{{ now()->toDateString() }}" class="input" required>
-                                    <select name="method" class="input">
-                                        @include('payments.method-options')
-                                    </select>
-                                    <input name="reference" type="text" maxlength="100" placeholder="Transaction ref." class="input">
-                                    <input name="invoice_reference" type="text" maxlength="100" placeholder="Invoice ref." class="input">
-                                    <label class="text-xs text-slate-500">Invoice scan (optional)
-                                        <input name="invoice_scan" type="file" accept=".pdf,.jpg,.jpeg,.png" class="mt-1 block w-full text-sm">
-                                    </label>
-                                    @can('commercial.view')
-                                    <select name="contract_id" class="input" aria-label="Contract">
-                                        <option value="">No contract</option>
-                                        @foreach($client->contracts as $contract)
-                                            <option value="{{ $contract->id }}">{{ $contract->number }} ({{ $contract->statusLabel() }})</option>
-                                        @endforeach
-                                    </select>
-                                    @endcan
-
-                                    <button type="submit" class="btn-primary">Save Payment</button>
-                                </form>
-                                @endcan
-
-                                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-                                    @forelse($client->payments as $payment)
-                                        <div class="text-sm text-slate-600 border-b border-slate-100 py-3 flex justify-between">
-                                            <span>
-                                                {{ $payment->paid_at?->format('Y-m-d') }} — <strong>{{ \App\Support\Money::format($payment->amount, \App\Support\Money::paymentCurrency($payment)) }}</strong>{{ $payment->method ? ' (' . ucfirst($payment->method) . ')' : '' }}
-                                                @if($payment->contract)
-                                                    <span class="text-xs text-slate-500 ml-2">· {{ $payment->contract->number }}</span>
-                                                @endif
-                                                @if($payment->invoice_reference)
-                                                    <span class="text-xs text-slate-500 ml-2">· Inv. {{ $payment->invoice_reference }}</span>
-                                                @endif
-                                                @foreach($payment->attachments as $scan)
-                                                    <a href="{{ route('attachments.download', $scan) }}" class="text-xs text-blue-700 hover:underline ml-2">· Scan</a>
-                                                @endforeach
-                                                @if($payment->branch)
-                                                    <span class="text-xs italic text-blue-600 ml-2">→ {{ $payment->branch->name }}</span>
-                                                @endif
-                                            </span>
-                                            <span class="flex items-start gap-3">
-                                                @if(!empty($payment->frequency))
-                                                    <span class="text-xs text-slate-500 italic">{{ ucfirst($payment->frequency) }}</span>
-                                                @endif
-                                                @include('payments.manage')
-                                            </span>
-                                        </div>
-                                    @empty
-                                        <p class="text-sm text-slate-400">No payments found for this client.</p>
-                                    @endforelse
-                                </div>
-                            </div>
-                            @endcan
-
-                            <div id="contacts" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <div class="flex justify-between items-center">
-                                    <h4 class="text-xl font-semibold text-slate-900">Contacts Directory</h4>
-                                    @can('clients.edit')
-                                    <button onclick="toggle('contact-form')" class="btn-primary">+ Add Contact</button>
-                                    @endcan
-                                </div>
-
-                                @can('clients.edit')
-
-                                <form id="contact-form" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end"
-                                    method="POST" action="{{ route('clients.contacts.store', $client) }}">
-                                    @csrf
-                                    <input name="name" type="text" placeholder="Name" class="input" required />
-                                    <input name="email" type="email" placeholder="Email" class="input" />
-                                    <input name="phone" type="tel" placeholder="Phone" class="input" />
-                                    <input name="location" type="text" placeholder="Location" class="input" />
-                                    <div>
-                                        <button type="submit" class="btn-primary w-full">Save</button>
-                                    </div>
-                                </form>
-                                @endcan
-
-                                <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                                    @foreach($client->contacts as $c)
-                                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-                                            <h4 class="font-semibold text-slate-900">{{ $c->name }}</h4>
-                                            <p class="text-sm text-slate-600">{{ $c->email }}</p>
-                                            <p class="text-sm text-slate-600">{{ $c->phone }}</p>
-                                            <p class="text-xs text-slate-500 italic">{{ $c->location }}</p>
-
-                                            <div class="flex flex-wrap gap-2 text-xs">
-                                                <a href="tel:{{ $c->phone }}" class="btn-secondary btn-sm">Call</a>
-                                                <a href="mailto:{{ $c->email }}" class="btn-secondary btn-sm">Email</a>
-                                                <button onclick="navigator.share && navigator.share({ title: '{{ $c->name }}', text: 'Contact info:', url: window.location.href })" class="btn-secondary btn-sm">Share</button>
-                                                @can('clients.edit')
-                                                <button onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Edit</button>
-                                                <form method="POST" action="{{ route('contacts.destroy', $c) }}" class="inline">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button onclick="return confirm('Delete this contact?')" class="btn-danger btn-sm">Delete</button>
-                                                </form>
-                                                @endcan
-                                            </div>
-
-                                            @can('clients.edit')
-
-                                            <form id="contact-{{ $c->id }}" class="hidden mt-4 bg-slate-50 p-3 rounded-xl border border-slate-200" method="POST" action="{{ route('contacts.update', $c) }}">
-                                                @csrf
-                                                @method('PUT')
-                                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                    <input name="name" value="{{ $c->name }}" class="input" required />
-                                                    <input name="email" value="{{ $c->email }}" class="input" />
-                                                    <input name="phone" value="{{ $c->phone }}" class="input" />
-                                                    <input name="location" value="{{ $c->location }}" class="input" />
-                                                </div>
-                                                <div class="flex justify-end mt-3 gap-2">
-                                                    <button type="submit" class="btn-primary btn-sm">Save</button>
-                                                    <button type="button" onclick="toggle('contact-{{ $c->id }}')" class="btn-secondary btn-sm">Cancel</button>
-                                                </div>
-                                            </form>
-                                            @endcan
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-
-                            <div id="comments" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <h4 class="text-xl font-semibold text-slate-900">Comments</h4>
-
-                                @can('clients.edit')
-                                <form method="POST" action="{{ route('clients.notes.store', $client) }}?tab=comments" class="space-y-3">
-                                    @csrf
-                                    <textarea name="note" rows="2" placeholder="Write a comment..." class="input w-full"></textarea>
-                                    <div class="flex justify-end">
-                                        <button type="submit" class="btn-primary">Add Comment</button>
-                                    </div>
-                                </form>
-                                @endcan
-
-                                <div class="space-y-4">
-                                    @foreach($client->notes()->latest()->with('user')->get() as $n)
-                                        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-2">
-                                            <div class="flex items-center justify-between">
-                                                <div class="flex items-center gap-3">
-                                                    <img
-                                                        src="{{ $n->user?->avatar_url ?? 'https://ui-avatars.com/api/?name=' . urlencode($n->user?->name ?? 'Guest') }}"
-                                                        class="h-8 w-8 rounded-full"
-                                                        alt="User avatar"
-                                                    >
-                                                    <div>
-                                                        <p class="font-semibold text-sm">{{ $n->user?->name ?? 'Guest' }}</p>
-                                                        <p class="text-xs text-slate-400">{{ $n->created_at->diffForHumans() }}</p>
-                                                    </div>
-                                                </div>
-                                                @can('clients.edit')
-                                                <button onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Edit</button>
-                                                @endcan
-                                            </div>
-
-                                            <p class="text-sm text-slate-700">{{ $n->note }}</p>
-
-                                            @can('clients.edit')
-                                            <form id="edit-note-{{ $n->id }}" class="hidden mt-2 space-y-2" method="POST" action="{{ route('notes.update', $n) }}?tab=comments">
-                                                @csrf
-                                                @method('PUT')
-                                                <textarea name="note" rows="2" class="input w-full">{{ $n->note }}</textarea>
-                                                <div class="flex justify-end gap-2">
-                                                    <button type="submit" class="btn-primary btn-sm">Save</button>
-                                                    <button type="button" onclick="toggle('edit-note-{{ $n->id }}')" class="btn-secondary btn-sm">Cancel</button>
-                                                </div>
-                                            </form>
-                                            @endcan
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-
-                            <div id="subscription" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <h4 class="text-xl font-semibold text-slate-900">Client Subscription</h4>
-
-                                @can('subscriptions.edit')
-                                <x-subscription-form
-                                    :entity="$client"
-                                    :plans="$plans"
-                                    :action="route('subscriptions.update', ['type' => 'client', 'id' => $client->id])"
-                                />
-                                @else
-                                <p class="text-sm text-slate-500">Your role can view this subscription but not change it.</p>
-                                @endcan
-                            </div>
-
-                            @can('credentials.view')
-                            <div id="db" class="tab-content hidden space-y-6 min-h-[300px]">
-                                <h4 class="text-xl font-semibold text-slate-900">Database Credentials</h4>
-                                @can('credentials.edit')
-                                    @include('components.db-credentials-form', ['entity' => $client])
-                                @else
-                                    <p class="text-sm text-slate-500">You can view these details on the Overview tab but not change them.</p>
-                                @endcan
-                            </div>
-                            @endcan
-
-                            <div id="subscription-history" class="tab-content hidden min-h-[300px] space-y-6">
-                                <h4 class="text-xl font-semibold text-slate-900">Subscription Price History</h4>
-                                @include('clients.subscription-history', ['client' => $client])
-                            </div>
-
-                        </div>
+                    <div class="mt-1 flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-gray-600">
+                        @if($client->location)
+                            <span class="inline-flex items-center gap-1"><x-heroicon-o-map-pin class="h-3.5 w-3.5" aria-hidden="true" />{{ $client->location }}</span>
+                        @endif
+                        <span>{{ $client->branches->count() }} {{ Str::plural('branch', $client->branches->count()) }}</span>
+                        @if($website)
+                            <a href="{{ $website }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-w-0 items-center gap-1 text-blue-700 hover:underline">
+                                <x-heroicon-o-arrow-top-right-on-square class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ preg_replace('#^https?://#i', '', rtrim($website, '/')) }}</span>
+                            </a>
+                        @elseif($client->link)
+                            <span class="truncate">{{ $client->link }}</span>
+                        @endif
                     </div>
                 </div>
-            </section>
+                <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+                    @can('tickets.edit')
+                        <a href="{{ route('tickets.create', ['client_id' => $client->id]) }}" class="btn-secondary">+ Ticket</a>
+                    @endcan
+                    @can('clients.edit')
+                        <a href="{{ route('clients.edit', $client) }}" class="btn-secondary">Edit</a>
+                    @endcan
+                    @if($user->can('payments.edit') && isset($page['payments']))
+                        <a href="{{ route('clients.show', [$client, 'tab' => 'money', 'record' => 'payment']) }}" class="btn-primary flex-1 sm:flex-none"
+                           @click.prevent="recordPayment()">@include('dashboard.icon', ['name' => 'plus', 'class' => 'h-4 w-4'])Record payment</a>
+                    @endif
+                </div>
+            </div>
         </div>
+
+        @include('clients.show.summary')
+
+        <div id="client-tabs" role="tablist" aria-label="Client sections" @keydown="onKey($event)"
+             class="relative flex scroll-mt-20 gap-0.5 overflow-x-auto shadow-[inset_0_-1px_0_rgba(11,11,11,.14)] [scrollbar-width:none]">
+            @foreach($tabs as $key => $count)
+                <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="panel-{{ $key }}"
+                        aria-selected="{{ $tab === $key ? 'true' : 'false' }}" tabindex="{{ $tab === $key ? '0' : '-1' }}"
+                        :aria-selected="(tab === @js($key)).toString()" :tabindex="tab === @js($key) ? 0 : -1" @click="open(@js($key))"
+                        class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 font-medium text-gray-600 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 aria-selected:border-blue-600 aria-selected:text-blue-700">
+                    {{ ClientPage::TABS[$key] }}
+                    @if($count !== null)
+                        <span class="rounded-full bg-gray-100 px-[7px] text-xs font-normal tabular-nums text-gray-600">{{ $count }}</span>
+                    @endif
+                </button>
+            @endforeach
+        </div>
+
+        @foreach(array_keys($tabs) as $key)
+            <section id="panel-{{ $key }}" role="tabpanel" aria-labelledby="tab-{{ $key }}" @if($tab !== $key) hidden @endif :hidden="tab !== @js($key)">
+                @include('clients.show.' . $key)
+            </section>
+        @endforeach
     </div>
 
-    <style>
-        .tab-btn.active {
-            background-color: rgb(79 70 229);
-            color: white;
-            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.18);
-        }
-
-        .input {
-            width: 100%;
-            padding: 0.625rem 0.875rem;
-            border: 1px solid rgb(203 213 225);
-            border-radius: 0.875rem;
-            background: white;
-            font-size: 0.875rem;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-        }
-
-        .input:focus {
-            outline: none;
-            border-color: rgb(99 102 241);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
-        }
-    </style>
-
     <script>
-        function getQueryParam(key) {
-            return new URLSearchParams(window.location.search).get(key);
-        }
-
-        const buttons = document.querySelectorAll('.tab-btn');
-        const contents = document.querySelectorAll('.tab-content');
-        const sessionTab = @json(session('tab'));
-
-        function activateTab(tabKey) {
-            buttons.forEach(b => {
-                const isActive = b.dataset.tab === tabKey;
-                b.classList.toggle('active', isActive);
-            });
-
-            contents.forEach(c => {
-                c.classList.toggle('hidden', c.id !== tabKey);
-            });
-        }
-
-        const defaultTab = getQueryParam('tab') || sessionTab || buttons[0]?.dataset.tab;
-
-        if (defaultTab) {
-            activateTab(defaultTab);
-        }
-
-        buttons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const tab = btn.dataset.tab;
-                activateTab(tab);
-
-                const url = new URL(window.location);
-                url.searchParams.set('tab', tab);
-                history.replaceState(null, '', url);
-            });
+        // Tabs: click, arrow keys, Home and End. The address keeps the open tab (?tab=), so a
+        // reload, or a form in the tab sent back with errors, opens the same tab again.
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('clientPage', (tabs, initial, paying) => ({
+                tab: initial,
+                paying,
+                init() {
+                    this.remember();
+                    this.$nextTick(() => this.reveal());
+                },
+                open(id, { scroll = false, focus = null } = {}) {
+                    if (! tabs.includes(id)) return;
+                    this.tab = id;
+                    this.remember();
+                    this.$nextTick(() => {
+                        this.reveal();
+                        if (scroll) {
+                            const smooth = ! window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                            document.getElementById('client-tabs').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+                        }
+                        if (focus) document.getElementById(focus)?.focus();
+                    });
+                },
+                recordPayment() {
+                    this.paying = true;
+                    this.open('money', { focus: 'payment-amount' });
+                },
+                onKey(event) {
+                    const i = tabs.indexOf(this.tab);
+                    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+                    if (next === undefined) return;
+                    event.preventDefault();
+                    const id = tabs[(next + tabs.length) % tabs.length];
+                    this.open(id);
+                    this.$nextTick(() => document.getElementById('tab-' + id).focus());
+                },
+                // Old tab names, and a tab chosen by a redirect, become ?tab=<tab> in the address.
+                remember() {
+                    const url = new URL(window.location.href);
+                    if (url.searchParams.get('tab') === this.tab || (this.tab === 'overview' && ! url.searchParams.has('tab'))) return;
+                    url.searchParams.set('tab', this.tab);
+                    history.replaceState(history.state, '', url);
+                },
+                // On a narrow screen the tab row scrolls sideways; keep the open tab in view.
+                reveal() {
+                    const button = document.getElementById('tab-' + this.tab);
+                    const row = button.parentElement;
+                    if (button.offsetLeft < row.scrollLeft) {
+                        row.scrollLeft = button.offsetLeft - 16;
+                    } else if (button.offsetLeft + button.offsetWidth > row.scrollLeft + row.clientWidth) {
+                        row.scrollLeft = button.offsetLeft + button.offsetWidth - row.clientWidth + 16;
+                    }
+                },
+            }));
         });
-
-        function toggle(id) {
-            const el = document.getElementById(id);
-            if (el) el.classList.toggle('hidden');
-        }
-
-        window.toggle = toggle;
     </script>
 </x-app-layout>
