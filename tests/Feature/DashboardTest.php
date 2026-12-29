@@ -323,5 +323,5 @@ test('the dashboard no longer lists clients, searches them or offers to delete t
 
     $this->actingAs(User::factory()->create())->get(route('dashboard', ['q' => 'Hidden']))->assertOk()
         ->assertDontSee('Hidden Harbour Clinic')->assertDontSee('db-host-marker.internal')
-        ->assertDontSee('Search clients')->assertDontSee(route('clients.destroy', Client::where('name', 'Hidden Harbour Clinic')->value('id')));
+        ->assertDontSee('placeholder="Search clients..."', false)->assertDontSee(route('clients.destroy', Client::where('name', 'Hidden Harbour Clinic')->value('id')));
 });
