@@ -73,7 +73,9 @@
                             <button type="button" class="{{ $link }}" @click="editing = editing === {{ $contact->id }} ? null : {{ $contact->id }}"
                                     :aria-expanded="(editing === {{ $contact->id }}).toString()" aria-controls="contact-{{ $contact->id }}">Edit<span class="sr-only">: {{ $contact->name }}</span></button>
                         @endcan
-                        <a href="mailto:{{ $contact->email }}" class="{{ $link }}">Email<span class="sr-only">: {{ $contact->name }}</span></a>
+                        @if($contact->email)
+                            <a href="mailto:{{ $contact->email }}" class="{{ $link }}">Email<span class="sr-only">: {{ $contact->name }}</span></a>
+                        @endif
                         <button type="button" class="{{ $link }}" onclick="shareContact(@js(['name' => $contact->name, 'email' => $contact->email ?? '', 'phone' => $contact->phone ?? '', 'location' => $contact->location ?? '']))">Share<span class="sr-only">: {{ $contact->name }}</span></button>
                         @can('clients.edit')
                             <form method="POST" action="{{ route('contacts.destroy', $contact) }}" onsubmit="return confirm('Delete this contact?')">

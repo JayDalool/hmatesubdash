@@ -150,6 +150,20 @@ test('the share button passes the contact as JSON', function () {
         ->assertDontSee("shareContact('", false);
 });
 
+test('a contact without an email has no Email link on the branch page or the client page', function () {
+    $w = branchPagesWorld();
+    $w['client']->contacts()->create(['name' => 'Sam Phone', 'phone' => '204-555-0100', 'branch_id' => $w['branch']->id]);
+    $this->actingAs(User::factory()->role('admin')->create());
+
+    $this->get(route('branches.show', [$w['client'], $w['branch'], 'tab' => 'contacts']))->assertOk()
+        ->assertSee('<a href="mailto:dana@example.com" class="', false)->assertSee('>Email<span class="sr-only">: Dana O&#039;Hara</span></a>', false)
+        ->assertDontSee('href="mailto:"', false)->assertDontSee('Email<span class="sr-only">: Sam Phone</span>', false);
+
+    $this->get(route('clients.show', [$w['client'], 'tab' => 'people']))->assertOk()
+        ->assertSee('<a href="mailto:dana@example.com"', false)->assertSee('Sam Phone')
+        ->assertDontSee('href="mailto:"', false);
+});
+
 test('the price history page shows the form and the delete button by permission', function () {
     $w = branchPagesWorld();
     $page = route('subscription-history.index', $w['client']);
