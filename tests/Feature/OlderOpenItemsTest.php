@@ -1,10 +1,12 @@
 <?php
 
+use App\Models\Client;
 use App\Models\Feature;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use Database\Seeders\SubscriptionPlanSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 test('plans and features link through feature_subscription_plan, from either side', function () {
     $product = Product::create(['code' => 'HMATE', 'name' => 'H-Mate', 'is_active' => true]);
@@ -33,4 +35,12 @@ test('the plan seeder stores features as a JSON list, not a JSON string', functi
     expect($plus->features)->toBeArray()->toContain('Billing & Payments')
         ->and(json_decode(DB::table('subscription_plans')->where('name', 'PLUS')->value('features'), true))->toBe($plus->features)
         ->and(SubscriptionPlan::pluck('features')->every(fn ($features) => is_array($features) && count($features) > 5))->toBeTrue();
+});
+
+test('every fillable or cast client attribute is a clients column', function () {
+    $columns = Schema::getColumnListing('clients');
+    $client = new Client;
+
+    expect(array_values(array_diff($client->getFillable(), $columns)))->toBe([])
+        ->and(array_values(array_diff(array_keys($client->getCasts()), $columns)))->toBe([]);
 });
