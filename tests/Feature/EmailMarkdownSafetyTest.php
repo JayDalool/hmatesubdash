@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Mail;
 const MDS_TYPED = "[x](https://evil.example) **bold** <b>html</b> a|b\n# head";
 // How it reads in a table cell, on one line. Elsewhere it reads as typed, the line break kept.
 const MDS_ONE_LINE = '[x](https://evil.example) **bold** <b>html</b> a|b # head';
+// A multi-line Arabic note and an Arabic client name.
+const MDS_ARABIC_NOTE = "الطابعة لا تعمل منذ الصباح.\n1. أعد تشغيل الخدمة\n2. افحص السجل";
+const MDS_ARABIC_NAME = 'عيادة السلام';
 
 beforeEach(function () {
     Carbon::setTestNow('2027-01-10 09:00:00');
@@ -130,13 +133,14 @@ test('Markdown syntax in a value stays plain text', function (string $typed) {
         $html = (string) Markdown::parse($before . MailMarkdown::text($typed));
 
         expect(preg_replace('#</?(p|strong)>|<br />#', '', $html))->not->toContain('<')
-            ->and(mdsText($html))->toBe(trim(preg_replace(['/[ \t]*\n[ \t]*/', '/[ \t]+/'], ["\n", ' '], $shown . $typed)));
+            ->and(mdsText($html))->toBe(trim(preg_replace(['/\r\n?/', '/[ \t]*\n[ \t]*/', '/[ \t]+/'], ["\n", "\n", ' '], $shown . $typed)));
     }
 })->with([
     'heading' => '# heading', 'setext =' => "Title\n===", 'setext -' => "Title\n---", 'bullet -' => '- item', 'bullet +' => '+ item',
     'bullet *' => '* item', 'ordered .' => '1. item', 'ordered )' => '12) item', 'block quote' => '> quote', 'rule *' => '***',
     'rule _' => '___', 'rule -' => '- - -', 'backtick fence' => "```\ncode\n```", 'tilde fence' => "~~~\ncode\n~~~",
     'indented code' => '    code', 'tab code' => "\tcode", 'indented code after a blank line' => "line\n\n    code",
+    'CRLF line break' => "a\r\n- b", 'CR line break' => "a\r- b",
     'link' => '[x](https://evil.example)', 'image' => '![x](https://evil.example/x.png)', 'reference link' => "[x]\n\n[x]: https://evil.example",
     'autolink' => '<https://evil.example>', 'inline HTML' => '<b>html</b>', 'HTML block' => '<div>block</div>', 'code span' => '`code`',
     'emphasis' => '*em* _em_ **bold** __bold__', 'backslash escape' => 'a\\*b', 'backslash line break' => "a\\\nb",
@@ -149,6 +153,19 @@ test('line breaks and blank lines show as typed, inside the template\'s own mark
         ->and((string) Markdown::parse('**' . MailMarkdown::text("one\n \ntwo") . '**'))
         ->toBe("<p><strong>one<br />\n<br />\ntwo</strong></p>\n");
 });
+
+test('Arabic text shows exactly as typed, its line breaks kept', function (string $name, ?string $shown) {
+    [$mail] = mdsEmails(MDS_ARABIC_NOTE, MDS_ARABIC_NAME)[$name];
+    [$html, $text] = (fn () => $this->renderForAssertions())->call($mail);
+
+    expect($html)->not->toContain('<ol')
+        ->and(mdsText($html))->toContain(MDS_ARABIC_NAME)->toContain($shown ?? MDS_ARABIC_NAME)
+        ->and(mdsPlain($text))->toContain(MDS_ARABIC_NAME)->toContain($shown ?? MDS_ARABIC_NAME);
+})->with([
+    'ticket' => ['ticket', MDS_ARABIC_NOTE], 'requested' => ['requested', MDS_ARABIC_NOTE], 'approved' => ['approved', MDS_ARABIC_NOTE],
+    'rejected' => ['rejected', MDS_ARABIC_NOTE], 'overdue' => ['overdue', str_replace("\n", ' ', MDS_ARABIC_NOTE)],
+    'backups' => ['backups', str_replace("\n", ' ', MDS_ARABIC_NOTE)], 'ending (names only)' => ['ending', null],
+]);
 
 test('a | or line break cannot break a table row', function (string $name, array $rows) {
     [$mail] = mdsEmails(MDS_TYPED)[$name];
