@@ -172,7 +172,9 @@ test('the subscription form starts a subscription with the agreed price and reco
         'discount_percent' => 10,
         'term' => 'annual',
         'is_suspended' => 0,
-    ])->assertSessionHasNoErrors();
+    ])->assertSessionHasNoErrors()
+        ->assertRedirect(route('branches.show', [$branch->client_id, $branch->id]) . '?tab=subscription-history')
+        ->assertSessionHas('success', 'Subscription started.');
 
     $subscription = $branch->subscriptions()->sole();
     expect($subscription->product_id)->toBe($hmate->id)
