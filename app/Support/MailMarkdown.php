@@ -24,8 +24,12 @@ class MailMarkdown
     {
         // Indentation (4 spaces or a tab) at the start of a line would start a code block.
         $text = preg_replace(['/\r\n?/', '/^[ \t]+/m'], ["\n", ' '], e($value));
+        $text = preg_replace_callback(self::MARKUP, fn ($m) => '&#' . ord($m[0]) . ';', $text);
 
-        return new HtmlString(preg_replace_callback(self::MARKUP, fn ($m) => '&#' . ord($m[0]) . ';', $text));
+        // Each line break shows as one, as on the app's pages: a hard break (two spaces before it).
+        // A blank line gets a space reference so it is not a paragraph break, which would end the
+        // template's own bold or list item around the value.
+        return new HtmlString(str_replace("\n", "  \n", preg_replace('/\n ?(?=\n)/', "\n&#32;", $text)));
     }
 
     // A table cell: also on one line, so a line break cannot end the row.

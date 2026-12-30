@@ -23,8 +23,8 @@ use Illuminate\Support\Facades\Mail;
 
 // Typed into JCT HUB or sent by H-Mate: a link, bold, HTML, a table pipe and, on a new line, a heading.
 const MDS_TYPED = "[x](https://evil.example) **bold** <b>html</b> a|b\n# head";
-// How it reads in the email, the line break shown as a space.
-const MDS_SHOWN = '[x](https://evil.example) **bold** <b>html</b> a|b # head';
+// How it reads in a table cell, on one line. Elsewhere it reads as typed, the line break kept.
+const MDS_ONE_LINE = '[x](https://evil.example) **bold** <b>html</b> a|b # head';
 
 beforeEach(function () {
     Carbon::setTestNow('2027-01-10 09:00:00');
@@ -88,20 +88,33 @@ function mdsEmails(string $typed, ?string $name = null): array
     ];
 }
 
+// The text a reader sees: a <br> is a line break, any other run of whitespace one space.
 function mdsText(string $html): string
 {
-    return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES)));
+    $html = preg_replace(['/\s+/', '/ ?<br ?\/?> ?/i'], [' ', "\n"], $html);
+
+    return trim(html_entity_decode(strip_tags($html), ENT_QUOTES));
 }
 
-test('stored text shows as typed, not as a link, bold, HTML or heading', function (string $name) {
+// The plain-text part, without the two spaces each line break carries for the HTML part.
+function mdsPlain(string $text): string
+{
+    return preg_replace('/ +\n/', "\n", $text);
+}
+
+test('stored text shows as typed, not as a link, bold, HTML or heading', function (string $name, string $shown) {
     [$mail] = mdsEmails(MDS_TYPED)[$name];
     [$html, $text] = (fn () => $this->renderForAssertions())->call($mail);
 
     expect($html)->not->toContain('<a href="https://evil.example')->not->toContain('<strong>bold')
         ->not->toContain('<b>')->not->toMatch('/<h1[^>]*>\s*head/')
-        ->and(mdsText($html))->toContain(MDS_SHOWN)
-        ->and($text)->toContain('[x](https://evil.example) **bold** <b>html</b> a|b');
-})->with(['ticket', 'requested', 'approved', 'rejected', 'overdue', 'backups', 'ending']);
+        ->and(mdsText($html))->toContain($shown)
+        ->and(mdsPlain($text))->toContain($shown);
+})->with([
+    'ticket' => ['ticket', MDS_TYPED], 'requested' => ['requested', MDS_TYPED], 'approved' => ['approved', MDS_TYPED],
+    'rejected' => ['rejected', MDS_TYPED], 'overdue' => ['overdue', MDS_ONE_LINE], 'backups' => ['backups', MDS_ONE_LINE],
+    'ending' => ['ending', MDS_TYPED],
+]);
 
 test('the email\'s own links and formatting still render', function (string $name) {
     [$mail, $shows] = mdsEmails(MDS_TYPED)[$name];
@@ -116,8 +129,8 @@ test('Markdown syntax in a value stays plain text', function (string $typed) {
     foreach (['' => '', '**Label:** ' => 'Label: '] as $before => $shown) {
         $html = (string) Markdown::parse($before . MailMarkdown::text($typed));
 
-        expect(preg_replace('#</?(p|strong)>#', '', $html))->not->toContain('<')
-            ->and(mdsText($html))->toBe(trim(preg_replace('/\s+/', ' ', $shown . $typed)));
+        expect(preg_replace('#</?(p|strong)>|<br />#', '', $html))->not->toContain('<')
+            ->and(mdsText($html))->toBe(trim(preg_replace(['/[ \t]*\n[ \t]*/', '/[ \t]+/'], ["\n", ' '], $shown . $typed)));
     }
 })->with([
     'heading' => '# heading', 'setext =' => "Title\n===", 'setext -' => "Title\n---", 'bullet -' => '- item', 'bullet +' => '+ item',
@@ -130,6 +143,13 @@ test('Markdown syntax in a value stays plain text', function (string $typed) {
     'entities' => '&amp; &copy; &#42;', 'quotes and #' => "O'Neil \"Clinic\" #2", 'table' => "| a | b |\n|---|---|\n| 1 | 2 |",
 ]);
 
+test('line breaks and blank lines show as typed, inside the template\'s own markup', function () {
+    expect((string) Markdown::parse('**Reason:** ' . MailMarkdown::text("one\ntwo\n\nthree")))
+        ->toBe("<p><strong>Reason:</strong> one<br />\ntwo<br />\n<br />\nthree</p>\n")
+        ->and((string) Markdown::parse('**' . MailMarkdown::text("one\n \ntwo") . '**'))
+        ->toBe("<p><strong>one<br />\n<br />\ntwo</strong></p>\n");
+});
+
 test('a | or line break cannot break a table row', function (string $name, array $rows) {
     [$mail] = mdsEmails(MDS_TYPED)[$name];
     $dom = new DOMDocument;
@@ -141,14 +161,14 @@ test('a | or line break cannot break a table row', function (string $name, array
     expect($cells('//div[@class="table"]//tbody/tr'))->toBe($rows);
 })->with([
     'overdue' => ['overdue', [
-        [MDS_SHOWN, 'C-2027-0001', MDS_SHOWN . ' · invoice ' . MDS_SHOWN, '2026-12-01', '40', '300.00 USD'],
-        [MDS_SHOWN, 'C-2027-0001', '2 of 2', '2026-12-15', '26', '300.00 USD'],
+        [MDS_ONE_LINE, 'C-2027-0001', MDS_ONE_LINE . ' · invoice ' . MDS_ONE_LINE, '2026-12-01', '40', '300.00 USD'],
+        [MDS_ONE_LINE, 'C-2027-0001', '2 of 2', '2026-12-15', '26', '300.00 USD'],
     ]],
     'backups' => ['backups', [
-        [MDS_SHOWN . ' · ' . MDS_SHOWN, MDS_SHOWN, 'Failed', 'never'],
-        [MDS_SHOWN, 'Nightly', 'No result yet', 'never'],
+        [MDS_ONE_LINE . ' · ' . MDS_ONE_LINE, MDS_ONE_LINE, 'Failed', 'never'],
+        [MDS_ONE_LINE, 'Nightly', 'No result yet', 'never'],
     ]],
-    'ending' => ['ending', [['Product', MDS_SHOWN], ['Plan', MDS_SHOWN], ['Branch', MDS_SHOWN], ['Ends', '18 January 2027'], ['Renewal price', '499.00 per month']]],
+    'ending' => ['ending', [['Product', MDS_ONE_LINE], ['Plan', MDS_ONE_LINE], ['Branch', MDS_ONE_LINE], ['Ends', '18 January 2027'], ['Renewal price', '499.00 per month']]],
 ]);
 
 test('a # at the end of a client name stays in the heading', function () {
