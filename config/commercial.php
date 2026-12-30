@@ -13,4 +13,7 @@ return [
 
     'attachment_types' => ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'],
 
+    // Comma-separated addresses for the daily list of overdue instalments. Empty: no email.
+    'overdue_notify' => array_values(array_filter(array_map('trim', explode(',', (string) env('OVERDUE_NOTIFY', ''))))),
+
 ];

@@ -51,7 +51,8 @@ class Overview
 
     private const PER_TERM = ['monthly' => ' / month', 'annual' => ' / year'];
 
-    private const OPEN_CONTRACT_STATUSES = ['draft', 'active'];
+    // Contracts whose overdue instalments count; the payments:overdue email uses the same set.
+    public const OPEN_CONTRACT_STATUSES = ['draft', 'active'];
 
     public static function for(User $user, ?int $productId = null): array
     {

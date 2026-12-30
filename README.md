@@ -237,6 +237,9 @@ what would be sent with `php artisan reminders:send --dry-run`.
   per quoted line.
 - Payments are recorded against a contract and fill its instalments oldest first, so partial
   payments and overpayments need no manual matching. Balances and overdue amounts follow.
+- `payments:overdue` runs daily and emails the instalments past their due date on draft and
+  active contracts (the dashboard's overdue figure) to "Daily list of overdue payments" on the
+  Settings page (starting value `OVERDUE_NOTIFY`). Clients are not emailed.
 - HUB records invoice numbers from the accounting system; it does not issue invoices. A scan of
   the invoice can be attached to the payment (PDF, JPG or PNG), when it is recorded or later from
   the contract page.
