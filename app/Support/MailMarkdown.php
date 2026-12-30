@@ -26,4 +26,10 @@ class MailMarkdown
 
         return new HtmlString(preg_replace_callback(self::MARKUP, fn ($m) => '&#' . ord($m[0]) . ';', $text));
     }
+
+    // A table cell: also on one line, so a line break cannot end the row.
+    public static function cell(mixed $value): HtmlString
+    {
+        return self::text(preg_replace('/[ \t]*[\r\n]+[ \t]*/', ' ', (string) $value));
+    }
 }

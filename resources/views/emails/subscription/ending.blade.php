@@ -8,12 +8,12 @@
 <x-mail::table>
 | | |
 |:--|:--|
-| Product | {{ MailMarkdown::text($subscription->product?->name) }} |
+| Product | {{ MailMarkdown::cell($subscription->product?->name) }} |
 @if($subscription->plan)
-| Plan | {{ MailMarkdown::text($subscription->plan->name) }} |
+| Plan | {{ MailMarkdown::cell($subscription->plan->name) }} |
 @endif
 @if($subscription->branch)
-| Branch | {{ MailMarkdown::text($subscription->branch->name) }} |
+| Branch | {{ MailMarkdown::cell($subscription->branch->name) }} |
 @endif
 | Ends | {{ $subscription->end_date->format('j F Y') }} |
 @if($subscription->price !== null)

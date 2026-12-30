@@ -127,3 +127,24 @@ test('Markdown syntax in a value stays plain text', function (string $typed) {
     'emphasis' => '*em* _em_ **bold** __bold__', 'backslash escape' => 'a\\*b', 'backslash line break' => "a\\\nb",
     'entities' => '&amp; &copy; &#42;', 'table' => "| a | b |\n|---|---|\n| 1 | 2 |",
 ]);
+
+test('a | or line break cannot break a table row', function (string $name, array $rows) {
+    [$mail] = mdsEmails(MDS_TYPED)[$name];
+    $dom = new DOMDocument;
+    @$dom->loadHTML($mail->render());
+    $xpath = new DOMXPath($dom);
+    $cells = fn (string $query) => collect($xpath->query($query))->map(fn (DOMNode $tr) => collect($xpath->query('td', $tr))
+        ->map(fn (DOMNode $td) => trim(preg_replace('/\s+/', ' ', $td->textContent)))->all())->all();
+
+    expect($cells('//div[@class="table"]//tbody/tr'))->toBe($rows);
+})->with([
+    'overdue' => ['overdue', [
+        [MDS_SHOWN, 'C-2027-0001', MDS_SHOWN . ' · invoice ' . MDS_SHOWN, '2026-12-01', '40', '300.00 USD'],
+        [MDS_SHOWN, 'C-2027-0001', '2 of 2', '2026-12-15', '26', '300.00 USD'],
+    ]],
+    'backups' => ['backups', [
+        [MDS_SHOWN . ' · ' . MDS_SHOWN, MDS_SHOWN, 'Failed', 'never'],
+        [MDS_SHOWN, 'Nightly', 'No result yet', 'never'],
+    ]],
+    'ending' => ['ending', [['Product', MDS_SHOWN], ['Plan', MDS_SHOWN], ['Branch', MDS_SHOWN], ['Ends', '18 January 2027'], ['Renewal price', '499.00 per month']]],
+]);

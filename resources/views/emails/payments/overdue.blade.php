@@ -11,7 +11,7 @@
 | Client | Contract | Instalment | Due | Days late | Outstanding |
 |:--|:--|:--|:--|--:|--:|
 @foreach($instalments as $instalment)
-| {{ MailMarkdown::text($instalment->contract->client?->name) }} | [{{ $instalment->contract->number }}]({{ route('contracts.show', $instalment->contract) }}){{ $instalment->contract->status === 'draft' ? ' (draft)' : '' }} | {{ MailMarkdown::text($instalment->description ?: ($instalment->contract->instalments->search($instalment, true) + 1) . ' of ' . $instalment->contract->instalments->count()) }}{{ MailMarkdown::text($instalment->invoice_reference ? ' · invoice ' . $instalment->invoice_reference : '') }} | {{ $instalment->due_date->format('Y-m-d') }} | {{ (int) $instalment->due_date->diffInDays(today()) }} | {{ \App\Support\Money::format($instalment->outstanding(), $instalment->contract->currency) }} |
+| {{ MailMarkdown::cell($instalment->contract->client?->name) }} | [{{ $instalment->contract->number }}]({{ route('contracts.show', $instalment->contract) }}){{ $instalment->contract->status === 'draft' ? ' (draft)' : '' }} | {{ MailMarkdown::cell($instalment->description ?: ($instalment->contract->instalments->search($instalment, true) + 1) . ' of ' . $instalment->contract->instalments->count()) }}{{ MailMarkdown::cell($instalment->invoice_reference ? ' · invoice ' . $instalment->invoice_reference : '') }} | {{ $instalment->due_date->format('Y-m-d') }} | {{ (int) $instalment->due_date->diffInDays(today()) }} | {{ \App\Support\Money::format($instalment->outstanding(), $instalment->contract->currency) }} |
 @endforeach
 </x-mail::table>
 
