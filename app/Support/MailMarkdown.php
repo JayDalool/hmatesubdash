@@ -10,14 +10,15 @@ use Illuminate\Support\HtmlString;
 // written as a character reference instead: Markdown and the mail client show it as the plain
 // character, and the plain-text part decodes it back.
 //
-// Not Markdown::withSecuredEncoding(): it escapes only [ and <, and the email views compiled by
-// php artisan view:cache (run on deploy) do not use it.
+// Not Markdown::withSecuredEncoding(): it escapes only [, < and >, and the email views compiled
+// by php artisan view:cache (run on deploy) do not use it.
 class MailMarkdown
 {
-    // Anywhere: backslash escapes, code, emphasis, links and table pipes. At the start of a line
-    // (after up to 9 digits, for "1." lists): headings, lists, rules, setext underlines and code
-    // fences. e() has made < > & entities, which rules out HTML, autolinks and block quotes.
-    private const MARKUP = '/[\\\\`*_\[\]|]|^[ \t]*\d{0,9}\K[#+=~.)-]/m';
+    // Anywhere: backslash escapes, code, emphasis, links, table pipes and # (a trailing " #" would
+    // close a heading; the # of the &#039; e() writes is left alone). At the start of a line
+    // (after up to 9 digits, for "1." lists): lists, rules, setext underlines and code fences.
+    // e() has made < > & entities, which rules out HTML, autolinks and block quotes.
+    private const MARKUP = '/[\\\\`*_\[\]|]|(?<!&)#|^[ \t]*\d{0,9}\K[+=~.)-]/m';
 
     public static function text(mixed $value): HtmlString
     {

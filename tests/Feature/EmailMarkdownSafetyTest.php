@@ -34,16 +34,18 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
-// Every email that echoes stored text, with that text set to $typed wherever it can be: each entry
-// is the mailable and what its own Markdown must still render (links, buttons, headings, bold labels).
-function mdsEmails(string $typed): array
+// Every email that echoes stored text, with that text set to $typed wherever it can be ($name for
+// names, if given): each entry is the mailable and what its own Markdown must still render (links,
+// buttons, headings, bold labels).
+function mdsEmails(string $typed, ?string $name = null): array
 {
-    $client = Client::factory()->create(['name' => $typed]);
-    $branch = Branch::create(['client_id' => $client->id, 'name' => $typed]);
-    $tech = User::factory()->create(['role' => 'technical', 'name' => $typed]);
-    $admin = User::factory()->create(['role' => 'admin', 'name' => $typed]);
+    $name ??= $typed;
+    $client = Client::factory()->create(['name' => $name]);
+    $branch = Branch::create(['client_id' => $client->id, 'name' => $name]);
+    $tech = User::factory()->create(['role' => 'technical', 'name' => $name]);
+    $admin = User::factory()->create(['role' => 'admin', 'name' => $name]);
 
-    $ticket = new Ticket(['client_id' => $client->id, 'branch_id' => $branch->id, 'source' => 'manual', 'subject' => $typed, 'priority' => 'high', 'status' => 'open', 'reporter_name' => $typed]);
+    $ticket = new Ticket(['client_id' => $client->id, 'branch_id' => $branch->id, 'source' => 'manual', 'subject' => $typed, 'priority' => 'high', 'status' => 'open', 'reporter_name' => $name]);
     $ticket->forceFill(['number' => Ticket::nextNumber()])->save();
 
     $access = fn (array $state) => tap(
@@ -67,8 +69,8 @@ function mdsEmails(string $typed): array
     BackupTarget::create(['client_id' => $client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
     test()->artisan('backups:report')->assertSuccessful();
 
-    $product = Product::create(['name' => $typed, 'code' => 'MDS', 'is_active' => true]);
-    $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => $typed, 'price' => 499]);
+    $product = Product::create(['name' => $name, 'code' => 'MDS', 'is_active' => true]);
+    $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => $name, 'price' => 499]);
     $subscription = ClientProductSubscription::factory()->for($client)->create([
         'branch_id' => $branch->id, 'product_id' => $product->id, 'subscription_plan_id' => $plan->id, 'end_date' => '2027-01-18', 'price' => 499,
     ])->load('client', 'product', 'plan', 'branch');
@@ -125,7 +127,7 @@ test('Markdown syntax in a value stays plain text', function (string $typed) {
     'link' => '[x](https://evil.example)', 'image' => '![x](https://evil.example/x.png)', 'reference link' => "[x]\n\n[x]: https://evil.example",
     'autolink' => '<https://evil.example>', 'inline HTML' => '<b>html</b>', 'HTML block' => '<div>block</div>', 'code span' => '`code`',
     'emphasis' => '*em* _em_ **bold** __bold__', 'backslash escape' => 'a\\*b', 'backslash line break' => "a\\\nb",
-    'entities' => '&amp; &copy; &#42;', 'table' => "| a | b |\n|---|---|\n| 1 | 2 |",
+    'entities' => '&amp; &copy; &#42;', 'quotes and #' => "O'Neil \"Clinic\" #2", 'table' => "| a | b |\n|---|---|\n| 1 | 2 |",
 ]);
 
 test('a | or line break cannot break a table row', function (string $name, array $rows) {
@@ -148,3 +150,9 @@ test('a | or line break cannot break a table row', function (string $name, array
     ]],
     'ending' => ['ending', [['Product', MDS_SHOWN], ['Plan', MDS_SHOWN], ['Branch', MDS_SHOWN], ['Ends', '18 January 2027'], ['Renewal price', '499.00 per month']]],
 ]);
+
+test('a # at the end of a client name stays in the heading', function () {
+    [$mail] = mdsEmails('Printer offline', 'Clinic #')['ending'];
+
+    expect(preg_replace('/ style="[^"]*"/', '', $mail->render()))->toContain('<h1>Clinic #</h1>');
+});
