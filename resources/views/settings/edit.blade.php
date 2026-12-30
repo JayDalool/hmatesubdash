@@ -3,7 +3,8 @@
     @php
         $fields = [
             'reminder_recipients' => 'Send reminders to', 'reminder_days' => 'Days before the end date', 'remind_customers' => "Also email the customer's contacts",
-            'ticket_notify' => 'New support tickets', 'backup_notify' => 'Daily list of backups needing attention', 'currency' => 'Currency',
+            'ticket_notify' => 'New support tickets', 'backup_notify' => 'Daily list of backups needing attention',
+            'overdue_notify' => 'Daily list of overdue payments', 'currency' => 'Currency',
         ];
         $remindInvalid = $errors->has('remind_customers');
     @endphp
@@ -55,6 +56,10 @@
 
                     <x-form.field name="backup_notify" label="Daily list of backups needing attention" optional>
                         <x-form.input type="text" :value="old('backup_notify', $values['backup_notify'])" />
+                    </x-form.field>
+
+                    <x-form.field name="overdue_notify" label="Daily list of overdue payments" optional help="Contract instalments past their due date.">
+                        <x-form.input type="text" :value="old('overdue_notify', $values['overdue_notify'])" />
                     </x-form.field>
                 </x-form.section>
 

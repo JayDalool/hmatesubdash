@@ -76,17 +76,18 @@ subscriptions on the dashboard before and after.
 | `CACHE_STORE` | `file` (as in `.env.example`) or `database`, never `array`. Webhook sends take a lock in the cache so the scheduler and a "Retry now" click never send the same delivery twice; that only works if both use the same store, which is why the scheduler runs as the web server user. |
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The MySQL database |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
-| `REMINDER_SEND_AT` | Time of the daily reminders and backup report, e.g. `08:00` |
+| `APP_NAME` | `"JCT HUB"`. `.env.example` has `Laravel`, and every email's header and signature, the page titles and `MAIL_FROM_NAME` (which defaults to `${APP_NAME}`) use it. |
+| `REMINDER_SEND_AT` | Time of the daily reminders, backup report and overdue payments list, e.g. `08:00` |
 | `TICKETS_API_PER_MINUTE` | API requests per installation per minute (default 120) |
 | `TICKETS_API_URL` | The public address of the API, the tunnel hostname, e.g. `https://hub-api.example.com`. Links to files on staff replies sent to H-Mate start with it. Without it they start with `APP_URL`, which customer servers cannot open. |
 | `BACKUP_GRACE_HOURS` | Hours after a backup is due before it counts as out of date (default 12) |
 | `DEFAULT_CURRENCY` | The currency code, e.g. `USD`. Set it before the first `migrate`: payments that already exist and have no contract are given this currency (see [Moving data](#moving-data-from-the-old-dashboard)). It is also the currency until one is saved on the Settings page. |
 | `TICKETS_WEBHOOK_ALLOW_PRIVATE` | Leave unset (`false`). `true` lets webhooks go to localhost and private addresses, for testing against an H-Mate on your own machine only. |
 
-Reminder recipients and days, customer emailing, ticket and backup addresses and the currency can
-be set in `.env` (`REMINDER_*`, `TICKETS_NOTIFY`, `BACKUPS_NOTIFY`, `DEFAULT_CURRENCY`), but the
-Settings page overrides them once saved, so set them there. Set `DEFAULT_CURRENCY` in `.env` as
-well, before the first `migrate`, for the reason above.
+Reminder recipients and days, customer emailing, ticket, backup and overdue-payment addresses and
+the currency can be set in `.env` (`REMINDER_*`, `TICKETS_NOTIFY`, `BACKUPS_NOTIFY`,
+`OVERDUE_NOTIFY`, `DEFAULT_CURRENCY`), but the Settings page overrides them once saved, so set them
+there. Set `DEFAULT_CURRENCY` in `.env` as well, before the first `migrate`, for the reason above.
 
 ## 4. Scheduler
 
@@ -104,6 +105,7 @@ What it runs (check with `php artisan schedule:list`):
 |---|---|---|
 | `reminders:send` | Daily at `REMINDER_SEND_AT` | Subscription-ending reminders |
 | `backups:report` | Daily at `REMINDER_SEND_AT` | Emails the backups that need attention |
+| `payments:overdue` | Daily at `REMINDER_SEND_AT` | Emails the contract instalments past their due date (staff only, never the client) |
 | `webhooks:retry` | Every minute | Retries replies/status changes H-Mate did not accept |
 | `access:expire` | Every minute | Ends live-access windows on time |
 
@@ -161,7 +163,7 @@ change the key, move the old one into `APP_PREVIOUS_KEYS` first, then set the ne
 
 1. `/up` returns 200.
 2. Sign in as the admin; the dashboard and Settings open.
-3. `php artisan schedule:list` lists the four commands, and the cron entry (or Windows task) for
+3. `php artisan schedule:list` lists the five commands, and the cron entry (or Windows task) for
    `schedule:run` exists for the web server user.
 4. `php artisan reminders:send --dry-run` lists what would be sent and to whom.
 5. Send a test email (for example, a live-access request) and confirm it arrives.

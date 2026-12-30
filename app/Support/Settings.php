@@ -49,6 +49,11 @@ class Settings
         return self::emails('backups.notify', config('backups.notify'));
     }
 
+    public static function overdueNotify(): array
+    {
+        return self::emails('payments.overdue_notify', config('commercial.overdue_notify'));
+    }
+
     public static function put(array $values): void
     {
         foreach ($values as $key => $value) {

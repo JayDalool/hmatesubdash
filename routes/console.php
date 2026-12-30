@@ -24,4 +24,9 @@ Schedule::command('backups:report')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('payments:overdue')
+    ->dailyAt(config('reminders.send_at'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('access:expire')->everyMinute()->withoutOverlapping();

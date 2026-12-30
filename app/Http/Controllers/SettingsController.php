@@ -18,6 +18,7 @@ class SettingsController extends Controller
                 'remind_customers' => Settings::remindCustomers(),
                 'ticket_notify' => implode(', ', Settings::ticketNotify()),
                 'backup_notify' => implode(', ', Settings::backupNotify()),
+                'overdue_notify' => implode(', ', Settings::overdueNotify()),
             ],
         ]);
     }
@@ -36,6 +37,7 @@ class SettingsController extends Controller
             'remind_customers' => 'nullable|boolean',
             'ticket_notify' => 'nullable|string|max:1000',
             'backup_notify' => 'nullable|string|max:1000',
+            'overdue_notify' => 'nullable|string|max:1000',
         ], [
             'reminder_days.regex' => 'Enter whole numbers of days separated by commas, e.g. 30, 7.',
         ], [
@@ -45,11 +47,12 @@ class SettingsController extends Controller
             'remind_customers' => 'customer reminders',
             'ticket_notify' => 'new ticket addresses',
             'backup_notify' => 'backup list addresses',
+            'overdue_notify' => 'overdue payment list addresses',
         ]);
 
         // Every address in a list must be valid, so a typo is not silently dropped.
         validator($data)->after(function (Validator $validator) use ($data) {
-            foreach (['reminder_recipients', 'ticket_notify', 'backup_notify'] as $field) {
+            foreach (['reminder_recipients', 'ticket_notify', 'backup_notify', 'overdue_notify'] as $field) {
                 $entries = array_filter(array_map('trim', explode(',', (string) ($data[$field] ?? ''))));
                 foreach ($entries as $entry) {
                     if (! filter_var($entry, FILTER_VALIDATE_EMAIL)) {
@@ -66,6 +69,7 @@ class SettingsController extends Controller
             'reminders.email_customers' => $request->boolean('remind_customers') ? '1' : '0',
             'tickets.notify' => implode(', ', Settings::parseEmails($data['ticket_notify'] ?? '')),
             'backups.notify' => implode(', ', Settings::parseEmails($data['backup_notify'] ?? '')),
+            'payments.overdue_notify' => implode(', ', Settings::parseEmails($data['overdue_notify'] ?? '')),
         ];
         $old = collect(array_keys($new))->mapWithKeys(fn ($key) => [$key => Settings::get($key)])->all();
 
