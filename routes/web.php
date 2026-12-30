@@ -87,9 +87,7 @@ Route::middleware(['auth', 'active', 'cache.headers:private;no_store'])->group(f
         Route::put('/clients/{client}/suspend-features', [SubscriptionController::class, 'suspendFeatures'])->name('subscriptions.suspend.features');
 
         // Branch subscription update (for inline tab submission)
-        Route::put('/branches/{branch}/subscription', function (Request $request, \App\Models\Branch $branch) {
-            return app(SubscriptionController::class)->update($request, 'branch', $branch->id);
-        })->name('branches.subscription.update');
+        Route::put('/branches/{branch}/subscription', [SubscriptionController::class, 'update'])->name('branches.subscription.update');
 
         Route::post('/clients/{client}/subscription-history', [SubscriptionPriceHistoryController::class, 'store'])->name('subscription-history.store');
 

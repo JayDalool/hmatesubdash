@@ -11,23 +11,12 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\ClientProductSubscriptionLog;
 class SubscriptionController extends Controller
 {
     // Only the branch page's Subscription tab starts a subscription here (branches.subscription.update).
     // A client-level one is started with Add license.
-    protected function resolveEntity(string $type, $id): Model
+    public function update(Request $request, Branch $branch)
     {
-        return match ($type) {
-            'branch' => Branch::findOrFail($id),
-            default => abort(404),
-        };
-    }
-
-    public function update(Request $request, string $type, $id)
-    {
-        $entity = $this->resolveEntity($type, $id);
-
         $data = $request->validate([
             // integer: exists alone accepts a list of ids, and findOrFail would then return a collection.
             'subscription_plan_id'    => 'required|integer|exists:subscription_plans,id',
@@ -55,16 +44,16 @@ class SubscriptionController extends Controller
         // where plan changes, suspensions and endings are logged with a reason; saving it here
         // rewrote its end date (start + one term), price and status.
         $existing = ClientProductSubscription::primaryOf(
-            $this->subscriptionsOf($entity)->where('product_id', $plan->product_id)->get()
+            $branch->subscriptions()->where('product_id', $plan->product_id)->get()
         );
         if ($existing) {
-            return back()->with('error', ($entity instanceof Branch ? 'This branch' : 'This client')
-                . ' already has a subscription for ' . $plan->product->name . '. Change it on its license page.');
+            return back()->with('error', 'This branch already has a subscription for '
+                . $plan->product->name . '. Change it on its license page.');
         }
 
         $subscription = new ClientProductSubscription([
-            'client_id' => $this->clientIdOf($entity),
-            'branch_id' => $entity instanceof Branch ? $entity->id : null,
+            'client_id' => $branch->client_id,
+            'branch_id' => $branch->id,
             'product_id' => $plan->product_id,
         ]);
         $oldPrice = 0;
@@ -80,9 +69,10 @@ class SubscriptionController extends Controller
             'status' => $data['is_suspended'] ? 'suspended' : ClientProductSubscription::dateStatus($end, $term),
         ])->save();
 
-        $this->recordHistory($entity, $subscription, $plan->name, $oldPrice, 'Subscription started');
+        $this->recordHistory($branch, $subscription, $plan->name, $oldPrice, 'Subscription started');
 
-        return redirect($this->historyUrl($entity))->with('success', 'Subscription started.');
+        return redirect(route('branches.show', [$branch->client_id, $branch->id]) . '?tab=subscription-history')
+            ->with('success', 'Subscription started.');
     }
 
     public function suspendFeatures(Request $request, Client $client)
@@ -124,13 +114,6 @@ class SubscriptionController extends Controller
         return [$listPrice, $listPrice - ($listPrice * $discount / 100)];
     }
 
-    private function subscriptionsOf(Model $entity)
-    {
-        return $entity instanceof Branch
-            ? $entity->subscriptions()
-            : $entity->clientSubscriptions();
-    }
-
     private function clientIdOf(Model $entity): int
     {
         return $entity instanceof Branch ? $entity->client_id : $entity->id;
@@ -156,32 +139,6 @@ class SubscriptionController extends Controller
             'note' => $note,
             'changed_by_user_id' => Auth::id(),
             'changed_at' => now(),
-        ]);
-    }
-
-    private function historyUrl(Model $entity): string
-    {
-        return $entity instanceof Branch
-            ? route('branches.show', [$entity->client_id, $entity->id]) . '?tab=subscription-history'
-            : route('clients.show', $entity->id) . '?tab=subscription-history';
-    }
-
-    private function logLicenseEvent(
-        ?ClientProductSubscription $license,
-        string $action,
-        ?array $oldValues = null,
-        ?array $newValues = null,
-        ?string $note = null
-    ): void {
-        ClientProductSubscriptionLog::create([
-            'client_product_subscription_id' => $license?->id,
-            'client_id' => $license?->client_id,
-            'product_id' => $license?->product_id,
-            'changed_by_user_id' => Auth::id(),
-            'action' => $action,
-            'old_values' => $oldValues,
-            'new_values' => $newValues,
-            'note' => $note,
         ]);
     }
 }

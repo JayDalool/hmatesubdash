@@ -1,9 +1,9 @@
 @php
-    // Reads the subscription the client or branch screen shows (see primarySubscription()).
+    // Reads the subscription the branch screen shows (see primarySubscription()).
     $subscription = $subscription ?? $entity->primarySubscription();
-    // The form only starts subscriptions, so it offers plans of products this client or branch
-    // has no subscription for yet (SubscriptionController::update refuses the others).
-    $taken = ($entity instanceof \App\Models\Branch ? $entity->subscriptions : $entity->clientSubscriptions)->pluck('product_id');
+    // The form only starts subscriptions, so it offers plans of products this branch has no
+    // subscription for yet (SubscriptionController::update refuses the others).
+    $taken = $entity->subscriptions->pluck('product_id');
     $plans = $plans->whereNotIn('product_id', $taken)->values();
     $subCard = 'min-w-0 rounded-[10px] border border-black/[.08] bg-white px-4 py-4 sm:px-[18px]';
     $subLabel = 'mb-1 block text-[13px] text-gray-600';
