@@ -1,0 +1,129 @@
+<?php
+
+use App\Mail\AccessDecided;
+use App\Mail\AccessRequested;
+use App\Mail\BackupsAtRisk;
+use App\Mail\NewTicketNotification;
+use App\Mail\PaymentsOverdue;
+use App\Mail\SubscriptionEndingReminder;
+use App\Models\AccessRequest;
+use App\Models\BackupTarget;
+use App\Models\Branch;
+use App\Models\Client;
+use App\Models\ClientProductSubscription;
+use App\Models\Contract;
+use App\Models\Product;
+use App\Models\SubscriptionPlan;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Support\MailMarkdown;
+use Carbon\Carbon;
+use Illuminate\Mail\Markdown;
+use Illuminate\Support\Facades\Mail;
+
+// Typed into JCT HUB or sent by H-Mate: a link, bold, HTML, a table pipe and, on a new line, a heading.
+const MDS_TYPED = "[x](https://evil.example) **bold** <b>html</b> a|b\n# head";
+// How it reads in the email, the line break shown as a space.
+const MDS_SHOWN = '[x](https://evil.example) **bold** <b>html</b> a|b # head';
+
+beforeEach(function () {
+    Carbon::setTestNow('2027-01-10 09:00:00');
+    Mail::fake();
+    config(['commercial.overdue_notify' => ['accounts@example.com'], 'backups.notify' => ['it@example.com']]);
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+// Every email that echoes stored text, with that text set to $typed wherever it can be: each entry
+// is the mailable and what its own Markdown must still render (links, buttons, headings, bold labels).
+function mdsEmails(string $typed): array
+{
+    $client = Client::factory()->create(['name' => $typed]);
+    $branch = Branch::create(['client_id' => $client->id, 'name' => $typed]);
+    $tech = User::factory()->create(['role' => 'technical', 'name' => $typed]);
+    $admin = User::factory()->create(['role' => 'admin', 'name' => $typed]);
+
+    $ticket = new Ticket(['client_id' => $client->id, 'branch_id' => $branch->id, 'source' => 'manual', 'subject' => $typed, 'priority' => 'high', 'status' => 'open', 'reporter_name' => $typed]);
+    $ticket->forceFill(['number' => Ticket::nextNumber()])->save();
+
+    $access = fn (array $state) => tap(
+        new AccessRequest(['client_id' => $client->id, 'branch_id' => $branch->id, 'environment' => 'production', 'reason' => $typed, 'scope' => $typed, 'requested_minutes' => 120, 'technician_user_id' => $tech->id]),
+        fn ($a) => $a->forceFill(['number' => AccessRequest::nextNumber(), 'requested_by_user_id' => $tech->id] + $state)->save()
+    )->load('client', 'branch', 'requester', 'technician', 'approver');
+    $decided = ['approver_user_id' => $admin->id, 'decided_at' => now(), 'decision_note' => $typed];
+    $pending = $access(['status' => 'pending']);
+    $approved = $access($decided + ['status' => 'approved', 'approved_minutes' => 60, 'expires_at' => now()->addHour()]);
+    $rejected = $access($decided + ['status' => 'rejected']);
+
+    $contract = new Contract(['client_id' => $client->id, 'status' => 'active', 'issue_date' => '2026-11-01', 'start_date' => '2026-11-01', 'value' => 600, 'currency' => 'USD']);
+    $contract->number = Contract::nextNumber();
+    $contract->save();
+    $contract->instalments()->create(['due_date' => '2026-12-01', 'amount' => 300, 'description' => $typed, 'invoice_reference' => $typed]);
+    $contract->instalments()->create(['due_date' => '2026-12-15', 'amount' => 300]);
+    test()->artisan('payments:overdue')->assertSuccessful();
+
+    BackupTarget::create(['client_id' => $client->id, 'branch_id' => $branch->id, 'name' => $typed, 'type' => 'nas', 'expected_every_hours' => 24])
+        ->record('failed', null, null, 'manual', null);
+    BackupTarget::create(['client_id' => $client->id, 'name' => 'Nightly', 'type' => 'nas', 'expected_every_hours' => 24]);
+    test()->artisan('backups:report')->assertSuccessful();
+
+    $product = Product::create(['name' => $typed, 'code' => 'MDS', 'is_active' => true]);
+    $plan = SubscriptionPlan::create(['product_id' => $product->id, 'name' => $typed, 'price' => 499]);
+    $subscription = ClientProductSubscription::factory()->for($client)->create([
+        'branch_id' => $branch->id, 'product_id' => $product->id, 'subscription_plan_id' => $plan->id, 'end_date' => '2027-01-18', 'price' => 499,
+    ])->load('client', 'product', 'plan', 'branch');
+
+    $href = fn (string $url) => 'href="' . $url . '"';
+
+    return [
+        'ticket' => [new NewTicketNotification($ticket->load('client', 'branch')), [$href(route('tickets.show', $ticket)), '<h1>New ticket ' . $ticket->number . '</h1>', '<p><strong>[x](https://evil.example)']],
+        'requested' => [new AccessRequested($pending), [$href(route('access.show', $pending)), '<strong>Reason:</strong>', '<strong>Scope:</strong>']],
+        'approved' => [new AccessDecided($approved), [$href(route('access.show', $approved)), '<em>Start session</em>', '<strong>Note:</strong>']],
+        'rejected' => [new AccessDecided($rejected), [$href(route('access.show', $rejected)), '<strong>Reason:</strong>']],
+        'overdue' => [Mail::sent(PaymentsOverdue::class)->sole(), [$href(route('contracts.index', ['view' => 'overdue'])), '<a href="' . route('contracts.show', $contract) . '">' . $contract->number . '</a>', '<strong>Total overdue:</strong>']],
+        'backups' => [Mail::sent(BackupsAtRisk::class)->sole(), [$href(route('backups.index', ['view' => 'at_risk'])), '<h1>Backups needing attention</h1>']],
+        'ending' => [new SubscriptionEndingReminder($subscription, 8), [$href(route('clients.show', $client->id)), '<strong>[x](https://evil.example)', 'Thanks,<br>']],
+    ];
+}
+
+function mdsText(string $html): string
+{
+    return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES)));
+}
+
+test('stored text shows as typed, not as a link, bold, HTML or heading', function (string $name) {
+    [$mail] = mdsEmails(MDS_TYPED)[$name];
+    [$html, $text] = (fn () => $this->renderForAssertions())->call($mail);
+
+    expect($html)->not->toContain('<a href="https://evil.example')->not->toContain('<strong>bold')
+        ->not->toContain('<b>')->not->toMatch('/<h1[^>]*>\s*head/')
+        ->and(mdsText($html))->toContain(MDS_SHOWN)
+        ->and($text)->toContain('[x](https://evil.example) **bold** <b>html</b> a|b');
+})->with(['ticket', 'requested', 'approved', 'rejected', 'overdue', 'backups', 'ending']);
+
+test('the email\'s own links and formatting still render', function (string $name) {
+    [$mail, $shows] = mdsEmails(MDS_TYPED)[$name];
+    $html = preg_replace('/ style="[^"]*"/', '', $mail->render());
+
+    foreach ($shows as $markup) {
+        expect($html)->toContain($markup);
+    }
+})->with(['ticket', 'requested', 'approved', 'rejected', 'overdue', 'backups', 'ending']);
+
+test('Markdown syntax in a value stays plain text', function (string $typed) {
+    foreach (['' => '', '**Label:** ' => 'Label: '] as $before => $shown) {
+        $html = (string) Markdown::parse($before . MailMarkdown::text($typed));
+
+        expect(preg_replace('#</?(p|strong)>#', '', $html))->not->toContain('<')
+            ->and(mdsText($html))->toBe(trim(preg_replace('/\s+/', ' ', $shown . $typed)));
+    }
+})->with([
+    'heading' => '# heading', 'setext =' => "Title\n===", 'setext -' => "Title\n---", 'bullet -' => '- item', 'bullet +' => '+ item',
+    'bullet *' => '* item', 'ordered .' => '1. item', 'ordered )' => '12) item', 'block quote' => '> quote', 'rule *' => '***',
+    'rule _' => '___', 'rule -' => '- - -', 'backtick fence' => "```\ncode\n```", 'tilde fence' => "~~~\ncode\n~~~",
+    'indented code' => '    code', 'tab code' => "\tcode", 'indented code after a blank line' => "line\n\n    code",
+    'link' => '[x](https://evil.example)', 'image' => '![x](https://evil.example/x.png)', 'reference link' => "[x]\n\n[x]: https://evil.example",
+    'autolink' => '<https://evil.example>', 'inline HTML' => '<b>html</b>', 'HTML block' => '<div>block</div>', 'code span' => '`code`',
+    'emphasis' => '*em* _em_ **bold** __bold__', 'backslash escape' => 'a\\*b', 'backslash line break' => "a\\\nb",
+    'entities' => '&amp; &copy; &#42;', 'table' => "| a | b |\n|---|---|\n| 1 | 2 |",
+]);
