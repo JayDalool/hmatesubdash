@@ -1,3 +1,4 @@
+@use('App\Support\MailMarkdown')
 <x-mail::message>
 # Backups needing attention
 
@@ -5,7 +6,7 @@
 | Client | Backup | State | Last success |
 |:--|:--|:--|:--|
 @foreach($targets as $target)
-| {{ $target->client->name }}{{ $target->branch ? ' · ' . $target->branch->name : '' }} | {{ $target->name }} | {{ $target->healthLabel() }} | {{ $target->last_success_at?->format('Y-m-d H:i') ?? 'never' }} |
+| {{ MailMarkdown::cell($target->client->name) }}{{ MailMarkdown::cell($target->branch ? ' · ' . $target->branch->name : '') }} | {{ MailMarkdown::cell($target->name) }} | {{ $target->healthLabel() }} | {{ $target->last_success_at?->format('Y-m-d H:i') ?? 'never' }} |
 @endforeach
 </x-mail::table>
 

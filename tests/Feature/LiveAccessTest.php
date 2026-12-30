@@ -395,6 +395,24 @@ test('the decision email skips users without an email and disabled users', funct
     Mail::assertSent(AccessDecided::class, 2);
 });
 
+test('the decision email skips users who can no longer open the request', function () {
+    // The requester moved to a role without live access: the technician is still told.
+    $this->tech->forceFill(['email' => 'tech@example.com'])->save();
+    $support = User::factory()->create(['role' => 'support', 'email' => 'requester@example.com']);
+    requestAccess($this, [], $support);
+    $support->forceFill(['role' => 'staff'])->save();
+    $access = AccessRequest::sole();
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60])->assertSessionHas('success');
+    Mail::assertSent(AccessDecided::class, fn ($m) => count($m->to) === 1 && $m->hasTo('tech@example.com'));
+    $this->actingAs($support)->get(route('access.show', $access))->assertForbidden();
+
+    // The technician asked for themselves and has had access.view taken away: nobody is left to tell.
+    requestAccess($this);
+    $this->tech->forceFill(['revoked_permissions' => ['access.view']])->save();
+    decide($this, AccessRequest::latest('id')->first(), ['decision' => 'reject', 'decision_note' => 'Not needed'])->assertSessionHas('success');
+    Mail::assertSent(AccessDecided::class, 1);
+});
+
 test('a refused or lost decision sends no email', function () {
     // The approver is the technician.
     requestAccess($this, ['technician_user_id' => $this->admin->id], $this->admin);

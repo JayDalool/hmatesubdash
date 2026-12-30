@@ -1,11 +1,12 @@
+@use('App\Support\MailMarkdown')
 <x-mail::message>
 # New ticket {{ $ticket->number }}
 
-**{{ $ticket->subject }}**
+**{{ MailMarkdown::text($ticket->subject) }}**
 
-- Client: {{ $ticket->client->name }}{{ $ticket->branch ? ' · ' . $ticket->branch->name : '' }}
+- Client: {{ MailMarkdown::text($ticket->client->name) }}{{ MailMarkdown::text($ticket->branch ? ' · ' . $ticket->branch->name : '') }}
 - Priority: {{ $ticket->priorityLabel() }}
-- Reported by: {{ $ticket->reporter_name ?? 'not given' }}
+- Reported by: {{ MailMarkdown::text($ticket->reporter_name ?? 'not given') }}
 
 <x-mail::button :url="route('tickets.show', $ticket)">
 Open ticket

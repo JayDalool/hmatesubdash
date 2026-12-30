@@ -190,11 +190,12 @@ class AccessRequestController extends Controller
         $this->log($access, $data['decision'] === 'approve' ? "Approved for {$access->approved_minutes} minutes" : 'Rejected');
 
         // The requester and the technician (often the same person; Mail drops the repeated address)
-        // hear of the decision. The approver is neither (checked above). The decision is saved: a
+        // hear of the decision if they can still open the request it links to (a disabled user has
+        // no permissions). The approver is neither (checked above). The decision is saved: a
         // mail error is reported, not shown as a failed decision.
         $access->load('client', 'branch', 'requester', 'technician', 'approver');
         $recipients = collect([$access->requester, $access->technician])
-            ->reject(fn (User $u) => $u->isDisabled())->pluck('email')->filter()->values();
+            ->filter(fn (User $u) => $u->hasPermission('access.view'))->pluck('email')->filter()->values();
         if ($recipients->isNotEmpty()) {
             try {
                 Mail::to($recipients->all())->send(new AccessDecided($access));
