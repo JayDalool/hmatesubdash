@@ -1,14 +1,19 @@
 <?php
 
+use App\Mail\AccessDecided;
 use App\Mail\AccessRequested;
 use App\Models\AccessRequest;
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\VaultCredential;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
     Carbon::setTestNow('2027-01-10 09:00:00');
@@ -20,9 +25,9 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
-function requestAccess($test, array $overrides = [])
+function requestAccess($test, array $overrides = [], ?User $as = null)
 {
-    return $test->actingAs($test->tech)->post(route('access.store'), $overrides + [
+    return $test->actingAs($as ?? $test->tech)->post(route('access.store'), $overrides + [
         'client_id' => $test->client->id, 'environment' => 'production', 'reason' => 'Printer service crashes',
         'scope' => 'Restart print spooler, read logs', 'requested_minutes' => 120, 'technician_user_id' => $test->tech->id,
     ]);
@@ -338,4 +343,117 @@ test('each access log entry records the status after its action', function () {
         ['Access requested', 'pending'], ['Approved for 60 minutes', 'approved'], ['Session started', 'active'],
         ['Access revoked: Security concern', 'revoked'], ['Work summary recorded', 'revoked'],
     ]);
+});
+
+test('the requester and the technician are emailed the approval', function () {
+    $this->tech->forceFill(['email' => 'tech@example.com'])->save();
+    $support = User::factory()->create(['role' => 'support', 'email' => 'requester@example.com']);
+    requestAccess($this, [], $support)->assertSessionHasNoErrors();
+    $access = AccessRequest::sole();
+
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60])->assertSessionHas('success', 'Access approved.');
+
+    Mail::assertSent(AccessDecided::class, 1);
+    Mail::assertSent(AccessDecided::class, fn ($m) => count($m->to) === 2
+        && $m->hasTo('requester@example.com') && $m->hasTo('tech@example.com') && ! $m->hasTo('approver@example.test')
+        && $m->access->status === 'approved'
+        && $m->hasSubject("Approved: live access A-2027-0001 (60 min) for {$this->client->name}"));
+});
+
+test('a rejection is emailed once with its reason when the requester is the technician', function () {
+    requestAccess($this);
+    $access = AccessRequest::sole();
+
+    decide($this, $access, ['decision' => 'reject', 'decision_note' => 'Use the test server'])->assertSessionHas('success', 'Request rejected.');
+
+    Mail::assertSent(AccessDecided::class, 1);
+    $mail = Mail::sent(AccessDecided::class)->sole();
+    expect($mail->to)->toHaveCount(1)
+        ->and($mail->hasTo($this->tech->email))->toBeTrue()
+        ->and($mail->hasSubject("Rejected: live access A-2027-0001 for {$this->client->name}"))->toBeTrue()
+        ->and($mail->render())->toContain('Use the test server');
+});
+
+test('the decision email skips users without an email and disabled users', function () {
+    $noEmail = User::factory()->create(['role' => 'support', 'email' => '']);
+    requestAccess($this, [], $noEmail);
+    decide($this, AccessRequest::sole(), ['decision' => 'approve', 'approved_minutes' => 60]);
+    Mail::assertSent(AccessDecided::class, fn ($m) => count($m->to) === 1 && $m->hasTo($this->tech->email));
+
+    // The technician was disabled after asking: the requester is still told.
+    $support = User::factory()->create(['role' => 'support', 'email' => 'requester@example.com']);
+    requestAccess($this, [], $support);
+    $this->tech->forceFill(['role' => 'disabled'])->save();
+    decide($this, AccessRequest::latest('id')->first(), ['decision' => 'reject', 'decision_note' => 'Not needed']);
+    Mail::assertSent(AccessDecided::class, fn ($m) => $m->access->status === 'rejected' && count($m->to) === 1 && $m->hasTo('requester@example.com'));
+
+    // The technician asked for themselves and was disabled since: nobody is left to tell.
+    $this->tech->forceFill(['role' => 'technical'])->save();
+    requestAccess($this);
+    $this->tech->forceFill(['role' => 'disabled'])->save();
+    decide($this, AccessRequest::latest('id')->first(), ['decision' => 'approve', 'approved_minutes' => 60])->assertSessionHas('success');
+    Mail::assertSent(AccessDecided::class, 2);
+});
+
+test('a refused or lost decision sends no email', function () {
+    // The approver is the technician.
+    requestAccess($this, ['technician_user_id' => $this->admin->id], $this->admin);
+    decide($this, AccessRequest::sole(), ['decision' => 'approve', 'approved_minutes' => 60])->assertForbidden();
+
+    requestAccess($this);
+    $access = AccessRequest::latest('id')->first();
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60, 'password' => 'wrong'])->assertSessionHasErrors('password');
+    decide($this, $access, ['decision' => 'reject'])->assertSessionHasErrors('decision_note');
+    Mail::assertNotSent(AccessDecided::class);
+
+    // Two approvers at once: only the decision that was saved is emailed.
+    $stale = $access->fresh();
+    decide($this, $access, ['decision' => 'reject', 'decision_note' => 'Use the test server'], User::factory()->create(['role' => 'admin']));
+    expectConflict(fn () => actOnStale($this, $this->admin, 'decide', $stale, ['decision' => 'approve', 'approved_minutes' => 60, 'password' => 'password']));
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60])->assertStatus(409);
+    Mail::assertSent(AccessDecided::class, 1);
+    Mail::assertSent(AccessDecided::class, fn ($m) => $m->access->status === 'rejected');
+});
+
+test('a decision is saved and confirmed when its email cannot be sent', function () {
+    Exceptions::fake();
+    requestAccess($this);
+    $access = AccessRequest::sole();
+    Mail::shouldReceive('to')->andThrow(new TransportException('Connection refused'));
+
+    decide($this, $access, ['decision' => 'approve', 'approved_minutes' => 60])
+        ->assertRedirect(route('access.show', $access))->assertSessionHas('success', 'Access approved.');
+
+    expect($access->fresh()->status)->toBe('approved')->and(accessLog($access))->toContain('Approved for 60 minutes');
+    Exceptions::assertReported(TransportException::class);
+});
+
+test('the decision email shows the decision and no password or credential', function () {
+    $this->client->update(['name' => 'Northside Clinic']);
+    $branch = Branch::create(['client_id' => $this->client->id, 'name' => 'North']);
+    VaultCredential::forceCreate(['client_id' => $this->client->id, 'label' => 'Server admin', 'kind' => 'server', 'secret' => 'Fake-Secret-4q7z']);
+    $text = fn (string $html) => preg_replace('/\s+/', ' ', strip_tags($html));
+    $noSecrets = fn (string $html) => expect($html)->not->toContain('Fake-Secret-4q7z')->not->toContain($this->admin->password)
+        ->and(stripos($html, 'password'))->toBeFalse()->and(stripos($html, 'credential'))->toBeFalse();
+
+    requestAccess($this, ['branch_id' => $branch->id]);
+    $approved = AccessRequest::sole();
+    decide($this, $approved, ['decision' => 'approve', 'approved_minutes' => 60, 'decision_note' => 'Read the logs only']);
+    $html = Mail::sent(AccessDecided::class)->sole()->render();
+    expect($text($html))->toContain('Live access A-2027-0001 approved')
+        ->toContain('Ops Admin approved 60 minutes (of 120 asked) of access to Northside Clinic · North (production) for Tariq Tech.')
+        ->toContain('ends at 2027-01-10 10:00.')->toContain('Tariq Tech starts the session from JCT HUB (Start session on the request)')
+        ->toContain('Note: Read the logs only')
+        ->and($html)->toContain(route('access.show', $approved));
+    $noSecrets($html);
+
+    requestAccess($this);
+    $rejected = AccessRequest::latest('id')->first();
+    decide($this, $rejected, ['decision' => 'reject', 'decision_note' => 'Use the test server']);
+    $html = Mail::sent(AccessDecided::class, fn ($m) => $m->access->is($rejected))->sole()->render();
+    expect($text($html))->toContain('Live access A-2027-0002 rejected')
+        ->toContain('Ops Admin rejected the request for access to Northside Clinic (production).')
+        ->toContain('Reason: Use the test server')->not->toContain('Start session')->not->toContain('ends at')
+        ->and($html)->toContain(route('access.show', $rejected));
+    $noSecrets($html);
 });

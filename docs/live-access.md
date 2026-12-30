@@ -10,7 +10,7 @@ and does not enforce today.
    linked. Approvers get an email.
 2. **Decision** (`access.approve`: admin only by default). The approver cannot be the requester or
    the technician, and must enter their password. They can grant less time than asked, or reject
-   with a reason.
+   with a reason. The requester and the technician get an email with the decision.
 3. **Session**. Only the named technician can press *Start session*, and only inside the approved
    window. Access ends at the approved time (`access:expire` runs every minute), when the session
    is closed, or when an approver revokes it.
