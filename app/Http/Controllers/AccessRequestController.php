@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\AccessDecided;
 use App\Mail\AccessRequested;
 use App\Models\AccessRequest;
 use App\Models\Branch;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 /**
  * Access to live customer environments. HUB is the approval and audit record: the network access
@@ -186,6 +188,20 @@ class AccessRequestController extends Controller
         }
         $this->transition($access, ['pending'], $values, 'This request was decided or cancelled by someone else just now.');
         $this->log($access, $data['decision'] === 'approve' ? "Approved for {$access->approved_minutes} minutes" : 'Rejected');
+
+        // The requester and the technician (often the same person; Mail drops the repeated address)
+        // hear of the decision. The approver is neither (checked above). The decision is saved: a
+        // mail error is reported, not shown as a failed decision.
+        $access->load('client', 'branch', 'requester', 'technician', 'approver');
+        $recipients = collect([$access->requester, $access->technician])
+            ->reject(fn (User $u) => $u->isDisabled())->pluck('email')->filter()->values();
+        if ($recipients->isNotEmpty()) {
+            try {
+                Mail::to($recipients->all())->send(new AccessDecided($access));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         return redirect()->route('access.show', $access)->with('success', $data['decision'] === 'approve' ? 'Access approved.' : 'Request rejected.');
     }
