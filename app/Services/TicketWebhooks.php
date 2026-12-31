@@ -37,7 +37,7 @@ class TicketWebhooks
                 'id' => $message->id,
                 'body' => $message->body,
                 'author_name' => $message->authorLabel(),
-                'created_at' => $message->created_at?->toIso8601String(),
+                'created_at' => $message->created_at?->copy()->utc()->toIso8601String(),
                 'attachments' => $message->attachments->map(fn ($a) => self::attachmentPayload($a))->values()->all(),
             ],
         ]);
@@ -335,7 +335,8 @@ class TicketWebhooks
             'status_label' => $ticket->statusLabel(),
             'priority' => $ticket->priority,
             // The same value as updated_at in the API's answers, so H-Mate can compare the two.
-            'updated_at' => $ticket->last_activity_at?->toIso8601String(),
+            // UTC, as every time in the API and webhooks, whatever APP_TIMEZONE is.
+            'updated_at' => $ticket->last_activity_at?->copy()->utc()->toIso8601String(),
         ];
     }
 }

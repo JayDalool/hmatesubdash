@@ -16,7 +16,22 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->assertKnownTimezone(config('app.timezone'));
+
         $this->app->singleton(\App\Support\Settings::class);
+    }
+
+    // PHP ignores an unknown zone with only a notice and stays on UTC, while Carbon and the
+    // scheduler accept an offset such as +03:00: times would be stored hours off. Stop instead.
+    private function assertKnownTimezone(mixed $timezone): void
+    {
+        if (! in_array($timezone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+            throw new \RuntimeException(sprintf(
+                'APP_TIMEZONE "%s" is not a time zone name. Set a name such as Asia/Amman in .env (an offset such as +03:00 belongs in DB_TIMEZONE). '
+                . 'If the configuration is cached, also delete bootstrap/cache/config.php: php artisan config:clear does not run while this is wrong.',
+                is_scalar($timezone) ? $timezone : get_debug_type($timezone)
+            ));
+        }
     }
 
     /**

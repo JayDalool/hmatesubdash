@@ -27,6 +27,8 @@ Setting the installation to *Retired* disables its key.
 - JSON in, JSON out. Errors use HTTP status codes; validation errors are `422` with an
   `errors` object per field.
 - Limit: 120 requests per minute per installation (`429` when exceeded; wait and retry).
+- Times: every time HUB sends, in answers and webhooks, is UTC in ISO-8601 with `+00:00`. A time
+  you send with an offset (`+02:00`, `Z`) is converted; one without an offset is read as UTC.
 
 ### Create a ticket
 
