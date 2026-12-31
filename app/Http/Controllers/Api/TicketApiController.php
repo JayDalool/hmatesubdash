@@ -48,7 +48,7 @@ class TicketApiController extends Controller
                     'from' => $m->author_type,
                     'author_name' => $m->authorLabel(),
                     'body' => $m->body,
-                    'created_at' => $m->created_at?->toIso8601String(),
+                    'created_at' => $m->created_at?->copy()->utc()->toIso8601String(),
                     'attachments' => $m->attachments->map(fn ($a) => TicketWebhooks::attachmentPayload($a))->values(),
                 ])->values(),
         ]);
@@ -122,6 +122,7 @@ class TicketApiController extends Controller
             ->firstOr(fn () => abort(response()->json(['message' => 'Ticket not found.'], 404)));
     }
 
+    // Times in the API are UTC (+00:00) whatever APP_TIMEZONE is: see docs/hmate-ticket-api.md.
     private function ticketJson(Ticket $ticket): array
     {
         return [
@@ -130,8 +131,8 @@ class TicketApiController extends Controller
             'status' => $ticket->status,
             'status_label' => $ticket->statusLabel(),
             'priority' => $ticket->priority,
-            'created_at' => $ticket->created_at?->toIso8601String(),
-            'updated_at' => $ticket->last_activity_at?->toIso8601String(),
+            'created_at' => $ticket->created_at?->copy()->utc()->toIso8601String(),
+            'updated_at' => $ticket->last_activity_at?->copy()->utc()->toIso8601String(),
         ];
     }
 }

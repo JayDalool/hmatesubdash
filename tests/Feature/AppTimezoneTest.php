@@ -1,10 +1,15 @@
 <?php
 
 use App\Mail\PaymentsOverdue;
+use App\Models\BackupTarget;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Installation;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Services\TicketWebhooks;
 use Carbon\Carbon;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
@@ -21,6 +26,7 @@ beforeEach(function () {
 
 afterEach(function () {
     Carbon::setTestNow();
+    TicketWebhooks::$resolver = null;
     config(['app.timezone' => $this->previousTimezone]);
     date_default_timezone_set($this->previousTimezone);
 });
@@ -73,18 +79,43 @@ test('"today" for instalments is the Amman date, not the UTC date', function () 
     Mail::assertSent(PaymentsOverdue::class, fn ($m) => $m->instalments->pluck('id')->all() === [$yesterday->id]);
 });
 
-test('API times carry the Amman offset and the same instant', function () {
-    Http::preventStrayRequests();
+test('API answers and webhooks send times in UTC, whatever APP_TIMEZONE is', function () {
+    Http::fake(['hmate.example.test/*' => Http::response(['ok' => true], 200)]);
     Mail::fake();
+    TicketWebhooks::$resolver = fn () => ['93.184.215.14'];
+    $client = Client::factory()->create();
+    $installation = Installation::create([
+        'client_id' => $client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active',
+        'webhook_url' => 'https://hmate.example.test/api/hub/webhook',
+    ]);
+    $key = $installation->issueApiKey();
+    $installation->issueWebhookSecret();
+
+    $this->withToken($key)->postJson('/api/v1/tickets', ['external_id' => 'HM-1', 'subject' => 'Printer', 'body' => 'Not printing'])
+        ->assertCreated()->assertJsonPath('created_at', '2027-01-10T22:30:00+00:00')->assertJsonPath('updated_at', '2027-01-10T22:30:00+00:00');
+    $this->withToken($key)->getJson('/api/v1/tickets/HM-1')->assertOk()->assertJsonPath('messages.0.created_at', '2027-01-10T22:30:00+00:00');
+
+    Carbon::setTestNow(Carbon::parse('2027-01-10T22:45:00Z')->setTimezone('Asia/Amman'));
+    $this->actingAs(User::factory()->create(['role' => 'support']))
+        ->post(route('tickets.reply', Ticket::sole()), ['body' => 'Restart it', 'internal' => 0])->assertSessionHasNoErrors();
+    Http::assertSent(fn (HttpRequest $r) => $r['message']['created_at'] === '2027-01-10T22:45:00+00:00'
+        && $r['ticket']['updated_at'] === '2027-01-10T22:45:00+00:00');
+});
+
+test('a backup time from the API is read as UTC without an offset and converted with one', function () {
     $client = Client::factory()->create();
     $installation = Installation::create(['client_id' => $client->id, 'name' => 'Main', 'instance_id' => 'hm-1', 'status' => 'active']);
     $key = $installation->issueApiKey();
+    $report = fn (string $name, string $at) => $this->withToken($key)->postJson('/api/v1/backups', ['name' => $name, 'status' => 'successful', 'last_success_at' => $at]);
 
-    $ticket = $this->withToken($key)->postJson('/api/v1/tickets', ['external_id' => 'HM-1', 'subject' => 'Printer', 'body' => 'Not printing'])
-        ->assertCreated()->assertJsonPath('updated_at', '2027-01-11T01:30:00+03:00')->json();
-    expect(Carbon::parse($ticket['created_at'])->utc()->toIso8601String())->toBe('2027-01-10T22:30:00+00:00');
+    // 20:00 with no offset is 20:00 UTC (23:00 in Amman), not 20:00 in Amman.
+    $report('Nightly', '2027-01-10T20:00:00')->assertCreated()->assertJsonPath('last_success_at', '2027-01-10T20:00:00+00:00');
+    expect(BackupTarget::where('name', 'Nightly')->sole()->last_success_at->toIso8601String())->toBe('2027-01-10T23:00:00+03:00');
 
-    // A time sent in UTC is converted to the same moment, not read as Amman wall-clock time.
-    $this->withToken($key)->postJson('/api/v1/backups', ['name' => 'Nightly', 'status' => 'successful', 'last_success_at' => '2027-01-10T20:00:00Z'])
-        ->assertCreated()->assertJsonPath('last_success_at', '2027-01-10T23:00:00+03:00');
+    $report('Offsite', '2027-01-10T14:00:00+02:00')->assertCreated()->assertJsonPath('last_success_at', '2027-01-10T12:00:00+00:00');
+
+    // Now is 22:30 UTC: 23:00 without an offset is in the future (as Amman time it would be 20:00 UTC).
+    $report('Weekly', '2027-01-10T23:00:00')->assertStatus(422)
+        ->assertJsonValidationErrors(['last_success_at' => 'The last success at field must be a date before or equal to now.']);
+    $report('Weekly', '2027-01-10T22:30:00')->assertCreated();
 });
