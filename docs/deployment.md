@@ -71,6 +71,7 @@ subscriptions on the dashboard before and after.
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The internal address staff use, e.g. `https://hub.office.lan` |
+| `APP_TIMEZONE` | `Asia/Amman` (Qatar is the same offset, UTC+3 all year). Times on the screens and in emails, "today" for overdue, expiry and reminders, and `REMINDER_SEND_AT` are in this zone; without it the app runs on UTC. Set it before the first `migrate`/`db:seed` and do not change it after go-live: stored times are not converted, so they would show hours off. |
 | `LOG_LEVEL` | `error` (or `warning`) |
 | `SESSION_ENCRYPT` | `true`, so a copy of the session store (files under `storage/framework/sessions` with `SESSION_DRIVER=file`, the sessions table with `database`) does not carry readable session data. |
 | `CACHE_STORE` | `file` (as in `.env.example`) or `database`, never `array`. Webhook sends take a lock in the cache so the scheduler and a "Retry now" click never send the same delivery twice; that only works if both use the same store, which is why the scheduler runs as the web server user. |
