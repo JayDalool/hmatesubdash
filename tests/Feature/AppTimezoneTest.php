@@ -71,6 +71,10 @@ test('zone names are accepted', function (string $timezone) {
 test('the MySQL and MariaDB connections take their time zone from DB_TIMEZONE', function () {
     $connections = configFileWithEnv('database', 'DB_TIMEZONE', '+03:00')['connections'];
     expect($connections['mysql']['timezone'])->toBe('+03:00')->and($connections['mariadb']['timezone'])->toBe('+03:00');
+
+    // An empty DB_TIMEZONE= is unset: SET time_zone='' would fail on every connection.
+    $connections = configFileWithEnv('database', 'DB_TIMEZONE', '')['connections'];
+    expect($connections['mysql']['timezone'])->toBeNull()->and($connections['mariadb']['timezone'])->toBeNull();
 });
 
 test('"today" for instalments is the Amman date, not the UTC date', function () {
