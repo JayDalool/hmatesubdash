@@ -25,18 +25,29 @@ afterEach(function () {
     date_default_timezone_set($this->previousTimezone);
 });
 
-test('config/app.php takes the timezone from APP_TIMEZONE', function () {
-    $previous = $_SERVER['APP_TIMEZONE'] ?? null;
-    $_SERVER['APP_TIMEZONE'] = 'Asia/Amman';
+// Loads a config file as it would be with one more environment variable set.
+function configFileWithEnv(string $file, string $name, string $value): array
+{
+    $previous = $_SERVER[$name] ?? null;
+    $_SERVER[$name] = $value;
     try {
-        expect((require base_path('config/app.php'))['timezone'])->toBe('Asia/Amman');
+        return require base_path("config/{$file}.php");
     } finally {
         if ($previous === null) {
-            unset($_SERVER['APP_TIMEZONE']);
+            unset($_SERVER[$name]);
         } else {
-            $_SERVER['APP_TIMEZONE'] = $previous;
+            $_SERVER[$name] = $previous;
         }
     }
+}
+
+test('config/app.php takes the timezone from APP_TIMEZONE', function () {
+    expect(configFileWithEnv('app', 'APP_TIMEZONE', 'Asia/Amman')['timezone'])->toBe('Asia/Amman');
+});
+
+test('the MySQL and MariaDB connections take their time zone from DB_TIMEZONE', function () {
+    $connections = configFileWithEnv('database', 'DB_TIMEZONE', '+03:00')['connections'];
+    expect($connections['mysql']['timezone'])->toBe('+03:00')->and($connections['mariadb']['timezone'])->toBe('+03:00');
 });
 
 test('"today" for instalments is the Amman date, not the UTC date', function () {

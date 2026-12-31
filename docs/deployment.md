@@ -76,6 +76,7 @@ subscriptions on the dashboard before and after.
 | `SESSION_ENCRYPT` | `true`, so a copy of the session store (files under `storage/framework/sessions` with `SESSION_DRIVER=file`, the sessions table with `database`) does not carry readable session data. |
 | `CACHE_STORE` | `file` (as in `.env.example`) or `database`, never `array`. Webhook sends take a lock in the cache so the scheduler and a "Retry now" click never send the same delivery twice; that only works if both use the same store, which is why the scheduler runs as the web server user. |
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The MySQL database |
+| `DB_TIMEZONE` | `+03:00`, the offset of `APP_TIMEZONE`. Write the offset: MySQL rejects `Asia/Amman` unless its time zone tables are loaded. MySQL converts `TIMESTAMP` columns with the connection's zone; without this it uses the MySQL server's zone, so changing that zone, or restoring a backup on a server with another zone, would show every stored time hours off. Set it before the first `migrate` and do not change it after go-live. |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
 | `APP_NAME` | `"JCT HUB"`. `.env.example` has `Laravel`, and every email's header and signature, the page titles and `MAIL_FROM_NAME` (which defaults to `${APP_NAME}`) use it. |
 | `REMINDER_SEND_AT` | Time of the daily reminders, backup report and overdue payments list, e.g. `08:00` |

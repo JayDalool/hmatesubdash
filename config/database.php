@@ -57,6 +57,9 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // The connection's time zone, e.g. +03:00. TIMESTAMP columns are converted with it, so
+            // pinning it keeps stored times independent of the database server's own zone.
+            'timezone' => env('DB_TIMEZONE'),
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
                 // An update reports the rows it matched, as on SQLite, not only those whose values
@@ -81,6 +84,9 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // The connection's time zone, e.g. +03:00. TIMESTAMP columns are converted with it, so
+            // pinning it keeps stored times independent of the database server's own zone.
+            'timezone' => env('DB_TIMEZONE'),
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
                 // An update reports the rows it matched, as on SQLite, not only those whose values
