@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\Mail;
 // (phpunit.xml). These cover the hours where the UTC date and the Amman date differ.
 beforeEach(function () {
     $this->previousTimezone = date_default_timezone_get();
-    config(['app.timezone' => 'Asia/Amman']);
-    date_default_timezone_set('Asia/Amman');
-    // 22:30 UTC on 10 January is 01:30 on 11 January in Amman. Given in Amman time: with a UTC
+    // APP_TIMEZONE=Asia/Amman as config/app.php reads it, applied as Laravel's LoadConfiguration
+    // does. (Booting a second app would lose the in-memory test database.)
+    config(['app.timezone' => configFileWithEnv('app', 'APP_TIMEZONE', 'Asia/Amman')['timezone']]);
+    date_default_timezone_set(config('app.timezone'));
+    // 22:30 UTC on 10 January is 01:30 on 11 January in Amman. Given in the app zone: with a UTC
     // test "now", Carbon would read times from the database as UTC (it takes the test now's zone).
-    Carbon::setTestNow(Carbon::parse('2027-01-10T22:30:00Z')->setTimezone('Asia/Amman'));
+    Carbon::setTestNow(Carbon::parse('2027-01-10T22:30:00Z')->setTimezone(config('app.timezone')));
 });
 
 afterEach(function () {
@@ -116,7 +118,7 @@ test('API answers and webhooks send times in UTC, whatever APP_TIMEZONE is', fun
         ->assertCreated()->assertJsonPath('created_at', '2027-01-10T22:30:00+00:00')->assertJsonPath('updated_at', '2027-01-10T22:30:00+00:00');
     $this->withToken($key)->getJson('/api/v1/tickets/HM-1')->assertOk()->assertJsonPath('messages.0.created_at', '2027-01-10T22:30:00+00:00');
 
-    Carbon::setTestNow(Carbon::parse('2027-01-10T22:45:00Z')->setTimezone('Asia/Amman'));
+    Carbon::setTestNow(Carbon::parse('2027-01-10T22:45:00Z')->setTimezone(config('app.timezone')));
     $this->actingAs(User::factory()->create(['role' => 'support']))
         ->post(route('tickets.reply', Ticket::sole()), ['body' => 'Restart it', 'internal' => 0])->assertSessionHasNoErrors();
     Http::assertSent(fn (HttpRequest $r) => $r['message']['created_at'] === '2027-01-10T22:45:00+00:00'
