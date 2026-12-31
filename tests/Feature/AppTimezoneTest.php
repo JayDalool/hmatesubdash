@@ -7,6 +7,7 @@ use App\Models\Contract;
 use App\Models\Installation;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use App\Services\TicketWebhooks;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -50,6 +51,22 @@ function configFileWithEnv(string $file, string $name, string $value): array
 test('config/app.php takes the timezone from APP_TIMEZONE', function () {
     expect(configFileWithEnv('app', 'APP_TIMEZONE', 'Asia/Amman')['timezone'])->toBe('Asia/Amman');
 });
+
+test('an APP_TIMEZONE that is not a zone name stops the app with a clear message', function (string $timezone) {
+    config(['app.timezone' => $timezone]);
+
+    expect(fn () => (new AppServiceProvider(app()))->register())->toThrow(
+        RuntimeException::class,
+        "APP_TIMEZONE \"{$timezone}\" is not a time zone name. Set a name such as Asia/Amman in .env (an offset such as +03:00 belongs in DB_TIMEZONE). "
+        . 'If the configuration is cached, also delete bootstrap/cache/config.php: php artisan config:clear does not run while this is wrong.'
+    );
+})->with(['+03:00', 'Amman', 'asia/amman', '']);
+
+test('zone names are accepted', function (string $timezone) {
+    config(['app.timezone' => $timezone]);
+
+    expect(fn () => (new AppServiceProvider(app()))->register())->not->toThrow(RuntimeException::class);
+})->with(['UTC', 'Asia/Amman', 'Asia/Qatar', 'Etc/UTC']);
 
 test('the MySQL and MariaDB connections take their time zone from DB_TIMEZONE', function () {
     $connections = configFileWithEnv('database', 'DB_TIMEZONE', '+03:00')['connections'];
