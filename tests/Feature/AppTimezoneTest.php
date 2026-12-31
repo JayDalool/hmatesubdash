@@ -138,5 +138,8 @@ test('a backup time from the API is read as UTC without an offset and converted 
     // Now is 22:30 UTC: 23:00 without an offset is in the future (as Amman time it would be 20:00 UTC).
     $report('Weekly', '2027-01-10T23:00:00')->assertStatus(422)
         ->assertJsonValidationErrors(['last_success_at' => 'The last success at field must be a date before or equal to now.']);
-    $report('Weekly', '2027-01-10T22:30:00')->assertCreated();
+    $report('Weekly', '2027-01-10T22:30:01Z')->assertStatus(422)->assertJsonValidationErrors('last_success_at');
+    // Judged in whole seconds, as before_or_equal:now did: later in the current second is not the future.
+    $report('Weekly', '2027-01-10T22:30:00.999999Z')->assertCreated();
+    $report('Weekly', '2027-01-10T22:30:00')->assertOk();
 });

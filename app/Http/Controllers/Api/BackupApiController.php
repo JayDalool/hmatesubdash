@@ -17,9 +17,10 @@ class BackupApiController extends Controller
             'name' => 'required|string|max:255',
             'type' => ['nullable', Rule::in(array_keys(config('backups.types')))],
             'status' => ['required', Rule::in(array_keys(config('backups.statuses')))],
-            // "Not in the future" is judged on the UTC reading, the one that is stored.
+            // "Not in the future" is judged on the UTC reading, the one that is stored, in whole
+            // seconds as before_or_equal:now did (a time with microseconds in the current second passes).
             'last_success_at' => ['bail', 'nullable', 'date', function (string $attribute, mixed $value, \Closure $fail) {
-                if (self::utcTime($value) > now()) {
+                if (self::utcTime($value)->getTimestamp() > now()->getTimestamp()) {
                     $fail('validation.before_or_equal')->translate(['date' => 'now']);
                 }
             }],
