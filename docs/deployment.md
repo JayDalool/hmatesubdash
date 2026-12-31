@@ -64,6 +64,13 @@ existing payment the `DEFAULT_CURRENCY` from `.env` (the old dashboard has no co
 currency they could take). Compare the number of clients and
 subscriptions on the dashboard before and after.
 
+The old dashboard ran on UTC, and MySQL converted its `TIMESTAMP` values (`created_at`,
+`updated_at`, `changed_at`) with that server's own zone. Before moving data, run
+`SELECT @@global.time_zone, @@system_time_zone;` on the old server. UTC (or `+00:00`): with
+`DB_TIMEZONE=+03:00` the old times show correctly. A UTC+3 zone: the old times show 3 hours early
+with any `DB_TIMEZONE`, and `+03:00` is still the right setting for new data. Dates (subscription
+ends, payment dates) are `DATE` columns and are not affected.
+
 ## 3. `.env` checklist
 
 | Key | Value |
@@ -71,12 +78,12 @@ subscriptions on the dashboard before and after.
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The internal address staff use, e.g. `https://hub.office.lan` |
-| `APP_TIMEZONE` | `Asia/Amman` (Qatar is the same offset, UTC+3 all year). Times on the screens and in emails, "today" for overdue, expiry and reminders, and `REMINDER_SEND_AT` are in this zone; without it the app runs on UTC. Set it before the first `migrate`/`db:seed` and do not change it after go-live: stored times are not converted, so they would show hours off. |
+| `APP_TIMEZONE` | `Asia/Amman` (Qatar is the same offset, UTC+3 all year): a zone name, never an offset such as `+03:00`; HUB stops with an error on anything else. Times on the screens and in emails, "today" for overdue, expiry and reminders, and `REMINDER_SEND_AT` are in this zone; without it the app runs on UTC. Set it before the first `migrate`/`db:seed` and do not change it after go-live: stored times are not converted, so they would show hours off. |
 | `LOG_LEVEL` | `error` (or `warning`) |
 | `SESSION_ENCRYPT` | `true`, so a copy of the session store (files under `storage/framework/sessions` with `SESSION_DRIVER=file`, the sessions table with `database`) does not carry readable session data. |
 | `CACHE_STORE` | `file` (as in `.env.example`) or `database`, never `array`. Webhook sends take a lock in the cache so the scheduler and a "Retry now" click never send the same delivery twice; that only works if both use the same store, which is why the scheduler runs as the web server user. |
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The MySQL database |
-| `DB_TIMEZONE` | `+03:00`, the offset of `APP_TIMEZONE`. Write the offset: MySQL rejects `Asia/Amman` unless its time zone tables are loaded. MySQL converts `TIMESTAMP` columns with the connection's zone; without this it uses the MySQL server's zone, so changing that zone, or restoring a backup on a server with another zone, would show every stored time hours off. Set it before the first `migrate` and do not change it after go-live. |
+| `DB_TIMEZONE` | `+03:00`, the offset of `APP_TIMEZONE`: an offset such as `+03:00`, not a name (MySQL rejects `Asia/Amman` unless its time zone tables are loaded). MySQL converts `TIMESTAMP` columns with the connection's zone; without this it uses the MySQL server's zone, so changing that zone, or restoring a backup on a server with another zone, would show every stored time hours off. Set it before the first `migrate` and do not change it after go-live. |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | The SMTP account. The default `log` mailer sends nothing. |
 | `APP_NAME` | `"JCT HUB"`. `.env.example` has `Laravel`, and every email's header and signature, the page titles and `MAIL_FROM_NAME` (which defaults to `${APP_NAME}`) use it. |
 | `REMINDER_SEND_AT` | Time of the daily reminders, backup report and overdue payments list, e.g. `08:00` |
